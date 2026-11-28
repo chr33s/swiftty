@@ -1057,11 +1057,13 @@ struct MigrationTests {
     defer { rig.close() }
     let started = try await Self.start(rig, rows: 12)
     let pane = started.pane
+    // An unbounded flood: a bounded one can finish and be fully parsed
+    // before the transaction starts, leaving replies merely pending and the
+    // parser idle, so a cut forms and the replacement succeeds.
     try await started.client.send(
       .text(
-        "sh -c 'echo flooder-$$-up; stty raw -echo; i=0; "
-          + "while [ $i -lt 20000 ]; do printf \"\\033[c\"; i=$((i+1)); done; "
-          + "exec sleep 60'\r"
+        "sh -c 'echo flooder-$$-up; stty raw -echo; "
+          + "while :; do printf \"\\033[c\"; done'\r"
       ),
       to: pane
     )
