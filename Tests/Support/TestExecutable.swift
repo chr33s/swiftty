@@ -55,8 +55,14 @@ public enum TestExecutable {
     let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
     let base =
       length > 0 && length <= buffer.count
-      ? URL(fileURLWithPath: String(cString: buffer), isDirectory: true)
-      : FileManager.default.temporaryDirectory
+      ? URL(
+        // `length` counts the terminating NUL.
+        fileURLWithPath: String(
+          decoding: buffer.prefix(length - 1).map { UInt8(bitPattern: $0) },
+          as: UTF8.self
+        ),
+        isDirectory: true
+      ) : FileManager.default.temporaryDirectory
     let url = base.appendingPathComponent(
       "swiftty-test-executables",
       isDirectory: true
