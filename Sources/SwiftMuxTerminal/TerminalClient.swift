@@ -5,6 +5,7 @@ import Foundation
 import SwiftMuxClient
 import SwiftMuxExport
 import SwiftMuxProtocol
+import SwifttyConfig
 
 /// The `swmux` interactive attachment inside Swiftty: raw outer tty,
 /// prefix commands, a composed workspace display and copy mode.
@@ -49,7 +50,7 @@ public final class TerminalClient {
   private(set) var connection: MuxConnection
   private(set) var attachment: AttachmentID
   let tty: RawTTY
-  let settings: Settings
+  let settings: MultiplexerConfig
   private var decoder: InputDecoder
   package private(set) var workspace: WorkspaceSnapshot
   /// Orders snapshots against the attach and switch replies.
@@ -95,7 +96,7 @@ public final class TerminalClient {
     workspace: WorkspaceSnapshot,
     limits: MuxLimits,
     tty: RawTTY = RawTTY(),
-    settings: Settings = Settings()
+    settings: MultiplexerConfig = .default
   ) {
     self.connection = connection
     self.attachment = attachment
@@ -118,7 +119,7 @@ public final class TerminalClient {
     selection: MuxGatewaySession.Selection,
     reconnect: (@MainActor () async throws -> MuxGatewayConnection)? = nil,
     tty: RawTTY = RawTTY(),
-    settings: Settings = Settings()
+    settings: MultiplexerConfig = .default
   ) {
     self.init(
       connection: selection.connection,

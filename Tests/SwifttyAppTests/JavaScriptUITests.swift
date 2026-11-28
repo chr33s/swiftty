@@ -1,62 +1,30 @@
 import AppKit
 import SwiftMuxClient
 import SwiftMuxProtocol
+import SwifttyCore
 import SwifttyJS
 @testable import Swiftty
 import Testing
 import TestSupport
 
 extension MuxNativeTests {
-  /// `bindKey` names a key by its unshifted character, and `+` as `plus`:
-  /// ⌘⇧1 is "1+cmd+shift" as the runtime normalizes "cmd+shift+1".
-  @Test
-  @MainActor
-  func automationShortcutsNameUnshiftedKeys() throws {
-    func shortcut(
-      _ characters: String,
-      _ unmodified: String,
-      keyCode: UInt16,
-      _ flags: NSEvent.ModifierFlags
-    ) throws -> String? {
-      let event = try #require(
-        NSEvent.keyEvent(
-          with: .keyDown,
-          location: .zero,
-          modifierFlags: flags,
-          timestamp: 0,
-          windowNumber: 0,
-          context: nil,
-          characters: characters,
-          charactersIgnoringModifiers: unmodified,
-          isARepeat: false,
-          keyCode: keyCode
-        )
-      )
-      return MuxWorkspaceController.automationShortcut(event)
-    }
-    // ANSI key codes: 18 is the 1 key, 33 the [ key.
-    #expect(
-      try shortcut("!", "!", keyCode: 18, [.command, .shift]) == "1+cmd+shift"
-    )
-    #expect(
-      try shortcut("{", "{", keyCode: 33, [.command, .shift]) == "[+cmd+shift"
-    )
-    #expect(try shortcut("k", "k", keyCode: 40, [.command]) == "cmd+k")
-    #expect(MuxWorkspaceController.shortcutKeyName("+") == "plus")
-  }
-
   @Test(.enabled(if: hasMetal))
   func javaScriptReplaysHiddenWorkspaceIconThroughService() async throws {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString)
     let config = try JavaScriptConfiguration.provision(at: directory)
     defer { try? FileManager.default.removeItem(at: directory) }
-    try "swiftty.events.bindKey('cmd+i', () => swiftty.ui.setTabIcon('🧪'));"
-      .write(to: config, atomically: true, encoding: .utf8)
+    // The pane icon set at load reaches the controller once its own
+    // subscription is live (a barrier before it unsubscribes below).
+    try """
+    swiftty.ui.setPaneIcon('git');
+    swiftty.events.registerKeybinding('icon', () => swiftty.ui.setTabIcon('🧪'));
+    """
+    .write(to: config, atomically: true, encoding: .utf8)
     let fixture = try await open(javaScriptDirectory: directory)
     try await RuntimeFixture.withCleanup {
       let controller = fixture.controller
-      #expect(await until { controller.automationKeys.contains("cmd+i") })
+      #expect(await until { !controller.automationPaneIcons.isEmpty })
       _ = try await controller.connection.execute(.subscribeAutomation(false))
       let other = try await MuxConnection.connect(
         endpoint: fixture.endpoint,
@@ -82,7 +50,7 @@ extension MuxNativeTests {
         _ = try await other.execute(.subscribeAutomation(true))
         let tab = try #require(workspace.activeTabSnapshot)
         _ = try await other.execute(
-          .automationKey(pane: tab.activePane, shortcut: "cmd+i")
+          .automationAction(pane: tab.activePane, name: "icon")
         )
         // Receiving the action on another real client proves that the service
         // has cached it before the original controller resubscribes.
@@ -180,7 +148,7 @@ extension MuxNativeTests {
     let count = 0;
     swiftty.ui.registerStatusItem('manual', {align: 'left', render: () => ({text: 'Count ' + count, color: '#ff0000'})});
     swiftty.ui.registerStatusItem('clock', {align: 'right', refreshInterval: 0.05, render: () => 'Clock ' + (++count)});
-    swiftty.events.bindKey('cmd+k', () => {
+    swiftty.events.registerKeybinding('demo', () => {
       swiftty.ui.setBadge('JS');
       swiftty.ui.setTabIcon('🧪');
       swiftty.ui.notify('JavaScript', 'native notification');
@@ -190,13 +158,18 @@ extension MuxNativeTests {
     });
     """
     .write(to: config, atomically: true, encoding: .utf8)
-    let fixture = try await open(javaScriptDirectory: directory)
+    // A config.jsonc binding runs the handler: `cmd+k` → `js:demo`.
+    var configuration = Configuration()
+    #expect(configuration.keybindings.apply("super+k=js:demo") == nil)
+    let fixture = try await open(
+      javaScriptDirectory: directory,
+      configuration: configuration
+    )
     try await RuntimeFixture.withCleanup {
       let controller = fixture.controller
       let parent = try #require(controller.activePane)
       var notifications: [String] = []
       controller.automationNotify = { notifications.append($0 + ":" + $1) }
-      #expect(await until { controller.automationKeys.contains("cmd+k") })
       let labels = {
         controller.automationStatus.subviews.flatMap(\.subviews)
           .compactMap { $0 as? NSTextField }

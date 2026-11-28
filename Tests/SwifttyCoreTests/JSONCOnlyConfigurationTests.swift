@@ -16,14 +16,14 @@ struct JSONCOnlyConfigurationTests {
       let file = directory.appendingPathComponent(filename)
       try Configuration.createConfigurationTemplate(at: file)
       #expect(Configuration.load(from: file).diagnostics.isEmpty)
-      try ConfigurationEditor.apply([("font-size", "19")], to: file)
+      try ConfigurationEditor.edit(file) { $0.font.size = 19 }
       #expect(Configuration.load(from: file).fontSize == 19)
       let legacy = "# legacy\nfont-size = 99\n"
       try Data(legacy.utf8).write(to: file)
       #expect(!Configuration.load(from: file).diagnostics.isEmpty)
       #expect(Configuration.load(from: file).fontSize == 13)
       #expect(throws: (any Error).self) {
-        try ConfigurationEditor.apply([("font-size", "20")], to: file)
+        try ConfigurationEditor.edit(file) { $0.font.size = 20 }
       }
       #expect(try String(contentsOf: file, encoding: .utf8) == legacy)
     }

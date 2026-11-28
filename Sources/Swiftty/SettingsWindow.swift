@@ -7,59 +7,14 @@ import SwifttyCore
 /// swiftty › Settings… (Command-Comma): the common preferences and the
 /// configuration's problems (spec.apple.md A01). The configuration file
 /// stays authoritative: each change updates its own setting through
-/// `ConfigurationEditor`, then the app reloads the file, so the window and
+/// `ConfigurationEditor` (the JSONC model, `SwifttyConfig`), then the app
+/// reloads the file, so the window and
 /// the file share one typed model and one precedence. Everything else is
 /// edited in the file (Edit Configuration File…). JSONC saves canonical JSON;
 /// comments and formatting are replaced.
 @MainActor
 @Observable
 final class SettingsModel {
-  enum Cursor: String, CaseIterable, Identifiable {
-    case terminal, block, bar, underline, hollowBlock
-    var id: Self { self }
-
-    var title: String {
-      switch self {
-      case .terminal: "Set by Program"
-      case .block: "Block"
-      case .bar: "Bar"
-      case .underline: "Underline"
-      case .hollowBlock: "Hollow Block"
-      }
-    }
-
-    var value: String? {
-      switch self {
-      case .terminal: nil
-      case .block: "block"
-      case .bar: "bar"
-      case .underline: "underline"
-      case .hollowBlock: "block_hollow"
-      }
-    }
-  }
-
-  enum Blink: String, CaseIterable, Identifiable {
-    case terminal, on, off
-    var id: Self { self }
-
-    var title: String {
-      switch self {
-      case .terminal: "Set by Program"
-      case .on: "On"
-      case .off: "Off"
-      }
-    }
-
-    var value: String? {
-      switch self {
-      case .terminal: nil
-      case .on: "true"
-      case .off: "false"
-      }
-    }
-  }
-
   let url: URL
   /// As loaded from the file, without display accommodations.
   private(set) var configuration: Configuration
@@ -89,10 +44,12 @@ final class SettingsModel {
   var copyOnSelect: Bool { configuration.copyOnSelect }
   var mouseHideWhileTyping: Bool { configuration.mouseHideWhileTyping }
   var updates: UpdatesConfig { configuration.updates }
+  /// Window › Remote Hosts' ordinary SSH recovery (spec.roaming.md §9.1).
+  var connection: ConnectionConfig { configuration.source.connection }
   /// The `theme` value, or nil for the built-in default.
   var theme: String? { configuration.theme?.configurationValue }
 
-  var cursor: Cursor {
+  var cursor: SwifttyConfig.Cursor {
     switch (configuration.cursorStyle, configuration.cursorHollow) {
     case (nil, _): .terminal
     case (.block, true): .hollowBlock
@@ -102,12 +59,8 @@ final class SettingsModel {
     }
   }
 
-  var blink: Blink {
-    switch configuration.cursorStyleBlink {
-    case nil: .terminal
-    case true?: .on
-    case false?: .off
-    }
+  var blink: SwifttyConfig.Blink {
+    SwifttyConfig.Blink(configuration.cursorStyleBlink)
   }
 
   var problems: [String] { configuration.problems }
@@ -137,10 +90,10 @@ final class SettingsModel {
       .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
   }
 
-  /// Writes `key` (nil restores its default) and reloads.
-  func set(_ key: String, _ value: String?) {
+  /// Changes the file's model and reloads.
+  func edit(_ change: (inout SwifttyConfig) -> Void) {
     do {
-      try ConfigurationEditor.apply([(key, value)], to: url)
+      try ConfigurationEditor.edit(url, change)
       error = nil
     } catch {
       self.error = "\(error)"
@@ -217,7 +170,11 @@ struct SettingsView: View {
           "New Sessions",
           selection: Binding(
             get: { model.configuration.preferredShell?.rawValue ?? "" },
-            set: { model.set("shell-profile", $0.isEmpty ? nil : $0) }
+            set: { value in
+              model.edit {
+                $0.terminal.preferredShell = ShellKind(rawValue: value)
+              }
+            }
           )
         ) {
           Text("Configuration Default").tag("")
@@ -241,7 +198,7 @@ struct SettingsView: View {
           "Family",
           selection: Binding(
             get: { model.fontFamily },
-            set: { model.set("font-family", $0) }
+            set: { value in model.edit { $0.font.family = value } }
           )
         ) {
           if !model.fontFamilies.contains(model.fontFamily) {
@@ -252,7 +209,7 @@ struct SettingsView: View {
         Stepper(
           value: Binding(
             get: { model.fontSize },
-            set: { model.set("font-size", Self.number($0)) }
+            set: { value in model.edit { $0.font.size = Self.rounded(value) } }
           ),
           in: Configuration.fontSizeRange,
           step: 1
@@ -263,7 +220,7 @@ struct SettingsView: View {
           "Theme",
           selection: Binding(
             get: { model.theme ?? "" },
-            set: { model.set("theme", nonEmpty($0)) }
+            set: { value in model.edit { $0.theme = nonEmpty(value) } }
           )
         ) {
           Text("Default").tag("")
@@ -276,7 +233,7 @@ struct SettingsView: View {
           "Tabs",
           selection: Binding(
             get: { model.configuration.tabPosition },
-            set: { model.set("tab-position", $0.rawValue) }
+            set: { value in model.edit { $0.window.tabs = value.rawValue } }
           )
         ) {
           Text("Top").tag(TabPosition.top)
@@ -297,31 +254,93 @@ struct SettingsView: View {
           "Style",
           selection: Binding(
             get: { model.cursor },
-            set: { model.set("cursor-style", $0.value) }
+            set: { value in model.edit { $0.cursor = value } }
           )
-        ) { ForEach(SettingsModel.Cursor.allCases) { Text($0.title).tag($0) } }
+        ) { ForEach(SwifttyConfig.Cursor.allCases) { Text($0.title).tag($0) } }
         Picker(
           "Blink",
           selection: Binding(
             get: { model.blink },
-            set: { model.set("cursor-style-blink", $0.value) }
+            set: { value in model.edit { $0.blink = value } }
           )
-        ) { ForEach(SettingsModel.Blink.allCases) { Text($0.title).tag($0) } }
+        ) { ForEach(SwifttyConfig.Blink.allCases) { Text($0.title).tag($0) } }
       }
       Section("Mouse and Selection") {
         Toggle(
           "Copy on Select",
           isOn: Binding(
             get: { model.copyOnSelect },
-            set: { model.set("copy-on-select", $0 ? "true" : "false") }
+            set: { value in model.edit { $0.copyOnSelect = value } }
           )
         )
         Toggle(
           "Hide Pointer While Typing",
           isOn: Binding(
             get: { model.mouseHideWhileTyping },
-            set: { model.set("mouse-hide-while-typing", $0 ? "true" : "false") }
+            set: { value in model.edit { $0.mouseHideWhileTyping = value } }
           )
+        )
+      }
+      Section {
+        Toggle(
+          "Reconnect Automatically",
+          isOn: Binding(
+            get: { model.connection.autoReconnect },
+            set: { value in model.edit { $0.connection.autoReconnect = value } }
+          )
+        )
+        Picker(
+          "Attempts per Recovery Burst",
+          selection: Binding(
+            get: { model.connection.attemptsPerBurst },
+            set: { value in
+              model.edit { $0.connection.attemptsPerBurst = value }
+            }
+          )
+        ) {
+          ForEach(Array(ConnectionConfig.attemptRange), id: \.self) {
+            Text("\($0)").tag($0)
+          }
+        }
+        .disabled(!model.connection.autoReconnect)
+        Toggle(
+          "Periodic Connection Health Checks",
+          isOn: Binding(
+            get: { model.connection.healthChecks },
+            set: { value in model.edit { $0.connection.healthChecks = value } }
+          )
+        )
+        Picker(
+          "Probe Interval",
+          selection: Binding(
+            get: { model.connection.probeInterval },
+            set: { value in model.edit { $0.connection.probeInterval = value } }
+          )
+        ) {
+          ForEach(ConnectionConfig.probeIntervals, id: \.self) {
+            Text("\($0) seconds").tag($0)
+          }
+        }
+        .disabled(!model.connection.healthChecks)
+        Toggle(
+          "Keep Connections Alive",
+          isOn: Binding(
+            get: { model.connection.keepAlive },
+            set: { value in model.edit { $0.connection.keepAlive = value } }
+          )
+        )
+        Toggle(
+          "Force IPv4",
+          isOn: Binding(
+            get: { model.connection.forceIPv4 },
+            set: { value in model.edit { $0.connection.forceIPv4 = value } }
+          )
+        )
+      } header: {
+        Text("Remote Hosts")
+      } footer: {
+        Text(
+          "Ordinary SSH connections in Window › Remote Hosts. A dropped connection opens a new shell; the previous one is not resumed. Changes apply to new connections."
         )
       }
       Section {
@@ -329,14 +348,17 @@ struct SettingsView: View {
           "Check for Updates Automatically",
           isOn: Binding(
             get: { model.updates.check },
-            set: { model.set("update-check", $0 ? "true" : "false") }
+            set: { value in model.edit { $0.updates.edit { $0.check = value } }
+            }
           )
         )
         Toggle(
           "Download and Prepare Updates Automatically",
           isOn: Binding(
             get: { model.updates.install },
-            set: { model.set("update-install", $0 ? "true" : "false") }
+            set: { value in
+              model.edit { $0.updates.edit { $0.install = value } }
+            }
           )
         )
         .disabled(!model.updates.check)
@@ -344,7 +366,9 @@ struct SettingsView: View {
           "Channel",
           selection: Binding(
             get: { model.updates.channel },
-            set: { model.set("update-channel", $0.rawValue) }
+            set: { value in
+              model.edit { $0.updates.edit { $0.channel = value } }
+            }
           )
         ) {
           Text("Releases").tag(UpdatesConfig.Channel.stable)
@@ -386,9 +410,9 @@ struct SettingsView: View {
   }
 
   private func commitOpacity() {
-    let value = Self.number(opacity)
-    guard value != Self.number(model.backgroundOpacity) else { return }
-    model.set("background-opacity", value)
+    let value = Self.rounded(opacity)
+    guard value != Self.rounded(model.backgroundOpacity) else { return }
+    model.edit { $0.window.opacity = value }
   }
 
   /// Slider draft follows the file between edits.
@@ -399,9 +423,45 @@ struct SettingsView: View {
     return trimmed.isEmpty ? nil : trimmed
   }
 
+  /// At most two decimals.
+  static func rounded(_ value: Double) -> Double {
+    (value * 100).rounded() / 100
+  }
+
   /// `13` rather than `13.0`; at most two decimals.
   static func number(_ value: Double) -> String {
-    let rounded = (value * 100).rounded() / 100
+    let rounded = rounded(value)
     return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+  }
+}
+
+extension SwifttyConfig.Cursor {
+  var title: String {
+    switch self {
+    case .terminal: "Set by Program"
+    case .block: "Block"
+    case .bar: "Bar"
+    case .underline: "Underline"
+    case .hollowBlock: "Hollow Block"
+    }
+  }
+}
+
+extension SwifttyConfig.Blink {
+  var title: String {
+    switch self {
+    case .terminal: "Set by Program"
+    case .on: "On"
+    case .off: "Off"
+    }
+  }
+}
+
+extension Optional where Wrapped == UpdatesConfig {
+  /// Edits the updates section, starting from its defaults when absent.
+  fileprivate mutating func edit(_ change: (inout UpdatesConfig) -> Void) {
+    var updates = self ?? .default
+    change(&updates)
+    self = updates
   }
 }

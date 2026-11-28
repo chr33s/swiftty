@@ -547,11 +547,6 @@ final class MuxPaneView: MTKView, MTKViewDelegate {
       controller.requestControl { $0.views[pane]?.keyDown(with: event) }
       return
     }
-    if !hasMarkedText(),
-      controller?.handleAutomationKey(event, pane: pane) == true
-    {
-      return
-    }
     display.resetBlink()
     if keyboard.consumesKeyDown(
       hideMouse: config.mouseHideWhileTyping,

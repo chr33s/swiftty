@@ -819,7 +819,9 @@ public enum MuxCommand: Codable, Sendable, Equatable {
   case subscribeInbox(Bool)
   /// Local native automation UI; events only follow an explicit subscription.
   case subscribeAutomation(Bool)
-  case automationKey(pane: PaneID, shortcut: String)
+  /// Runs the `config.js` handler a `js:name` key binding names, with
+  /// `currentPane` bound to `pane`.
+  case automationAction(pane: PaneID, name: String)
   case automationFocus(PaneID)
   case inbox(InboxQuery)
   case locateAttention(AttentionReference)

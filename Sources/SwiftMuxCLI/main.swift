@@ -5,6 +5,7 @@ import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 import SwiftMuxTerminal
+import SwifttyConfig
 
 let usage = """
   usage: swmux [--gateway-service NAME] [command] [options]
@@ -148,8 +149,10 @@ func workspaceRequest(
   directory: String?,
   command: [String]?
 ) -> NewWorkspaceRequest {
-  let settings: Settings
-  do { settings = try Settings.load() } catch { fail("settings: \(error)") }
+  let settings: MultiplexerConfig
+  do { settings = try multiplexerSettings() } catch {
+    fail("configuration: \(error.localizedDescription)")
+  }
   var ws = winsize()
   let size =
     ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0
@@ -165,6 +168,12 @@ func workspaceRequest(
     ),
     remainOnExit: settings.remainOnExit
   )
+}
+
+/// The `multiplexer` section of the one configuration file
+/// (`ConfigDiscovery`); swmux has no `--config` flag of its own.
+func multiplexerSettings() throws -> MultiplexerConfig {
+  try ConfigDiscovery.load(arguments: []).multiplexer
 }
 
 // MARK: Dispatch

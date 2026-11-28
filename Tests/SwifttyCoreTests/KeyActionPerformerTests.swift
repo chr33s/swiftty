@@ -74,6 +74,22 @@ struct KeyActionPerformerTests {
     #expect(!KeyActionPerformer.perform(.workspace(.newTab), on: target))
   }
 
+  /// A `js:name` binding names a `config.js` handler; a surface without
+  /// JavaScript (the default) passes the key on.
+  @Test
+  func `javascript bindings parse and default to unperformed`() {
+    var bindings = Keybindings()
+    #expect(bindings.apply("super+k=js:split-below.v2") == nil)
+    #expect(
+      bindings.action(for: KeyTrigger(.character("k"), modifiers: .command))
+        == .javaScript("split-below.v2")
+    )
+    for invalid in [
+      "js:", "js:a b", "js:" + String(repeating: "a", count: 129),
+    ] { #expect(bindings.apply("super+j=\(invalid)") != nil, "\(invalid)") }
+    #expect(!KeyActionPerformer.perform(.javaScript("x"), on: Recorder()))
+  }
+
   @Test
   func `scrolls become local viewport lines`() {
     #expect(ViewportScroll.top.delta(rows: 24, history: 500) == 500)

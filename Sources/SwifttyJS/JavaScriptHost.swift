@@ -4,8 +4,7 @@ import SwiftMuxProtocol
 /// Values crossing the VM boundary never retain JavaScriptCore objects.
 public struct JavaScriptAction: Codable, Sendable, Equatable {
   public enum Kind: String, Codable, Sendable {
-    case write, action, badge, tabIcon, paneIcon, notification, status,
-      keybinding, error
+    case write, action, badge, tabIcon, paneIcon, notification, status, error
   }
   public var kind: Kind
   public var pane: String?

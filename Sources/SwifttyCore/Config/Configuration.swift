@@ -280,6 +280,11 @@ public struct Configuration: Sendable, Equatable {
 
   public var keybindings = Keybindings.defaults
 
+  /// The JSONC model this was resolved from (`Configuration(jsonc:)`), for
+  /// the sections the renderer does not read (`connection`,
+  /// `multiplexer`).
+  public var source = SwifttyConfig.default
+
   /// Problems found while loading, as `file:line: message`.
   public var diagnostics: [String] = []
 
@@ -325,9 +330,11 @@ public struct Configuration: Sendable, Equatable {
     }
   }
 
-  /// Sets a programmatic option; returns an error when it cannot be used.
-  /// File loading and persistence use the JSONC model, not these option names.
-  public mutating func set(_ key: String, _ value: String) -> String? {
+  /// Sets a renderer option by its Ghostty-style name, for this package's
+  /// tests and benchmarks; returns an error when it cannot be used. Users
+  /// configure the terminal only through the JSONC model
+  /// (`Configuration(jsonc:)`), never these names.
+  package mutating func set(_ key: String, _ value: String) -> String? {
     let defaults = Configuration()
     func bool(_ defaultValue: Bool = true) -> Bool? {
       switch value {

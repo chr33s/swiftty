@@ -194,7 +194,8 @@ actions and log an error. Pane operations use service admission and write queues
 they do not expose or bypass PTY descriptor ownership.
 
 ```js
-swiftty.events.bindKey("cmd+shift+e", () => {
+// Bound in config.jsonc: {"trigger": "cmd+shift+e", "action": "js:split-below"}
+swiftty.events.registerKeybinding("split-below", () => {
   const pane = swiftty.action("split_down");
   pane.write("below\n");
 });
@@ -314,12 +315,17 @@ network access the first time.
 still launching are queued until it starts. Every other workspace and client
 hook leaves `currentPane` as the focused pane.
 
-### 4.5 Keyboard shortcuts
+### 4.5 Key-binding handlers
 
-`events.bindKey(shortcut, callback)` registers an automation shortcut, such as
-`"cmd+k"` or `"cmd+shift+d"`. A key is named by its unshifted character
-(`"cmd+shift+1"`, not `"cmd+shift+!"`); the `+` key is `plus`. The native client dispatches matching shortcuts
-through the service, with `currentPane` scoped to their source pane.
+Keys are bound only in config.jsonc `keybindings`
+([spec.md](spec.md#typed-model-and-editor-schema)). A script supplies what a
+binding does: `events.registerKeybinding(name, callback)` registers the handler
+for the action `js:<name>`. Names are 1–128 letters, digits, `_`, `-` or `.`;
+registering a name again replaces its handler. When a SwiftMux pane that holds
+control receives a bound key, the native client sends `automationAction(pane,
+name)` and the service runs the handler with `currentPane` scoped to that
+pane. A name with no handler does nothing. Remote clients and surfaces without
+JavaScript pass the key on, as for any action their host cannot perform.
 
 ### 4.6 Callback failures
 

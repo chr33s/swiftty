@@ -1,4 +1,5 @@
 import Foundation
+import SwifttyConfig
 import Testing
 @testable import SwifttyCore
 
@@ -69,14 +70,14 @@ struct JSONCConfigurationTests {
       config.sessionConfiguration().command?.last
         == "exec -l '/tmp/a shell'\\''s executable'"
     )
-    try ConfigurationEditor.apply(
-      [
-        ("font-size", "18"), ("theme", "Swiftty Light"),
-        ("copy-on-select", "true"), ("cursor-style", "bar"),
-        ("cursor-style-blink", "false"), ("mouse-hide-while-typing", "true"),
-      ],
-      to: url
-    )
+    try ConfigurationEditor.edit(url) {
+      $0.font.size = 18
+      $0.theme = "Swiftty Light"
+      $0.copyOnSelect = true
+      $0.cursor = .bar
+      $0.blink = .off
+      $0.mouseHideWhileTyping = true
+    }
     let saved = Configuration.load(from: url)
     #expect(saved.diagnostics.isEmpty)
     #expect(saved.fontSize == 18)
@@ -88,17 +89,18 @@ struct JSONCConfigurationTests {
     #expect(saved.windowWidth == 1000)
     #expect(saved.scrollbackLimitLines == 50_000)
     #expect(saved.keybindings == config.keybindings)
-    try ConfigurationEditor.apply(
-      [("font-size", nil), ("background-opacity", nil), ("theme", nil)],
-      to: url
-    )
+    try ConfigurationEditor.edit(url) {
+      $0.font.size = FontConfig.default.size
+      $0.window.opacity = WindowConfig.default.opacity
+      $0.theme = nil
+    }
     let reset = Configuration.load(from: url)
     #expect(reset.fontSize == 13)
     #expect(reset.backgroundOpacity == 0.95)
     #expect(reset.theme == nil)
     let before = try Data(contentsOf: url)
     #expect(throws: (any Error).self) {
-      try ConfigurationEditor.apply([("font-size", "invalid")], to: url)
+      try ConfigurationEditor.edit(url) { $0.font.size = .nan }
     }
     #expect(try Data(contentsOf: url) == before)
   }
@@ -112,17 +114,13 @@ struct JSONCConfigurationTests {
     let bad = Configuration.parse(#"{"window":{"tabs":"right"}}"#)
     #expect(!bad.diagnostics.isEmpty)
     #expect(bad.tabPosition == .top)
-    var config = Configuration()
-    #expect(config.set("tab-position", "bottom") != nil)
-    #expect(config.set("tab-position", "left") == nil)
-    #expect(config.tabPosition == .left)
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(
       UUID().uuidString + ".jsonc"
     )
     defer { try? FileManager.default.removeItem(at: url) }
-    try ConfigurationEditor.apply([("tab-position", "left")], to: url)
+    try ConfigurationEditor.edit(url) { $0.window.tabs = "left" }
     #expect(Configuration.load(from: url).tabPosition == .left)
-    try ConfigurationEditor.apply([("tab-position", "top")], to: url)
+    try ConfigurationEditor.edit(url) { $0.window.tabs = "top" }
     #expect(Configuration.load(from: url).tabPosition == .top)
     // The default is left out of the file.
     #expect(!(try String(contentsOf: url, encoding: .utf8)).contains("tabs"))
@@ -139,7 +137,7 @@ struct JSONCConfigurationTests {
     let loaded = Configuration.load(from: url)
     #expect(loaded.diagnostics.first?.contains(":3:17:") == true)
     #expect(throws: (any Error).self) {
-      try ConfigurationEditor.apply([("font-size", "18")], to: url)
+      try ConfigurationEditor.edit(url) { $0.font.size = 18 }
     }
     #expect(try String(contentsOf: url, encoding: .utf8) == source)
   }

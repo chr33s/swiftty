@@ -262,14 +262,14 @@ let package = Package(
       name: "SwiftMuxTerminal",
       dependencies: [
         "TTYKit", "SwiftMuxClient", "SwiftMuxProtocol", "SwifttyEngine",
-        "SwiftMuxExport",
+        "SwiftMuxExport", "SwifttyConfig",
       ]
     ),
     .executableTarget(
       name: "SwiftMuxCLI",
       dependencies: [
         "SwiftMuxTerminal", "SwiftMuxClient", "SwiftMuxProtocol",
-        "SwiftMuxGuardian",
+        "SwiftMuxGuardian", "SwifttyConfig",
       ]
     ),
     // UIKit views are conditional; shared frontend tests also run on macOS.
@@ -431,7 +431,7 @@ let package = Package(
         "RoamingStore", "SessionCore", "ScreenProtocol", "SSHClient",
         "TerminalSurface", "CompanionModel", "SwifttyCore", "SwifttyMobile",
         "MuxNavigation", "HostConnection", "SSHIdentity", "SwiftMuxProtocol",
-        "ProgramIcons",
+        "ProgramIcons", "SwifttyConfig",
         // AppKit surface for the native Mac app's Remote Hosts window.
         .target(name: "SwifttyMac", condition: .when(platforms: [.macOS])),
         .product(name: "Crypto", package: "swift-crypto"),

@@ -322,8 +322,14 @@ Terminal configuration validation applies only when loading terminal settings.
 
 ### Typed model and editor schema
 
-`SwifttyConfig` and its font, window, terminal and keybinding models are mutable
-`Codable` values. Omitted sections and settings use defaults:
+`SwifttyConfig` and its font, window, terminal, keybinding, multiplexer and
+connection models are mutable `Codable` values, and the only configuration
+model: the renderer's `Configuration` is built from it (`Configuration(jsonc:)`,
+which keeps it as `source`), Settings edits it (`ConfigurationEditor.edit`),
+`swmux` reads its `multiplexer` section, the Mac's Remote Hosts window follows
+the loaded file, and the iOS, iPadOS, visionOS and tvOS clients store it on the
+device as canonical JSON (`UserDefaults` key `config`). Omitted
+sections and settings use defaults:
 
 | Section | Settings and defaults |
 | --- | --- |
@@ -331,6 +337,8 @@ Terminal configuration validation applies only when loading terminal settings.
 | `window` | `opacity: 0.95`, `blur: true`, `padding: 8`, `tabs: "top"`; optional `width` and `height` in content points |
 | `terminal` | `shell: null` (default login shell), `scrollback_limit: 10000` history rows |
 | `keybindings` | Empty array; each entry requires `trigger` and `action` strings |
+| `multiplexer` | `prefix: "C-b"` (`C-<letter>`), `escape_delay_ms: 30` (0–1000), `remain_on_exit: false`; read by `swmux` |
+| `connection` | `auto_reconnect: true`, `attempts_per_burst: 3` (1–10), `health_checks: true`, `probe_interval: 30` (15–300 s), `keep_alive: true`, `force_ipv4: false`; ordinary SSH in the direct client ([spec.roaming.md §9.1](spec.roaming.md#91-ordinary-ssh-recovery-and-transport-options)) |
 
 `window.tabs` places workspace tabs in the toolbar (`"top"`, the default) or in
 a sidebar beside the panes (`"left"`), whose toolbar button hides and shows it;
@@ -361,7 +369,10 @@ Example user configuration:
   "keybindings": [
     { "trigger": "cmd+k", "action": "clear_screen" },
     { "trigger": "cmd+t", "action": "new_tab" },
+    // A handler config.js registers with swiftty.events.registerKeybinding.
+    { "trigger": "cmd+shift+e", "action": "js:split-below" },
   ],
+  "multiplexer": { "prefix": "C-a", },
 }
 ```
 

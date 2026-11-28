@@ -217,7 +217,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Window › Remote Hosts: other Macs over QUIC roaming or SSH.
   @objc
   func showRemoteHosts(_ sender: Any?) {
-    let window = remoteHosts ?? RemoteHostsWindowController(model: .macApp())
+    let window =
+      remoteHosts
+      ?? RemoteHostsWindowController(model: .macApp(configuration: config))
     remoteHosts = window
     window.present()
   }
@@ -244,6 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     updater?.settings = config.updates
     NSApp.mainMenu = makeMenu()
     workspaces.apply(config.accommodating(.current))
+    remoteHosts?.model.followConfiguration(config)
     settings?.model.refresh(config)
   }
 
@@ -470,10 +473,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       position != config.tabPosition
     else { return }
     do {
-      try ConfigurationEditor.apply(
-        [("tab-position", value)],
-        to: Configuration.activeURL
-      )
+      try ConfigurationEditor.edit(Configuration.activeURL) {
+        $0.window.tabs = position.rawValue
+      }
     } catch {
       let alert = NSAlert()
       alert.messageText = "Tabs not moved"

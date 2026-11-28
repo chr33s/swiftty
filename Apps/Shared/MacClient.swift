@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import SSHIdentity
+import SwifttyCore
 
 extension RoamingAppModel {
   /// The model behind the native Mac app's Remote Hosts window.
@@ -12,15 +13,20 @@ extension RoamingAppModel {
   /// passwords in the login Keychain, where iCloud Keychain storage is
   /// unavailable. CloudKit sync follows `SwifttyCloudKitContainer` as on
   /// every other platform: absent, there is no sync.
-  public static func macApp() -> RoamingAppModel {
+  ///
+  /// Its terminals use the app's config.jsonc, as local ones do; the app
+  /// passes each reload on with `followConfiguration`.
+  public static func macApp(configuration: Configuration) -> RoamingAppModel {
     let backend = IdentityKeychainConfiguration.appBackend
-    return RoamingAppModel(
+    let model = RoamingAppModel(
       profile: .profile(for: .mac),
       secrets: IdentityKeychainConfiguration.secretStore(backend: backend),
       savedPasswords: IdentityKeychainConfiguration.savedPasswordStore(
         backend: backend
       )
     )
+    model.followConfiguration(configuration)
+    return model
   }
 }
 #endif

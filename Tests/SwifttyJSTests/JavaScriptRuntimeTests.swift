@@ -62,14 +62,17 @@ struct JavaScriptRuntimeTests {
       swiftty.events.onCommandFinished(() => { throw Error('isolated'); });
       swiftty.events.onCommandFinished((cmd, code) => observed.push(cmd + ':' + code));
       swiftty.events.onDirectoryChanged(path => observed.push(path));
-      swiftty.events.bindKey('cmd+shift+d', () => observed.push(swiftty.env('FOO')));
+      swiftty.events.registerKeybinding('show-foo', () => observed.push(swiftty.env('FOO')));
       swiftty.filter.onStdout(() => observed.join('|') + swiftty.env('MISSING', '!'));
       """
     )
     runtime.commandFinished(command: "false", exitCode: 1)
     runtime.directoryChanged("/tmp")
-    #expect(runtime.handleKey("SHIFT + D + CMD"))
-    #expect(!runtime.handleKey("cmd+x"))
+    #expect(runtime.handleAction("show-foo"))
+    #expect(!runtime.handleAction("missing"))
+    #expect(throws: JavaScriptRuntime.ScriptError.self) {
+      try runtime.evaluate("swiftty.events.registerKeybinding('a b', () => {})")
+    }
     #expect(
       runtime.filter(Data(), stream: .stdout) == Data("false:1|/tmp|bar!".utf8)
     )
@@ -209,13 +212,13 @@ extension JavaScriptRuntimeTests {
     try runtime.evaluate(
       """
       swiftty.filter.onStdout(() => { while (true) {} });
-      swiftty.events.bindKey('ctrl+k', () => { for (;;) {} });
+      swiftty.events.registerKeybinding('spin', () => { for (;;) {} });
       """
     )
     #expect(
       runtime.filter(Data("kept".utf8), stream: .stdout) == Data("kept".utf8)
     )
-    #expect(!runtime.handleKey("ctrl+k"))
+    #expect(!runtime.handleAction("spin"))
     // Three terminated entries; an unbounded one would never get here.
     #expect(clock.now - started < .seconds(5))
     let errors = actions.take().filter { $0.kind == .error }
@@ -229,10 +232,10 @@ extension JavaScriptRuntimeTests {
     try runtime.evaluate(
       """
       swiftty.filter.onStdout(s => s);
-      swiftty.events.bindKey('ctrl+j', () => swiftty.currentPane.write('ok'));
+      swiftty.events.registerKeybinding('write-ok', () => swiftty.currentPane.write('ok'));
       """
     )
-    #expect(runtime.handleKey("ctrl+j"))
+    #expect(runtime.handleAction("write-ok"))
     #expect(
       actions.take().contains { $0.kind == .write && $0.pane == "focused" }
     )
@@ -342,10 +345,10 @@ extension JavaScriptRuntimeTests {
       String(contentsOf: config, encoding: .utf8),
       sourceURL: config
     )
-    #expect(actions.take().map(\.kind) == [.status, .keybinding])
+    #expect(actions.take().map(\.kind) == [.status])
     runtime.commandFinished(command: "false", exitCode: 1)
     #expect(actions.take().map(\.kind) == [.badge, .notification])
-    #expect(runtime.handleKey("cmd+shift+e"))
+    #expect(runtime.handleAction("split-below"))
     #expect(actions.take().map(\.kind) == [.action, .write])
     #expect(
       runtime.filter(Data("ghp_abcdef".utf8), stream: .stdout)

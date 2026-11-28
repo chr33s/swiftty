@@ -251,9 +251,9 @@ service.
   (the [workspace actions](#workspace-actions) use their table's prefix
   keys), and prefix then `d` detaches. An attached terminal reconnects after gateway
   transport loss when its retained worker is available and its lease is free;
-  input typed during recovery is discarded. Settings live in
-  `$XDG_CONFIG_HOME/swmux/settings.json` (default `~/.config/swmux`):
-  `prefix`, `escapeDelayMilliseconds` and `remainOnExit`.
+  input typed during recovery is discarded. Its settings are the
+  `multiplexer` section of the [configuration](#configuration) file:
+  `prefix` (`C-<letter>`), `escape_delay_ms` and `remain_on_exit`.
 - Every Swiftty app window is a SwiftMux workspace routed through the gateway;
   its [commands, shortcuts and startup](spec.md#swiftmux-native-workspace) are
   in spec.md. Quit detaches windows without ending sessions. Attached windows
@@ -626,8 +626,8 @@ nanoseconds per operation; run them in Release without internal checks.
 At launch, Swiftty provisions `~/.config/swiftty/config.js`, `jsconfig.json`
 and `swiftty.d.ts`; open that directory in a JavaScript/TypeScript-aware editor
 for completion and type checks. [spec.javascript.md](spec.javascript.md)
-defines the runtime, the `swiftty` API (filters, panes, shortcuts, UI, JSONC
-data), lifecycle events including OSC 7501 changes, and an
+defines the runtime, the `swiftty` API (filters, panes, key-binding
+handlers, UI, JSONC data), lifecycle events including OSC 7501 changes, and an
 [example](spec.javascript.md#54-consumer-example).
 
 ## Kitty graphics
@@ -646,8 +646,7 @@ oracle ([spec.graphics.md](spec.graphics.md)). Sixel is not supported.
 Settings: `terminal.image_storage_limit` (bytes per screen; default 320 MB on
 macOS, 128 MB on iOS and iPadOS; 0 disables images; SwiftMux panes cap it at
 256 MB and read it when the service or a workspace worker starts) and
-`terminal.images_on_cellular` (Ghostty-style key `images-on-cellular`: `full`,
-`reduced` (default) or `off`) for roaming on expensive paths; Low Data Mode
+`terminal.images_on_cellular` (`full`, `reduced` (default) or `off`) for roaming on expensive paths; Low Data Mode
 always uses reduced images.
 
 Inside tmux, programs that use Unicode placeholders (`kitten icat
@@ -701,9 +700,11 @@ Swiftty reads JSONC configuration;
 [diagnostics](spec.md#parsing-and-diagnostics), the
 [typed model](spec.md#typed-model-and-editor-schema) and
 [saving](spec.md#serialization-and-required-coverage). `schema.json` provides
-editor completion. Settings (Cmd-,) edits the selected file; Edit
-Configuration File (Opt-Cmd-,) opens it and Shift-Cmd-, reloads it. iOS reads
-`Documents/config.jsonc`. Accessibility preferences adjust presentation
+editor completion. One file configures the app, its Remote Hosts window and
+`swmux`. Settings (Cmd-,) edits the selected file; Edit Configuration File
+(Opt-Cmd-,) opens it and Shift-Cmd-, reloads it. iOS, iPadOS, visionOS and
+tvOS have no file: Settings › Terminal edits the same model, stored on the
+device. Accessibility preferences adjust presentation
 without changing the file ([spec.apple.md](spec.apple.md#a05--accessibility-preferences-ui-01-ui-02-cfg-04)).
 
 Select a shell for new sessions in **Settings › Shell** or set
@@ -745,9 +746,13 @@ to 95% opacity over native glass; Reduce Transparency makes it fully opaque.
 Programmatic embedders can still set renderer/session properties directly,
 including font features, palette overrides, shader paths and command arguments.
 
-Keybinding actions include clipboard operations, font sizing, selection, scrolling,
-prompt jumps, search, clear/reset, `text:…`, `csi:…`, `esc:…`, `ignore`, `unbind`
-and the workspace actions below; their names and parameters are defined in
+`keybindings` is the one way to bind keys. Actions include clipboard
+operations, font sizing, selection, scrolling, prompt jumps, search,
+clear/reset, `text:…`, `csi:…`, `esc:…`, `ignore`, `unbind`, the workspace
+actions below and `js:NAME`, which runs the handler `config.js` registers with
+`swiftty.events.registerKeybinding(NAME, callback)` in the pane the key was
+pressed in (SwiftMux panes on the Mac; elsewhere the key passes on). Names and
+parameters are defined in
 [Keybindings.swift](Sources/SwifttyCore/Config/Keybindings.swift).
 
 ### Workspace actions

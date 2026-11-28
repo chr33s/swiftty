@@ -27,8 +27,9 @@ swiftty.events.onCommandFinished((cmd, code) => {
   }
 });
 
-// 4. Hotkeys: Split pane shortcut
-swiftty.events.bindKey("cmd+shift+e", () => {
+// 4. Hotkeys: a handler for a config.jsonc key binding, such as
+//    "keybindings": [{ "trigger": "cmd+shift+e", "action": "js:split-below" }]
+swiftty.events.registerKeybinding("split-below", () => {
   const pane = swiftty.action("split_down");
   pane.write("below\n");
 });

@@ -125,7 +125,7 @@ struct RoamingSurfaceView: View {
     TerminalCanvas(
       session: controller.display,
       capabilities: controller.model.capabilities,
-      configuration: app.terminalSettings.configuration(),
+      configuration: app.terminalConfiguration,
       paneSwitching: controller.canSwitchPanes
         ? PaneSwitching(
           neighborScreen: { controller.neighborScreen(next: $0) },
@@ -547,7 +547,7 @@ struct SSHSurfaceView: View {
       TerminalCanvas(
         session: controller.session,
         capabilities: controller.model.capabilities,
-        configuration: app.terminalSettings.configuration()
+        configuration: app.terminalConfiguration
       )
       .uiTestingScreenProbe(controller.model).terminalBacking()
       .overlay { overlay }

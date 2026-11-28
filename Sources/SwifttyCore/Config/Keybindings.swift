@@ -26,6 +26,10 @@ public enum KeyAction: Hashable, Sendable {
   /// the frontend hosting the terminal; a surface without one passes the
   /// key on.
   case workspace(WorkspaceAction)
+  /// A handler `config.js` registers with `swiftty.events.registerKeybinding`
+  /// (`js:name`), run by the SwiftMux service for the focused pane; a
+  /// surface without JavaScript passes the key on.
+  case javaScript(String)
   /// Sends text to the application (`text:` takes Zig-style escapes).
   case text(String)
   /// Text escape sequences can also produce bytes outside UTF-8.
@@ -97,11 +101,26 @@ public enum KeyAction: Hashable, Sendable {
       guard let parameter else { return nil };
       self = .esc(parameter)
     case "ignore": self = .ignore
+    case "js":
+      guard let parameter, Self.isJavaScriptHandlerName(parameter) else {
+        return nil
+      }
+      self = .javaScript(parameter)
     default:
       guard parameter == nil, let action = WorkspaceAction(rawValue: name)
       else { return nil }
       self = .workspace(action)
     }
+  }
+
+  /// `js:` names: 1...128 bytes of letters, digits, `_`, `-` and `.`.
+  public static func isJavaScriptHandlerName(_ name: String) -> Bool {
+    (1 ... 128).contains(name.utf8.count)
+      && name.utf8.allSatisfy {
+        (0x30 ... 0x39).contains($0) || (0x41 ... 0x5A).contains($0)
+          || (0x61 ... 0x7A).contains($0) || $0 == 0x5F || $0 == 0x2D
+          || $0 == 0x2E
+      }
   }
 
   /// Bytes for the actions that write to the application.

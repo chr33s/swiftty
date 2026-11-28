@@ -31,7 +31,10 @@ struct MuxNativeTests {
     let workspace: WorkspaceID
   }
 
-  func open(javaScriptDirectory: URL? = nil) async throws -> Fixture {
+  func open(
+    javaScriptDirectory: URL? = nil,
+    configuration: Configuration = Configuration()
+  ) async throws -> Fixture {
     _ = NSApplication.shared
     var serviceConfiguration = MuxServiceConfiguration(
       launcherPath: try Self.launcher()
@@ -59,7 +62,7 @@ struct MuxNativeTests {
       else { throw MuxError(.invalidRequest) }
       let controller = try await MuxWorkspaceController.open(
         .id(ws.id),
-        configuration: Configuration(),
+        configuration: configuration,
         connection: connection
       )
       controller.window?.isReleasedWhenClosed = false

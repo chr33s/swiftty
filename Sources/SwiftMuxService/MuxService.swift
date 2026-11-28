@@ -961,8 +961,8 @@ public actor MuxService {
     let ok = { reply(.success(.ok)) }
     let fail = { (e: MuxError) in reply(.failure(e)) }
     switch command {
-    case let .automationKey(pane, shortcut):
-      guard clients[client]?.remote == false, shortcut.utf8.count <= 128,
+    case let .automationAction(pane, name):
+      guard clients[client]?.remote == false, name.utf8.count <= 128,
         locate(pane: pane, in: leased) != nil
       else {
         return fail(
@@ -972,7 +972,7 @@ public actor MuxService {
           )
         )
       }
-      _ = automation.runtime?.handleKey(shortcut, pane: pane.description)
+      _ = automation.runtime?.handleAction(name, pane: pane.description)
       ok()
     case let .automationFocus(pane):
       guard clients[client]?.remote == false,

@@ -33,8 +33,11 @@ extension Configuration {
     }
   }
 
+  /// The runtime configuration for a file's model: each field maps to its
+  /// typed runtime value (the loader has validated them).
   public init(jsonc: SwifttyConfig) {
     self.init()
+    source = jsonc
     fontFamily = jsonc.font.family
     fontSize = jsonc.font.size
     adjustCellHeight.fraction = jsonc.font.lineHeight - 1
@@ -57,15 +60,22 @@ extension Configuration {
       command =
         "shell:'" + shell.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
-    for (key, value) in [
-      ("theme", jsonc.theme), ("cursor-style", jsonc.cursorStyle),
-      ("cursor-style-blink", jsonc.cursorStyleBlink.map(String.init)),
-      ("tab-position", jsonc.window.tabs),
-    ] {
-      if let value, let problem = set(key, value) {
-        diagnostics.append("\(key): \(problem)")
+    tabPosition = jsonc.window.tabs.flatMap(TabPosition.init(rawValue:)) ?? .top
+    if let value = jsonc.theme {
+      if let selection = ThemeSelection(parsing: value) {
+        theme = selection
+      } else {
+        diagnostics.append("theme: invalid value \(value)")
       }
     }
+    switch SwifttyConfig.Cursor(cursorStyle: jsonc.cursorStyle) {
+    case .terminal: (cursorStyle, cursorHollow) = (nil, false)
+    case .block: (cursorStyle, cursorHollow) = (.block, false)
+    case .bar: (cursorStyle, cursorHollow) = (.bar, false)
+    case .underline: (cursorStyle, cursorHollow) = (.underline, false)
+    case .hollowBlock: (cursorStyle, cursorHollow) = (.block, true)
+    }
+    cursorStyleBlink = jsonc.cursorStyleBlink
     copyOnSelect = jsonc.copyOnSelect
     mouseHideWhileTyping = jsonc.mouseHideWhileTyping
     updates = jsonc.updates ?? .default
