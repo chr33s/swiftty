@@ -1,4 +1,5 @@
 import Dispatch
+import Foundation
 @testable import SwifttyCore
 @testable import SwifttyEngine
 import Synchronization
@@ -120,7 +121,7 @@ final class PausingDisarmClock: ScrollbackMaintenanceClock, Sendable {
     }
     if first {
       entered.signal()
-      _ = proceed.wait(timeout: .now() + 2)
+      _ = proceed.wait(timeout: .now() + 30)
     }
     inner.disarm()
   }
@@ -155,16 +156,26 @@ struct ScrollbackMaintenanceTests {
     let staying = coordinator.register(second)
     leaving.noteActivity(generation: 1)
     #expect(coordinator.isTimerArmed)
+    // Dedicated threads, not the shared global queue: under a loaded
+    // parallel test run its worker pool can be exhausted, which delayed
+    // these blocks past the waits. The timeouts only bound a hang.
     let group = DispatchGroup()
+    func run(_ body: @escaping @Sendable () -> Void) {
+      group.enter()
+      Thread {
+        body()
+        group.leave()
+      }
+      .start()
+    }
     // The only pending owner leaves: its thread disarms (and pauses).
-    DispatchQueue.global().async(group: group) { leaving.cancel() }
-    #expect(clock.entered.wait(timeout: .now() + 2) == .success)
+    run { leaving.cancel() }
+    #expect(clock.entered.wait(timeout: .now() + 30) == .success)
     // Meanwhile another owner's activity arms a new deadline.
-    DispatchQueue.global()
-      .async(group: group) { staying.noteActivity(generation: 2) }
+    run { staying.noteActivity(generation: 2) }
     usleep(100_000)
     clock.proceed.signal()
-    #expect(group.wait(timeout: .now() + 2) == .success)
+    #expect(group.wait(timeout: .now() + 30) == .success)
     #expect(coordinator.isTimerArmed)
     #expect(clock.inner.deadline != nil)
     clock.inner.advance(by: 250_000_000)
