@@ -182,13 +182,17 @@ package actor GatewayNativeRoutes {
   private func prune() async throws {
     let records = await directory.records
     try checkOpen()
-    let available = records.filter {
-      if case .available = $0.state { true } else { false }
+    // A record still discovering under the route's own authority is neither
+    // retired nor replaced: an abort's fresh authority restarts discovery of
+    // the same worker, and its relays must survive that.
+    let live = records.filter {
+      switch $0.state {
+      case .available, .discovering: true
+      default: false
+      }
     }
     for (id, route) in Array(routes) {
-      guard
-        !available.contains(where: { $0.inventory.authority == route.authority }
-        )
+      guard !live.contains(where: { $0.inventory.authority == route.authority })
       else { continue }
       if route.migrating { continue }
       if let migrated = route.migratedAt,
