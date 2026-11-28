@@ -68,7 +68,17 @@ private func entry(
       }
     }
   }
-  try await Task.sleep(for: .milliseconds(60))
+  // Resume only after the main-queue blocks above have run (the main queue
+  // is serial and orders by deadline), not after a fixed sleep: a busy main
+  // thread could otherwise let the entry finish first.
+  await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { done.resume() }
+  }
+  if scenario == "applicationStopped" {
+    // The stopped loop must end the run; this entry never completes it.
+    try await Task.sleep(for: .seconds(8))
+    return true
+  }
   if scenario == "applicationLoop" {
     let running = await MainActor.run { NSApplication.shared.isRunning }
     print("FIXTURE_APPLICATION_RUNNING=\(running)")
