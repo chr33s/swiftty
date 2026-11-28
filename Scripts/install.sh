@@ -171,9 +171,14 @@ swiftty="$app/Contents/MacOS/swiftty"
 confirm=""
 [ "$end_sessions" -eq 1 ] && confirm=--confirm
 durable_step() { # ACTION [--confirm]: prints the outcome, fails loudly
-  result=$("$swiftty" --durable-sessions "$@" 2>&1) || {
-    echo "install.sh: durable sessions ($1): $result" >&2; exit 1
-  }
+  status=0
+  result=$("$swiftty" --durable-sessions "$@" 2>&1) || status=$?
+  case "$status" in
+    0) ;;
+    3) # update deferred or rolled back: the previous helpers keep running.
+      echo "install.sh: SwiftMux helpers were not updated ($result)." >&2 ;;
+    *) echo "install.sh: durable sessions ($1): $result" >&2; exit 1 ;;
+  esac
   case "$result" in
     declined*)
       echo "install.sh: SwiftMux is running sessions ($result)." >&2

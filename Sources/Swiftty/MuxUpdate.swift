@@ -76,12 +76,26 @@ final class MuxUpdateController {
   /// Staging alone changes neither admission nor the installed bundle.
   func stage() {
     guard !installing, let url = selectBundle(), !installing else { return }
-    do { try validateBundle(url) } catch {
+    do { try stage(url) } catch {
       report("Cannot stage this update.", String(describing: error))
-      return
     }
+  }
+
+  /// Stages a bundle from another source (Check for Updates…); throws
+  /// instead of reporting, so that caller can report it once.
+  func stage(_ url: URL) throws {
+    guard !installing else {
+      throw MuxUpdateBundle.Invalid(
+        description: "Another update is already being installed."
+      )
+    }
+    try validateBundle(url)
     staged = url
   }
+
+  /// Returns once an install started by `install(detachFirst:)` has
+  /// finished and reported its outcome; at once when none is running.
+  func waitForInstall() async { await installTask?.value }
 
   /// Installs once the service reaches its empty-state barrier.
   func install(detachFirst: @escaping @MainActor () async -> Void) {

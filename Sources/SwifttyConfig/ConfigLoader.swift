@@ -93,8 +93,9 @@ public enum ConfigLoader {
       "": [
         "$schema", "font", "window", "terminal", "keybindings", "theme",
         "copy_on_select", "mouse_hide_while_typing", "mouse_scroll_multiplier",
-        "cursor_style", "cursor_style_blink",
+        "cursor_style", "cursor_style_blink", "updates",
       ], "font": ["family", "size", "line_height"],
+      "updates": ["check", "install", "channel"],
       "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
       "terminal": [
         "shell", "scrollback_limit", "preferred_shell", "shell_profiles",

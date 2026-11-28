@@ -367,6 +367,28 @@
       "type": "boolean",
       "default": false
     },
+    "updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Updates from GitHub Releases (Developer ID macOS app). Off by default; Check for Updates… works either way.",
+      "properties": {
+        "check": {
+          "type": "boolean",
+          "default": false,
+          "description": "Check for a newer release in the background, about once a day."
+        },
+        "install": {
+          "type": "boolean",
+          "default": false,
+          "description": "Download, verify and stage updates automatically; they install on the next relaunch. Requires check."
+        },
+        "channel": {
+          "enum": ["stable", "preview"],
+          "default": "stable",
+          "description": "stable: published releases; preview: prereleases too."
+        }
+      }
+    },
     "mouse_hide_while_typing": {
       "type": "boolean",
       "default": false

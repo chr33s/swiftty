@@ -68,6 +68,7 @@ extension Configuration {
     }
     copyOnSelect = jsonc.copyOnSelect
     mouseHideWhileTyping = jsonc.mouseHideWhileTyping
+    updates = jsonc.updates ?? .default
     if let multiplier = jsonc.mouseScrollMultiplier {
       mouseScrollMultiplier = multiplier
     }

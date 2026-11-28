@@ -17,7 +17,8 @@ public enum ConfigurationEditor {
   public static let editableKeys: Set<String> = [
     "font-family", "font-size", "theme", "background-opacity", "cursor-style",
     "cursor-style-blink", "copy-on-select", "mouse-hide-while-typing",
-    "shell-profile", "tab-position",
+    "shell-profile", "tab-position", "update-check", "update-install",
+    "update-channel",
   ]
 
   /// Values are literal control values, not quoted configuration expressions.
@@ -59,6 +60,17 @@ public enum ConfigurationEditor {
       config.copyOnSelect = value.flatMap(Bool.init) ?? false
     case "mouse-hide-while-typing":
       config.mouseHideWhileTyping = value.flatMap(Bool.init) ?? false
+    case "update-check", "update-install", "update-channel":
+      var updates = config.updates ?? .default
+      switch key {
+      case "update-check": updates.check = value.flatMap(Bool.init) ?? false
+      case "update-install": updates.install = value.flatMap(Bool.init) ?? false
+      default:
+        updates.channel =
+          value.flatMap(UpdatesConfig.Channel.init(rawValue:)) ?? .stable
+      }
+      // All defaults: leave the key out of the file.
+      config.updates = updates == .default ? nil : updates
     default: throw Failure.notEditable(key)
     }
   }

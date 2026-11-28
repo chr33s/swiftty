@@ -18,15 +18,28 @@ extension MuxUpdateBundle {
     "swiftmux-agent", "swmux-launcher", "swmux", "swsh",
   ]
 
-  /// Checks `staged` against the running app's own signer.
-  static func validateSignature(_ staged: URL) throws {
-    try validateSignature(staged, signer: runningSigner())
+  /// Checks `staged` against the running app's own signer. `notarized`
+  /// also requires a notarization ticket (downloaded releases; stapled, so
+  /// this works offline), in the same pass over the bundle.
+  static func validateSignature(_ staged: URL, notarized: Bool = false) throws {
+    try validateSignature(staged, signer: runningSigner(), notarized: notarized)
   }
 
-  static func validateSignature(_ staged: URL, signer: Signer) throws {
+  static func validateSignature(
+    _ staged: URL,
+    signer: Signer,
+    notarized: Bool = false
+  ) throws {
+    let identity = try requirement(
+      identifier: signer.identifier,
+      team: signer.team
+    )
     try check(
       staged,
-      requirement: requirement(identifier: signer.identifier, team: signer.team)
+      requirement: notarized ? "notarized and (\(identity))" : identity,
+      failure: notarized
+        ? "The app is not notarized, or not signed by the same developer as this Swiftty app."
+        : sameDeveloper
     )
     for name in nestedExecutables {
       try check(
@@ -53,16 +66,13 @@ extension MuxUpdateBundle {
         staticCode,
         SecCSFlags(rawValue: kSecCSSigningInformation),
         &information
-      ) == errSecSuccess,
-      let information = information as? [String: Any],
-      let identifier = information[kSecCodeInfoIdentifier as String]
-        as? String,
+      ) == errSecSuccess, let information = information as? [String: Any],
+      let identifier = information[kSecCodeInfoIdentifier as String] as? String,
       let team = information[kSecCodeInfoTeamIdentifier as String] as? String
     else { throw notUpdatable }
     let signer = Signer(identifier: identifier, team: team)
     var rule: SecRequirement?
-    guard
-      let text = try? requirement(identifier: identifier, team: team),
+    guard let text = try? requirement(identifier: identifier, team: team),
       SecRequirementCreateWithString(text as CFString, [], &rule)
         == errSecSuccess, let rule,
       SecCodeCheckValidity(code, [], rule) == errSecSuccess
@@ -75,15 +85,15 @@ extension MuxUpdateBundle {
   /// they are restricted to characters that cannot change its meaning.
   static func requirement(identifier: String, team: String) throws -> String {
     let identifierCharacters = CharacterSet(
-      charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"
+      charactersIn:
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-"
     )
     let teamCharacters = CharacterSet(
       charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     )
     guard !identifier.isEmpty,
       identifier.unicodeScalars.allSatisfy(identifierCharacters.contains),
-      team.count == 10,
-      team.unicodeScalars.allSatisfy(teamCharacters.contains)
+      team.count == 10, team.unicodeScalars.allSatisfy(teamCharacters.contains)
     else { throw notUpdatable }
     return """
       anchor apple generic and identifier "\(identifier)" \
@@ -100,11 +110,17 @@ extension MuxUpdateBundle {
     )
   }
 
-  private static func check(_ url: URL, requirement text: String) throws {
+  private static let sameDeveloper =
+    "The selected app is not signed by the same developer as this Swiftty app."
+
+  private static func check(
+    _ url: URL,
+    requirement text: String,
+    failure: String = sameDeveloper
+  ) throws {
     var code: SecStaticCode?
     var rule: SecRequirement?
-    guard
-      SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
+    guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess,
       let code,
       SecRequirementCreateWithString(text as CFString, [], &rule)
         == errSecSuccess, let rule
@@ -118,10 +134,7 @@ extension MuxUpdateBundle {
         | kSecCSCheckAllArchitectures
     )
     guard SecStaticCodeCheckValidity(code, flags, rule) == errSecSuccess else {
-      throw Invalid(
-        description:
-          "The selected app is not signed by the same developer as this Swiftty app."
-      )
+      throw Invalid(description: failure)
     }
   }
 }

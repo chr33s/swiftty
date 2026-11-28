@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import SwifttyConfig
 import SwifttyCore
 
 /// swiftty › Settings… (Command-Comma): the common preferences and the
@@ -87,6 +88,7 @@ final class SettingsModel {
   var backgroundOpacity: Double { configuration.backgroundOpacity }
   var copyOnSelect: Bool { configuration.copyOnSelect }
   var mouseHideWhileTyping: Bool { configuration.mouseHideWhileTyping }
+  var updates: UpdatesConfig { configuration.updates }
   /// The `theme` value, or nil for the built-in default.
   var theme: String? { configuration.theme?.configurationValue }
 
@@ -126,7 +128,8 @@ final class SettingsModel {
           let members = manager.availableMembers(ofFontFamily: family)
         else { return false }
         return members.contains { member in
-          guard member.count > 3, let traits = (member[3] as? NSNumber)?.uintValue
+          guard member.count > 3,
+            let traits = (member[3] as? NSNumber)?.uintValue
           else { return false }
           return NSFontTraitMask(rawValue: traits).contains(.fixedPitchFontMask)
         }
@@ -176,7 +179,9 @@ final class SettingsWindowController: NSWindowController {
       window.center()
     } else {
       let current = window.contentRect(forFrameRect: window.frame).size
-      if current.width < minimumSize.width || current.height < minimumSize.height {
+      if current.width < minimumSize.width
+        || current.height < minimumSize.height
+      {
         window.setContentSize(
           NSSize(
             width: max(current.width, minimumSize.width),
@@ -320,6 +325,39 @@ struct SettingsView: View {
         )
       }
       Section {
+        Toggle(
+          "Check for Updates Automatically",
+          isOn: Binding(
+            get: { model.updates.check },
+            set: { model.set("update-check", $0 ? "true" : "false") }
+          )
+        )
+        Toggle(
+          "Download and Prepare Updates Automatically",
+          isOn: Binding(
+            get: { model.updates.install },
+            set: { model.set("update-install", $0 ? "true" : "false") }
+          )
+        )
+        .disabled(!model.updates.check)
+        Picker(
+          "Channel",
+          selection: Binding(
+            get: { model.updates.channel },
+            set: { model.set("update-channel", $0.rawValue) }
+          )
+        ) {
+          Text("Releases").tag(UpdatesConfig.Channel.stable)
+          Text("Releases and Previews").tag(UpdatesConfig.Channel.preview)
+        }
+      } header: {
+        Text("Updates")
+      } footer: {
+        Text(
+          "Updates come from GitHub Releases and must be signed by the same developer. Nothing is checked unless you turn this on or choose Check for Updates… in the swiftty menu. Updates install only when you relaunch."
+        )
+      }
+      Section {
         LabeledContent("File", value: model.url.path(percentEncoded: false))
           .textSelection(.enabled)
         if let error = model.error {
@@ -344,8 +382,7 @@ struct SettingsView: View {
     }
     .formStyle(.grouped)
     .frame(minWidth: 480, idealWidth: 480, minHeight: 560, idealHeight: 560)
-    .onAppear(perform: sync)
-    .onChange(of: model.configuration) { sync() }
+    .onAppear(perform: sync).onChange(of: model.configuration) { sync() }
   }
 
   private func commitOpacity() {
@@ -355,9 +392,7 @@ struct SettingsView: View {
   }
 
   /// Slider draft follows the file between edits.
-  private func sync() {
-    opacity = model.backgroundOpacity
-  }
+  private func sync() { opacity = model.backgroundOpacity }
 
   private func nonEmpty(_ value: String) -> String? {
     let trimmed = value.trimmingCharacters(in: .whitespaces)

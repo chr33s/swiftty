@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var config: Configuration
   let workspaces: WorkspaceCoordinator
   private let muxUpdate = MuxUpdateController()
+  private var updater: AppUpdater?
+  private weak var updateMenuItem: NSMenuItem?
   let gatewayApplication: MuxGatewayApplication?
   /// Connect a Device… (one panel; it owns the Bonjour registration).
   private var connectPanel: ConnectDevicePanelController?
@@ -109,10 +111,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       name: DisplayAccommodations.didChangeNotification,
       object: nil
     )
+    startUpdater()
     NSApp.mainMenu = makeMenu()
     workspaces.launch()
     NSApp.activate()
     reportProblems()
+  }
+
+  // MARK: Updates (spec.updates.md)
+
+  private func startUpdater() {
+    let updater = AppUpdater(
+      settings: config.updates,
+      installation: .init(
+        relaunches: { DurableSessions.isInstalled },
+        install: { [weak self] app in try await self?.installUpdate(app) }
+      )
+    )
+    updater.onChange = { [weak self] in self?.refreshUpdateMenuItem() }
+    self.updater = updater
+    updater.start()
+  }
+
+  /// Durable topology: swap the app and relaunch; sessions live in the
+  /// helpers. Otherwise the legacy agent's barrier flow installs it, and
+  /// this returns once that flow has finished.
+  private func installUpdate(_ app: URL) async throws {
+    if DurableSessions.isInstalled {
+      let installed = Bundle.main.bundleURL
+      try await AppBundleInstaller(current: installed).install(app)
+      do { try AppBundleInstaller.relaunch(installed) } catch {
+        // Installed; only the automatic reopen failed.
+        NSAlert.show(
+          "Swiftty was updated.",
+          "Quit and reopen Swiftty to use the new version."
+        )
+        return
+      }
+      NSApp.terminate(nil)
+      return
+    }
+    // As for the Stage/Install Update… items.
+    guard gatewayApplication == nil else {
+      throw UpdateError(
+        "App updates are not available for this gateway yet. Your workspaces remain running."
+      )
+    }
+    try muxUpdate.stage(app)
+    muxUpdate.install { [weak self] in
+      await self?.workspaces.detachAll(closing: true)
+    }
+    await muxUpdate.waitForInstall()
+    // A successful install moves the staged bundle into place. Otherwise
+    // the controller has already reported why (or the user cancelled).
+    if FileManager.default.fileExists(atPath: app.path) {
+      throw CancellationError()
+    }
+  }
+
+  @objc
+  func checkForUpdates(_ sender: Any?) { updater?.menuAction() }
+
+  private func refreshUpdateMenuItem() {
+    guard let item = updateMenuItem, let updater else { return }
+    item.title = updater.menuTitle
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(
@@ -197,6 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Re-reads the file and applies it everywhere, Settings included.
   private func reload() {
     config = Configuration.load()
+    updater?.settings = config.updates
     NSApp.mainMenu = makeMenu()
     workspaces.apply(config.accommodating(.current))
     settings?.model.refresh(config)
@@ -275,9 +338,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       main.addItem(item)
       return menu
     }
+    let update = item(
+      updater?.menuTitle ?? "Check for Updates…",
+      #selector(checkForUpdates(_:))
+    )
+    updateMenuItem = update
     submenu(
       "swiftty",
       [
+        update, .separator(),
         item("Settings…", #selector(openSettings(_:)), key: ","),
         item(
           "Edit Configuration File…",
@@ -625,5 +694,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       case .insert, .keypad: nil
       }
     return key.map { ($0, mods) }
+  }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+  /// Only the update item changes; everything else keeps the default.
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    guard menuItem.action == #selector(checkForUpdates(_:)) else { return true }
+    return updater?.menuEnabled ?? false
   }
 }

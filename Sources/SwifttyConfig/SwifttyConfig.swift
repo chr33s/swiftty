@@ -15,6 +15,10 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
   public var mouseScrollMultiplier: Double?
   public var cursorStyle: String?
   public var cursorStyleBlink: Bool?
+  /// GitHub Releases update checks (Developer ID macOS app only).
+  /// nil (the default) is left out of the file, so builds that predate the
+  /// key can still read a file Settings saved.
+  public var updates: UpdatesConfig?
   public static let `default` = Self()
   public init(
     schema: String? = Self.schemaURL,
@@ -27,7 +31,8 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     mouseHideWhileTyping: Bool = false,
     mouseScrollMultiplier: Double? = nil,
     cursorStyle: String? = nil,
-    cursorStyleBlink: Bool? = nil
+    cursorStyleBlink: Bool? = nil,
+    updates: UpdatesConfig? = nil
   ) {
     self.schema = schema
     self.font = font
@@ -40,6 +45,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     self.mouseScrollMultiplier = mouseScrollMultiplier
     self.cursorStyle = cursorStyle
     self.cursorStyleBlink = cursorStyleBlink
+    self.updates = updates
   }
   enum CodingKeys: String, CodingKey {
     case schema = "$schema"
@@ -53,6 +59,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     case mouseScrollMultiplier = "mouse_scroll_multiplier"
     case cursorStyle = "cursor_style"
     case cursorStyleBlink = "cursor_style_blink"
+    case updates
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,6 +95,41 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
       Bool.self,
       forKey: .cursorStyleBlink
     )
+    updates = try values.decodeIfPresent(UpdatesConfig.self, forKey: .updates)
+  }
+}
+
+/// Opt-in automatic updates. Both switches default to off: with them off
+/// the app makes no update requests except an explicit Check for Updates.
+public struct UpdatesConfig: Codable, Equatable, Sendable {
+  public enum Channel: String, Codable, CaseIterable, Sendable {
+    /// Published releases only.
+    case stable
+    /// Prereleases too.
+    case preview
+  }
+  /// Check GitHub Releases in the background, about once a day.
+  public var check: Bool
+  /// Download, verify and stage found updates without asking; installing
+  /// still waits for a relaunch and never ends sessions.
+  public var install: Bool
+  public var channel: Channel
+  public static let `default` = Self()
+  public init(
+    check: Bool = false,
+    install: Bool = false,
+    channel: Channel = .stable
+  ) {
+    self.check = check
+    self.install = install
+    self.channel = channel
+  }
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    check = try values.decodeIfPresent(Bool.self, forKey: .check) ?? false
+    install = try values.decodeIfPresent(Bool.self, forKey: .install) ?? false
+    channel =
+      try values.decodeIfPresent(Channel.self, forKey: .channel) ?? .stable
   }
 }
 

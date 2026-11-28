@@ -291,7 +291,11 @@ enum DurableSessions {
   }
 
   /// `swiftty --durable-sessions adopt|maintain|uninstall|status [--confirm]`.
-  /// Headless: without `--confirm`, live sessions are never ended.
+  /// Headless: without `--confirm`, live sessions are never ended. `update`
+  /// exits `notUpdatedStatus` when the gateway was deferred or rolled back,
+  /// so callers never mistake that for success.
+  static let notUpdatedStatus: Int32 = 3
+
   static func command(_ arguments: [String]) async -> Int32 {
     guard let action = arguments.first,
       ["adopt", "maintain", "uninstall", "status", "update"].contains(action),
@@ -329,7 +333,10 @@ enum DurableSessions {
           }
         )
       case "uninstall": print(try await installer.uninstall(confirm: confirm))
-      case "update": print(try await update(installer))
+      case "update":
+        let result = try await update(installer)
+        print(result)
+        guard case .updated = result else { return notUpdatedStatus }
       default: print(try await installer.startup())
       }
       return 0

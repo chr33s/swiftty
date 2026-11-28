@@ -339,20 +339,13 @@ public struct HelperProcessAgent: DurableAgent {
   public func unregister() async throws { try await run("unregister") }
 
   private func run(_ command: String) async throws {
-    let process = Process()
-    process.executableURL = executable
-    process.arguments = [command]
-    process.standardOutput = FileHandle.nullDevice
-    let status: Int32 = try await withCheckedThrowingContinuation {
-      continuation in
-      process.terminationHandler = {
-        continuation.resume(returning: $0.terminationStatus)
-      }
-      do { try process.run() } catch {
-        process.terminationHandler = nil
-        continuation.resume(throwing: error)
-      }
-    }
+    // Standard error stays with the caller, as before.
+    let status = try await ProcessStatus.run(
+      executable,
+      [command],
+      output: nil,
+      keepStandardError: true
+    )
     guard status == 0 else {
       throw MuxError(
         .launchFailed,

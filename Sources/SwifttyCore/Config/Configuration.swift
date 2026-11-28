@@ -241,6 +241,8 @@ public struct Configuration: Sendable, Equatable {
   public var rectangleChecksumReport = false
   public var copyOnSelect = false
   public var mouseHideWhileTyping = false
+  /// `updates` (`update-check`, `update-install`, `update-channel`).
+  public var updates = UpdatesConfig.default
   /// Lines per discrete mouse-wheel notch (`mouse-scroll-multiplier`);
   /// precise trackpad scrolling is unaffected, and mouse-reporting
   /// programs get one wheel event per notch.
@@ -407,6 +409,18 @@ public struct Configuration: Sendable, Equatable {
         return invalid()
       }
       rectangleChecksumReport = b
+    case "update-check":
+      guard let b = bool(defaults.updates.check) else { return invalid() }
+      updates.check = b
+    case "update-install":
+      guard let b = bool(defaults.updates.install) else { return invalid() }
+      updates.install = b
+    case "update-channel":
+      guard
+        let channel = value.isEmpty
+          ? defaults.updates.channel : UpdatesConfig.Channel(rawValue: value)
+      else { return invalid() }
+      updates.channel = channel
     case "copy-on-select":
       switch value {
       case "": copyOnSelect = defaults.copyOnSelect
