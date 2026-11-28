@@ -7,6 +7,12 @@ import SSHIdentity
 /// `SwifttyKeychainAccessGroup` in Info.plist carries the expanded
 /// `$(AppIdentifierPrefix)dev.chr33s.swiftty` group; an unexpanded or
 /// missing value (unsigned SwiftPM hosts) uses the default group.
+///
+/// The native Mac app is a Developer ID app: only a build signed with a
+/// provisioning profile has `keychain-access-groups` (and so the group in
+/// Info.plist). Without one the data-protection Keychain refuses every call,
+/// so that app keeps device-only items in the login Keychain instead
+/// (`appBackend`).
 package enum IdentityKeychainConfiguration {
   package static var accessGroup: String? {
     guard
@@ -17,18 +23,34 @@ package enum IdentityKeychainConfiguration {
     return group
   }
 
-  package static func secretStore() -> any IdentitySecretStore {
+  /// A shipping app's Keychain: data protection with an access group,
+  /// otherwise (macOS without a provisioning profile) the login Keychain.
+  package static var appBackend: KeychainBackend {
+    accessGroup == nil ? .file : .dataProtection
+  }
+
+  package static func secretStore(
+    backend: KeychainBackend = .dataProtection
+  ) -> any IdentitySecretStore {
     if UITesting.storageDirectory != nil {
       return InMemoryIdentitySecretStore()
     }
-    return KeychainIdentitySecretStore(accessGroup: accessGroup)
+    return KeychainIdentitySecretStore(
+      accessGroup: accessGroup,
+      backend: backend
+    )
   }
 
-  package static func savedPasswordStore() -> any SavedPasswordStore {
+  package static func savedPasswordStore(
+    backend: KeychainBackend = .dataProtection
+  ) -> any SavedPasswordStore {
     if UITesting.storageDirectory != nil {
       return InMemorySavedPasswordStore()
     }
-    return KeychainSavedPasswordStore(accessGroup: accessGroup)
+    return KeychainSavedPasswordStore(
+      accessGroup: accessGroup,
+      backend: backend
+    )
   }
 }
 

@@ -2,7 +2,7 @@
 
 **Repository:** [chr33s/swiftty](https://github.com/chr33s/swiftty)  
 **Proposed repository path:** `spec.scrollback.md`  
-**Status:** Implemented and enabled on native macOS and iOS/iPadOS (see §17 for deviations and measurements); Catalyst, visionOS and tvOS use the uncompressed fallback  
+**Status:** Implemented and enabled on native macOS and iOS/iPadOS (see §17 for deviations and measurements); visionOS and tvOS use the uncompressed fallback  
 **Date:** 2026-10-28  
 **Baseline:** [`5eef5ae58e2c62aa305a0f9befbaeb3c5b6204aa`](https://github.com/chr33s/swiftty/commit/5eef5ae58e2c62aa305a0f9befbaeb3c5b6204aa), the inspected `main` revision  
 **Reference:** [Ghostty 1.4 scrollback compression and lower memory usage][G01]
@@ -372,7 +372,7 @@ The codec call itself is not preemptible. One bounded unit limits the amount of 
 
 Enable automatic compression first on validated native macOS builds. The engine API exposes requested and effective policy plus a diagnostic reason for fallback.
 
-Other Apple targets compile with a valid uncompressed backend. Enable mapped compression on iOS, iPadOS, Catalyst, visionOS, or tvOS only after checking platform API support, memory accounting, lifecycle behavior, and representative device latency/energy. iOS and iPadOS have since passed these checks (§17). Do not add a background execution entitlement or compression work while an app is suspended.
+Other Apple targets compile with a valid uncompressed backend. Enable mapped compression on iOS, iPadOS, visionOS, or tvOS only after checking platform API support, memory accounting, lifecycle behavior, and representative device latency/energy. iOS and iPadOS have since passed these checks (§17). Do not add a background execution entitlement or compression work while an app is suspended.
 
 The watch companion remains outside the terminal engine dependency graph. Linux support is not part of the current package's product promise. [R01]
 
@@ -604,8 +604,6 @@ Use `Scripts/test-native.sh` for the full acceptance suite. It hosts and audits 
 ```bash
 xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
-xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
-
 xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=visionOS Simulator' CODE_SIGNING_ALLOWED=NO build
 ```
 
@@ -723,4 +721,4 @@ Physical iPad gate run (`Scripts/test-ipad-scrollback.sh`, iPad Pro 12.9-inch 5t
 | compiler-log | 97.7% | 31 µs | 0.051 / 0.055 ms | 98.9% | −9 MiB |
 | styled, links, CJK, emoji | 94.8% | 36 µs | 0.041 / 0.044 ms | 99.8% | −10 MiB |
 
-Clearing on the iPad decodes nothing, leaves no payload or workspace, reclaims 9 MiB and settles to idle. Lifecycle: maintenance runs only on owner queues after quiet periods and holds no background task or entitlement, so a suspended app does no compression work; memory warnings release only idle workspace. On this evidence iOS and iPadOS use the mapped backend. Catalyst, visionOS and tvOS keep the heap backend until measured on their own hardware (§9.2).
+Clearing on the iPad decodes nothing, leaves no payload or workspace, reclaims 9 MiB and settles to idle. Lifecycle: maintenance runs only on owner queues after quiet periods and holds no background task or entitlement, so a suspended app does no compression work; memory warnings release only idle workspace. On this evidence iOS and iPadOS use the mapped backend. visionOS and tvOS keep the heap backend until measured on their own hardware (§9.2).

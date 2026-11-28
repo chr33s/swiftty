@@ -14,7 +14,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGETS = ["MobileClient", "CatalystClient", "VisionClient"]
+TARGETS = ["MobileClient", "VisionClient"]
 ENTITLEMENT = "com.apple.developer.associated-domains"
 TEAM = "TEAMID1234"
 BUNDLES = ["dev.swiftty.fixture.mobile", "dev.swiftty.fixture.catalyst"]
@@ -164,7 +164,8 @@ class LinkConfigurationTests(unittest.TestCase):
         products.mkdir()
         for name in ["swiftty", "swmux-launcher", "swmux"]:
             (products / name).write_text("owned fixture executable\n")
-        for target in ["SwifttyCore", "Swiftty", "MuxNavigation"]:
+        for target in ["SwifttyCore", "Swiftty", "SwifttyJS", "MuxNavigation",
+                       "RoamingApp", "SSHIdentity"]:
             resources = products / f"swiftty_{target}.bundle"
             resources.mkdir()
             (resources / "fixture").write_text("owned resource\n")

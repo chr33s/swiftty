@@ -14,8 +14,9 @@
 #   The evidence records the associated domains each target was given:
 #   none when the variable is unset.
 # - Builds each app with CODE_SIGNING_ALLOWED=NO for: iOS Simulator,
-#   Mac Catalyst, visionOS Simulator, tvOS Simulator and watchOS
-#   Simulator.
+#   visionOS Simulator, tvOS Simulator and watchOS Simulator. The Mac
+#   client is the SwiftPM-built Swiftty.app (Remote Hosts window), not an
+#   Xcode target.
 # - Builds the swifttyd helper with SwiftPM.
 # - Writes an evidence file with toolchain/SDK versions, destinations and
 #   pass/fail per target. Exit status is non-zero if a build or report failed.
@@ -113,7 +114,7 @@ else
 fi
 record_evidence echo
 record_evidence echo "## Universal Links (SWIFTTY_LINK_DOMAINS=${SWIFTTY_LINK_DOMAINS:-})"
-for target in MobileClient CatalystClient VisionClient; do
+for target in MobileClient VisionClient; do
   entitlements="$repository_root/Apps/Config/Generated/$target.entitlements"
   if domains=$(/usr/bin/python3 -I - "$entitlements" <<'PY'
 import plistlib, sys
@@ -171,7 +172,6 @@ build() {
 }
 
 build MobileClient "generic/platform=iOS Simulator"
-build CatalystClient "generic/platform=macOS,variant=Mac Catalyst"
 build VisionClient "generic/platform=visionOS Simulator"
 build TVClient "generic/platform=tvOS Simulator"
 build WatchCompanion "generic/platform=watchOS Simulator"

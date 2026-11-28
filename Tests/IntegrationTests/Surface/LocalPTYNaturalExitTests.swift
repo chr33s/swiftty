@@ -1,4 +1,4 @@
-#if os(macOS) && !targetEnvironment(macCatalyst)
+#if os(macOS)
 import Darwin
 import Foundation
 import SwifttyCore

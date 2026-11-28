@@ -20,8 +20,8 @@ let package = Package(
   // the watch companion links CompanionModel and MuxNavigation, and
   // SwifttyCore is not built for watchOS.
   platforms: [
-    .macOS("27.0"), .iOS("27.0"), .macCatalyst("27.0"), .visionOS("27.0"),
-    .tvOS("27.0"), .watchOS("27.0"),
+    .macOS("27.0"), .iOS("27.0"), .visionOS("27.0"), .tvOS("27.0"),
+    .watchOS("27.0"),
   ],
   // Libraries are products only when something outside this manifest links
   // them: Apps/project.yml, the XcodeGen harnesses in Scripts/, Shell's
@@ -133,6 +133,9 @@ let package = Package(
         "SwifttyCore", "SwifttyMac", "SwiftMuxClient", "SwiftMuxBridge",
         "MuxNavigation", "MuxNavigationSMX", "HostConnection", "SwifttyJS",
         "SwiftMuxGuardian", "ProgramIcons",
+        // Remote Hosts window: the direct client (QUIC roaming, SSH, SFTP,
+        // pairing, remote inboxes) on the AppKit terminal surface.
+        "RoamingApp",
       ],
       // BrandIcons: developer-icons logos (MIT), Scripts/fetch-brand-icons.sh.
       resources: [.process("Localizable.xcstrings"), .copy("BrandIcons")]
@@ -411,7 +414,8 @@ let package = Package(
       path: "Apps/Store"
     ),
     // Shared app model and per-platform UI for the direct clients
-    // (Apps/* app targets are thin XcodeGen wrappers around this).
+    // (Apps/* app targets are thin XcodeGen wrappers around this; the
+    // native Mac app hosts it in its Remote Hosts window).
     .target(
       name: "RoamingApp",
       dependencies: [
@@ -419,7 +423,7 @@ let package = Package(
         "TerminalSurface", "CompanionModel", "SwifttyCore", "SwifttyMobile",
         "MuxNavigation", "HostConnection", "SSHIdentity", "SwiftMuxProtocol",
         "ProgramIcons",
-        // AppKit surface for native macOS builds (the SwiftPM test host).
+        // AppKit surface for the native Mac app's Remote Hosts window.
         .target(name: "SwifttyMac", condition: .when(platforms: [.macOS])),
         .product(name: "Crypto", package: "swift-crypto"),
       ],

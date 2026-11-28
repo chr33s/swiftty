@@ -4,7 +4,7 @@
 # the same run ID on another device signed in to the same iCloud account:
 #   Scripts/test-cloud-signed.sh <destination> <team-id> writer <run-id>
 #   Scripts/test-cloud-signed.sh <destination> <team-id> reader <run-id>
-# e.g. 'platform=macOS,variant=Mac Catalyst' or 'platform=iOS,id=<udid>'.
+# e.g. 'platform=macOS' or 'platform=iOS,id=<udid>'.
 # Set ALLOW_PROVISIONING=1 to let Xcode register the App ID, the iCloud
 # capability and SWIFTTY_CLOUDKIT_CONTAINER (default iCloud.dev.chr33s.swiftty)
 # for the team. SWIFTTY_CLOUD_KEY_WAIT bounds the reader's wait, in seconds,
@@ -21,11 +21,10 @@ container=${SWIFTTY_CLOUDKIT_CONTAINER:-iCloud.dev.chr33s.swiftty}
 repository_root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 workspace=$(mktemp -d /tmp/rstc.XXXXXX)
 echo "Workspace: $workspace"
-catalyst=NO
 case $destination in
-  *"Mac Catalyst"*) catalyst=YES ;;
-  *iOS*) ;;
-  *) echo "unsupported destination (iOS or Mac Catalyst)" >&2; exit 2 ;;
+  *iOS*) platform=iOS ;;
+  *macOS*) platform=macOS ;;
+  *) echo "unsupported destination (iOS or macOS)" >&2; exit 2 ;;
 esac
 bundle=dev.chr33s.swiftty.cloud-host
 cat >"$workspace/Host.entitlements" <<XML
@@ -43,7 +42,7 @@ XML
 cat >"$workspace/project.yml" <<YML
 name: CloudRuntime
 options:
-  deploymentTarget: { iOS: "27.0" }
+  deploymentTarget: { iOS: "27.0", macOS: "27.0" }
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -51,14 +50,12 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: $team
     CODE_SIGN_IDENTITY: Apple Development
-    SUPPORTS_MACCATALYST: $catalyst
-    DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
 packages:
   Swiftty: { path: "$repository_root" }
 targets:
   CloudHost:
     type: application
-    platform: iOS
+    platform: $platform
     sources: [{ path: "$repository_root/Tests/CloudRuntime/HostApp.swift" }]
     settings:
       base:
@@ -68,7 +65,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
   CloudTests:
     type: bundle.unit-test
-    platform: iOS
+    platform: $platform
     sources:
       - { path: "$repository_root/Tests/CloudRuntime/CloudSyncRuntimeTests.swift" }
     dependencies:
@@ -79,7 +76,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $bundle.tests
-        TEST_HOST: \$(BUILT_PRODUCTS_DIR)/CloudHost.app/$( [ $catalyst = YES ] && echo Contents/MacOS/ )CloudHost
+        TEST_HOST: \$(BUILT_PRODUCTS_DIR)/CloudHost.app/$( [ $platform = macOS ] && echo Contents/MacOS/ )CloudHost
         BUNDLE_LOADER: \$(TEST_HOST)
 schemes:
   CloudRuntime:

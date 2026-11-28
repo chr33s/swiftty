@@ -1,11 +1,12 @@
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS)
 import Foundation
 import IOKit
 import IOKit.pwr_mgt
 
 /// System sleep and wake on a Mac (spec §9: sleep detaches, wake
 /// reattaches; focus changes do neither). Uses IOKit power notifications,
-/// which Mac Catalyst can use, unlike NSWorkspace's sleep notifications.
+/// which can delay sleep until the detach is sent, unlike NSWorkspace's
+/// sleep notifications.
 @MainActor
 final class SystemPowerMonitor {
   /// IOKit's callback context, retained for IOKit until `invalidate()`.

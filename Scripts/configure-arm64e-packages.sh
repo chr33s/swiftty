@@ -10,9 +10,8 @@
 #
 # Xcode 27 reads only iOSPackagesShouldBuildARM64e (verified: no other
 # *PackagesShouldBuildARM64e key exists in its frameworks). It covers the
-# iOS, visionOS and watchOS device builds; Mac Catalyst and tvOS packages
-# stay arm64, so those targets set ENABLE_POINTER_AUTHENTICATION = NO in
-# Apps/project.yml.
+# iOS, visionOS and watchOS device builds; tvOS packages stay arm64, so
+# that target sets ENABLE_POINTER_AUTHENTICATION = NO in Apps/project.yml.
 set -eu
 
 project=${1:-Swiftty.xcodeproj}

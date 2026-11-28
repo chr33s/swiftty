@@ -20,7 +20,7 @@ extension View {
   /// terminal away from the bars, so none is added. Elsewhere, glass.
   @ViewBuilder
   func terminalBacking() -> some View {
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     self
     #else
     glassSurface(fillsSafeArea: false)
@@ -229,7 +229,7 @@ struct RoamingSurfaceView: View {
       Text(request.detail)
     }
     #if !os(tvOS)
-    .adaptiveSheet(isPresented: $showsFiles) {
+    .glassSheet(isPresented: $showsFiles) {
       SFTPBrowserView(selection: controller.selection, app: app)
       .macSheetFrame(width: 560, height: 480)
     }
@@ -585,7 +585,7 @@ private struct SSHSessionActions: ViewModifier {
   private var showsFiles = false
 
   func body(content: Content) -> some View {
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     content.toolbar {
       ToolbarItem(placement: .primaryAction) {
         Menu {
@@ -600,7 +600,7 @@ private struct SSHSessionActions: ViewModifier {
         .accessibilityIdentifier("session.menu")
       }
     }
-    .adaptiveSheet(isPresented: $showsFiles) { browser }
+    .glassSheet(isPresented: $showsFiles) { browser }
     #elseif os(tvOS)
     content
     #else
@@ -609,7 +609,7 @@ private struct SSHSessionActions: ViewModifier {
         ToolbarItem(placement: .primaryAction) { filesButton }
       }
     }
-    .adaptiveSheet(isPresented: $showsFiles) { browser }
+    .glassSheet(isPresented: $showsFiles) { browser }
     #endif
   }
 
@@ -745,7 +745,7 @@ struct TerminalBackgroundKey: PreferenceKey {
 }
 
 #if canImport(UIKit)
-/// Hosts `TerminalUIView` (iOS, iPadOS, Mac Catalyst, visionOS, tvOS).
+/// Hosts `TerminalUIView` (iOS, iPadOS, visionOS, tvOS).
 struct TerminalDisplayView: UIViewRepresentable {
   let session: TerminalSession
   let capabilities: SurfaceCapabilities
@@ -1025,7 +1025,8 @@ final class TerminalClipView: UIView {
   }
 }
 #elseif os(macOS)
-/// Hosts the AppKit `TerminalView` (native macOS: the SwiftPM test host).
+/// Hosts the AppKit `TerminalView`: the native Mac app's Remote Hosts
+/// window (and the SwiftPM test host).
 struct TerminalDisplayView: NSViewRepresentable {
   let session: TerminalSession
   let capabilities: SurfaceCapabilities

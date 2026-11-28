@@ -83,7 +83,7 @@ extension MainActorIntegrationTests {
       let defaults = try #require(UserDefaults(suiteName: suite))
       defer { defaults.removePersistentDomain(forName: suite) }
       let app = RoamingAppModel(
-        profile: .profile(for: .catalyst),
+        profile: .profile(for: .mac),
         store: ConnectionStore(
           fileURL: directory.appendingPathComponent("hosts.json")
         ),
@@ -180,7 +180,7 @@ extension MainActorIntegrationTests {
       defer { defaults.removePersistentDomain(forName: suite) }
       let fixture = try await TransferFixture.make()
       let app = RoamingAppModel(
-        profile: .profile(for: .catalyst),
+        profile: .profile(for: .mac),
         store: ConnectionStore(
           fileURL: fixture.local.appendingPathComponent("hosts.json")
         ),

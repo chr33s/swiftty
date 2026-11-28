@@ -444,6 +444,8 @@ Disabling a subscription is idempotent and does not require a page budget.
 ### 3.5 Native macOS UI
 
 - **Toolbar:** the SwiftMux window's toolbar shows the Needs-you badge.
+  This inbox shows only this Mac's attention; other Macs' attention is in
+  the Remote Hosts window's roaming inbox (§3.6).
 - **Popover:** lists items as sanitized plain text, never markup or links.
   Showing an item marks it seen.
 - **Open in Pane:**
@@ -641,8 +643,14 @@ every piece is generated from configuration and can be checked locally.
     continuation.
   - `AttentionLinkRouter` shows each state as an `NSAlert`.
   - `MuxWorkspaceController.reveal(pane:tab:)` focuses the pane.
-  - A per-install "This Mac" host ID is kept in UserDefaults.
-- **Roaming clients (iOS/iPadOS, Catalyst, visionOS, tvOS):**
+  - A per-install "This Mac" host ID is kept in UserDefaults. A link whose
+    locator names that host ID is still declined ("not available yet"):
+    the gateway does not resolve attention references.
+  - Every other link opens **Window › Remote Hosts** (⌘⇧R), the native
+    app's roaming client (`RemoteHostsWindow.swift`), and resolves through
+    its saved remote hosts (or asks for one) with the same shared
+    navigator and sheet as the roaming clients below.
+- **Roaming clients (iOS/iPadOS, visionOS, tvOS):**
   - The `swiftty` scheme comes from `Apps/Config/AttentionLinks.plist`.
   - `.onOpenURL`, web-activity and Handoff-activity routing live in
     `Apps/Shared/AttentionLinkViews.swift`.
@@ -659,12 +667,12 @@ every piece is generated from configuration and can be checked locally.
     writes `Apps/Config/Generated/` (gitignored):
     - `AttentionLinks.plist`, with `SwifttyAssociatedDomains` set to the
       domains;
-    - `<Target>.entitlements` for MobileClient, CatalystClient and
+    - `<Target>.entitlements` for MobileClient and
       VisionClient. Each holds the target's own
       `Apps/<Target>/<Target>.entitlements` keys (or an empty dictionary)
       and, only when domains are set, the associated-domains key.
 
-    Those four targets point `INFOPLIST_FILE` and `CODE_SIGN_ENTITLEMENTS`
+    Those two targets point `INFOPLIST_FILE` and `CODE_SIGN_ENTITLEMENTS`
     at the generated files. `Apps/Config/AssociatedDomains.entitlements.template`
     documents the key and is referenced by no target.
   - **tvOS** keeps the committed `AttentionLinks.plist` (no domains) and no

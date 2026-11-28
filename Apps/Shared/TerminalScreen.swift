@@ -82,7 +82,7 @@ public struct TerminalScreen: View {
       Text(model.actionError ?? "")
         .accessibilityIdentifier("terminal.actionError")
     }
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     // iPhone and iPad: the host name sits in the top row beside Back, and
     // closing is the surface menu's Detach (or Disconnect), so the
     // terminal starts higher.
@@ -116,7 +116,7 @@ public struct TerminalScreen: View {
 /// (`TerminalTitle`); the bar then remains only for what the dot cannot
 /// say.
 private let terminalStatusInTitle: Bool = {
-  #if os(iOS) && !targetEnvironment(macCatalyst)
+  #if os(iOS)
   true
   #else
   false
@@ -125,7 +125,7 @@ private let terminalStatusInTitle: Bool = {
 
 /// Paints the navigation bar and the safe areas with the terminal's
 /// background instead of the app's, with bar content legible on it. Only
-/// iPhone and iPad: Catalyst and visionOS keep their window chrome.
+/// iPhone and iPad: the Mac and visionOS keep their window chrome.
 ///
 /// The fill is the terminal's color made opaque, behind the whole screen,
 /// and the bar's own background is hidden. A translucent terminal
@@ -139,7 +139,7 @@ private struct TerminalChromeBackground: ViewModifier {
   let color: Color?
 
   func body(content: Content) -> some View {
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     // One structure with or without a color: branching on it would give
     // `content` a new identity when the color arrives, recreating the
     // terminal, whose fresh state reports no color, and so on.
@@ -165,7 +165,7 @@ private struct TerminalChromeBackground: ViewModifier {
   }
 }
 
-#if os(iOS) && !targetEnvironment(macCatalyst)
+#if os(iOS)
 extension Color {
   /// Relative luminance below the midpoint (WCAG weights).
   fileprivate var isDark: Bool {
@@ -201,7 +201,7 @@ private struct PendingInputDelay: ViewModifier {
   }
 }
 
-#if os(iOS) && !targetEnvironment(macCatalyst)
+#if os(iOS)
 /// The running program's icon and the host name, as the Mac shows a tab:
 /// the icon a tile picked from the pane's title (`MuxIcons`), with the
 /// connection state as a dot on its bottom-right corner: green connected,

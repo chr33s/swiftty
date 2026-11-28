@@ -139,7 +139,7 @@ struct SurfaceCallbackLifetimeTests {
     )
   }
 
-  #if os(macOS) && !targetEnvironment(macCatalyst)
+  #if os(macOS)
   @Test(arguments: LocalField.allCases)
   func localReplacementReleasesOutsideLock(field: LocalField) {
     let backend = LocalPTYBackend()

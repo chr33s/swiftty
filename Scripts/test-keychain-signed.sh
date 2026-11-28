@@ -2,8 +2,7 @@
 # Runs the Keychain store against the real data-protection keychain from a
 # signed, app-hosted test with a keychain-access-group entitlement.
 #   Scripts/test-keychain-signed.sh <destination> [team-id]
-# e.g. 'platform=iOS Simulator,id=<udid>' (no team needed),
-#      'platform=macOS,variant=Mac Catalyst' <team-id>, or
+# e.g. 'platform=iOS Simulator,id=<udid>' (no team needed), or
 #      'platform=macOS' <team-id> (Apple Development signing; Xcode must be
 #      signed in to the team for automatic provisioning).
 set -eu
@@ -13,9 +12,7 @@ team=${2:-}
 repository_root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 workspace=$(mktemp -d /tmp/rstk.XXXXXX)
 echo "Workspace: $workspace"
-catalyst=NO
 case $destination in
-  *"Mac Catalyst"*) platform=iOS; catalyst=YES ;;
   *iOS*) platform=iOS ;;
   *tvOS*) platform=tvOS ;;
   *visionOS*) platform=visionOS ;;
@@ -58,7 +55,6 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $bundle
-        SUPPORTS_MACCATALYST: $catalyst
         CODE_SIGN_ENTITLEMENTS: $workspace/Host.entitlements
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -78,8 +74,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $bundle.tests
-        SUPPORTS_MACCATALYST: $catalyst
-        TEST_HOST: \$(BUILT_PRODUCTS_DIR)/KeychainHost.app/$( [ $platform = macOS ] || [ $catalyst = YES ] && echo Contents/MacOS/ )KeychainHost
+        TEST_HOST: \$(BUILT_PRODUCTS_DIR)/KeychainHost.app/$( [ $platform = macOS ] && echo Contents/MacOS/ )KeychainHost
         BUNDLE_LOADER: \$(TEST_HOST)
         $signing
 schemes:

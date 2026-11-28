@@ -394,7 +394,7 @@ The feature is complete when the acceptance matrix passes, default and active si
 | Item | Status |
 | --- | --- |
 | Reducer, layout and repeat owner (`DirectionPadModel.swift`) | Done; `DirectionPadModelTests` pass on macOS |
-| Pad control (`TerminalDirectionPad.swift`) and accessory (`AccessoryBar.swift`) | Done; builds for iOS, iPadOS, Mac Catalyst, visionOS and tvOS |
+| Pad control (`TerminalDirectionPad.swift`) and accessory (`AccessoryBar.swift`) | Done; builds for iOS, iPadOS, visionOS and tvOS |
 | Hosted acceptance (`DirectionPadEventTests`, updated accessory tests) | All 230 hosted tests pass on iPhone 18 Pro and iPad Pro 11-inch simulators (iOS 27.2) |
 | P19 native keyboard arrangements, P22 dictation/IME | Covered by existing behavior only; needs device check |
 | Physical-device validation (§9) | **Pending.** No phone or tablet checks done yet |

@@ -1,8 +1,8 @@
 # swiftty
 
 Swift 6.4 terminal core and frontends for macOS (AppKit) and iOS/iPadOS
-(UIKit). `SwifttyCore` and `SwifttyMobile` also build for Mac Catalyst,
-visionOS and tvOS. [spec.md](spec.md) defines scope, protocols and
+(UIKit). `SwifttyCore` and `SwifttyMobile` also build for visionOS and
+tvOS. [spec.md](spec.md) defines scope, protocols and
 acceptance requirements. [Shell](https://github.com/chr33s/shell) embeds the
 core through its libghostty API.
 
@@ -53,7 +53,6 @@ macOS-only:
 
 ```sh
 xcodebuild -scheme SwifttyMobile -destination 'generic/platform=iOS Simulator' build
-xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO build
 xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=visionOS' CODE_SIGNING_ALLOWED=NO build
 xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
 ```
@@ -251,12 +250,23 @@ service.
   `swiftty --gateway-service NAME` selects another gateway (tests,
   qualification fixtures). swiftty › Check for Updates… installs a new app and
   hands its helpers to the gateway updater (spec.updates.md); sessions keep
-  running. External attention links are not yet resolved through the gateway.
+  running. Attention links naming this Mac are not yet resolved through the
+  gateway; other links open in the Remote Hosts window (below).
   Panes match the direct terminal, including `copy-on-select`, `link-url`,
   `cursor-click-to-move`, `mouse-hide-while-typing`, `custom-shader`, prompt
   jumps, Select Command Output, Clear Screen and Reset Terminal. A worker
   started by an older build lacks the emulator-side ones, so their menu items
   stay disabled until it is replaced.
+- **Window › Remote Hosts** (⌘⇧R) is the Mac's client for other machines:
+  the shared `RoamingApp` client (saved hosts, QUIC roaming to other Macs,
+  ordinary SSH, SSH keys including Secure Enclave identities, SFTP, optional
+  CloudKit sync, pairing through Nearby Macs or a pasted connection code, the
+  remote hosts' attention inbox and its own Settings) on the AppKit terminal
+  surface. It needs no local gateway, and its state lives in
+  `~/Library/Application Support/Swiftty`. Closing the window or quitting
+  detaches the active remote terminal; losing window focus never does, and
+  system sleep detaches until wake. The workspace windows' inbox still shows
+  only local attention.
 - Panes start through `swmux-launcher`, which calls `login_tty` and then execs
   the shell. They run with `TERM=xterm-256color`, whose terminfo entry each
   worker build carries.
@@ -326,8 +336,8 @@ SWIFTTY_LINK_DOMAINS=links.example.com \
 
 # 3. Roaming clients: XcodeGen's preGenCommand (Scripts/configure-links.sh)
 #    writes Apps/Config/Generated/ with the domain list and per-target
-#    entitlements for MobileClient, CatalystClient and
-#    VisionClient. tvOS stays swiftty:// only.
+#    entitlements for MobileClient and VisionClient. tvOS stays
+#    swiftty:// only.
 SWIFTTY_LINK_DOMAINS=links.example.com Scripts/build-platforms.sh
 ```
 
@@ -369,7 +379,7 @@ remote echo. Appendix B of the spec records the design sources.
 | `CompanionModel` | Bounded watch/iPhone status DTOs; no Swiftty, SSH or QUIC |
 | `HostConnection` | Pairing-code descriptor and `_swiftty._tcp` discovery contract (spec.connection-setup.md); Foundation only |
 | `RoamingStore` (`Apps/Store`) | Saved hosts, SSH identity lifecycle, CloudKit metadata sync and transfer manifests; no UI, terminal or renderer code |
-| `RoamingApp` (`Apps/Shared`) | Shared app model and SwiftUI for the direct clients |
+| `RoamingApp` (`Apps/Shared`) | Shared app model and SwiftUI for the direct clients, including the Mac app's Remote Hosts window (the `Swiftty` executable depends on it) |
 | `swifttyd` (`Apps/swifttyd`) | No-PTY SSH helper: `bootstrap --stdio`, `status` |
 
 Host setup is defined in [spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports):
@@ -407,7 +417,9 @@ setup leaves firewall policy unchanged.
 
 The roaming clients are one universal-purchase app, `dev.chr33s.swiftty`
 ([Apps/project.yml](Apps/project.yml)). Swiftty.app is the Mac terminal and
-host; Mac users reach remote sessions through the Catalyst build.
+host; Mac users reach remote sessions through its **Window › Remote Hosts**
+(⌘⇧R) window, so the universal purchase covers iOS, visionOS and tvOS (with
+the watch companion).
 [`Apps/ci_scripts/ci_post_clone.sh`](Apps/ci_scripts/ci_post_clone.sh) prepares
 Xcode Cloud and lists the workflow environment. Create one Xcode Cloud product
 pointed at `Apps/Swiftty.xcodeproj` and one workflow with an archive action per
@@ -416,7 +428,6 @@ platform, each with a TestFlight post-action:
 | Scheme | Archive platform |
 |---|---|
 | `MobileClient` | iOS |
-| `CatalystClient` | macOS |
 | `VisionClient` | visionOS |
 | `TVClient` | tvOS |
 
@@ -427,18 +438,43 @@ Swiftty.app is unsandboxed (it owns local PTYs) and is distributed with
 Developer ID through [`.github/workflows/release.yml`](.github/workflows/release.yml),
 whose header lists its triggers, variables and secrets.
 
+The Remote Hosts window's Keychain and iCloud features depend on how the app
+is packaged ([spec.ssh-identity.md §10](spec.ssh-identity.md)).
+`SWIFTTY_PROVISIONING_PROFILE` names a Developer ID provisioning profile for
+`com.chr33s.swiftty` with the Keychain Sharing capability; the package then
+signs `keychain-access-groups` = `<TEAM>.dev.chr33s.swiftty` (the group the
+iOS app uses; `SWIFTTY_TEAM_ID`, default the profile's `TeamIdentifier`) and
+the app uses the data-protection Keychain as on iOS. Adding
+`SWIFTTY_CLOUDKIT_CONTAINER` (for example `iCloud.dev.chr33s.swiftty`, the
+iOS container, which the profile's iCloud capability must include) signs the
+CloudKit entitlements (Production environment) and enables
+**Settings › iCloud Sync**:
+
+```sh
+SWIFTTY_PROVISIONING_PROFILE=Swiftty.provisionprofile \
+  SWIFTTY_CLOUDKIT_CONTAINER=iCloud.dev.chr33s.swiftty \
+  Scripts/package-swiftmux.sh "Developer ID Application: …"
+```
+
+Without a profile the app still runs: device-only SSH keys, Secure Enclave
+key handles and saved passwords go to the login Keychain, iCloud Keychain
+storage is unavailable and nothing syncs. Data from the removed sandboxed Mac
+Catalyst client (`~/Library/Containers/dev.chr33s.swiftty`) is not migrated;
+with CloudKit sync configured, synced hosts and identities return.
+
 ### Connecting a device
 
-[spec.connection-setup.md](spec.connection-setup.md) covers pairing: on the Mac,
-**Terminal Service › Connect a Device…**; on the iPhone or iPad,
-**Settings › Connect to Mac**. SSH and roaming use
-[separate addresses](spec.connection-setup.md#5-two-addresses-ssh-then-roaming),
+[spec.connection-setup.md](spec.connection-setup.md) covers pairing: on the
+host Mac, **Terminal Service › Connect a Device…**; on the iPhone or iPad,
+**Settings › Connect to Mac**, and on another Mac the same item in the Remote
+Hosts window's Settings (Nearby Macs or a pasted code; Macs do not scan). SSH
+and roaming use [separate addresses](spec.connection-setup.md#5-two-addresses-ssh-then-roaming),
 and clients bootstrap over SSH before attaching to the pinned QUIC endpoint
 ([spec.inbox.md §1.2](spec.inbox.md#12-bootstrap-helper),
 [§1.8](spec.inbox.md#18-quic-pin)). The apps are generated with XcodeGen:
 
 ```sh
-mise run build-platforms   # iOS, Catalyst, visionOS, tvOS, watchOS, swifttyd
+mise run build-platforms   # iOS, visionOS, tvOS, watchOS, swifttyd
 mise exec -- swift test --filter "ProtocolTests|IntegrationTests"
 ```
 
@@ -451,9 +487,9 @@ options):
 mise run test-roaming-simulator <ios-or-ipad-udid> [iOS|tvOS|visionOS]  # client in the simulator vs a real roaming SwiftMux agent
 mise run test-watch <watch-udid>                                        # companion tests hosted by the watch app
 mise run test-real-ssh                                                  # real OpenSSH (apple/container Linux VM) + real swifttyd
-mise run test-app-ui '<xcodebuild destination>' [xcodebuild args]       # XCUITest of a client app vs real OpenSSH + swifttyd
-mise run test-keychain '<destination>' [team-id]                        # signed, app-hosted Keychain test
-mise run test-cloud '<destination>' <team-id> writer|reader <run-id>    # two-device CloudKit identity sync
+mise run test-app-ui '<xcodebuild destination>' [xcodebuild args]       # XCUITest of a client app vs real OpenSSH + swifttyd (none yet for the native Mac app)
+mise run test-keychain '<destination>' [team-id]                        # signed, app-hosted Keychain test ('platform=macOS' for the native app)
+mise run test-cloud '<destination>' <team-id> writer|reader <run-id>    # two-device CloudKit identity sync (also 'platform=macOS')
 mise run test-handover <iphone-udid> [switches] [team-id]               # A2: one session kept open across Wi-Fi toggles
 mise run test-shaped-quic [--port N]                                    # ShapedQUICTests; `sudo Scripts/quic-shaper.sh up` first
 ```
@@ -489,7 +525,7 @@ Roaming verification record (2026-10-10, Xcode 27.0, OS 27 SDKs):
 |---|---|
 | iPhone 16, iOS 27.0.1 (physical) | App UI flow over LAN to real `swifttyd` + OpenSSH; signed Keychain; A2: 50 Wi-Fi↔5G switches over Tailscale, one retained shell, no duplicated input (`Tests/DeviceHandover/Evidence`) |
 | iPad Pro 12.9" (5th gen), iPadOS 27.0.1 (physical) | App UI flow over LAN; signed Keychain |
-| macOS 27 native, Mac Catalyst | App UI flow; signed Keychain (Apple Development) |
+| macOS 27 native, Mac Catalyst (client since removed) | App UI flow; signed Keychain (Apple Development) |
 | iOS, iPadOS, tvOS, visionOS simulators | Roaming runtime test vs real `swifttyd`; Keychain |
 | watchOS simulator | Companion tests hosted by the watch app |
 | macOS host | Unit, integration, end-to-end QUIC and real OpenSSH suites |
@@ -525,7 +561,9 @@ a dropped connection opens a new shell in the same screen, in bounded bursts
 then once a minute, and says the previous shell was not resumed. Health checks,
 TCP keepalive and an IPv4-only option apply to every SSH connection. **Settings › iCloud Sync** appears only when the clients are
 generated with `SWIFTTY_CLOUDKIT_CONTAINER` set to a provisioned container
-(`Scripts/configure-links.sh`).
+(`Scripts/configure-links.sh`), or, on the Mac, when Swiftty.app is packaged
+with it and a provisioning profile (see
+[Xcode Cloud, TestFlight and releases](#xcode-cloud-testflight-and-releases)).
 Interrupted iCloud key operations are retried on returning to the foreground,
 even when metadata sync is off. Only the current `hosts.json` snapshot version
 is read; older files are rejected rather than migrated.
@@ -936,7 +974,7 @@ The earlier macOS Debug/Release baseline passed 1,156 tests. Added keypad-mode
 coverage and 86 AppKit checks passed in both configurations. The hosted
 simulator passed 171 mobile tests. The physical iPad build tested then passed
 169 correctness tests and two separate frame-time tests. Release builds passed
-for visionOS and Mac Catalyst.
+for visionOS and Mac Catalyst (whose client has since been removed).
 
 Coverage includes Unicode batching, recorded sessions, shader classification,
 visibility/opacity recovery, animation suspension, momentum cancellation and

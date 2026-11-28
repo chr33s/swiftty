@@ -2,23 +2,24 @@ import SwifttyCore
 
 /// The direct-client product a build represents (spec.roaming.md §2.1).
 ///
-/// Mac Catalyst is its own product, not a flavour of iOS or macOS; the
-/// watch companion is not a direct client and has no profile here.
+/// The Mac is the native AppKit app's Remote Hosts window, not a flavour
+/// of iOS; the watch companion is not a direct client and has no profile
+/// here.
 public enum PlatformKind: String, Hashable, Sendable, CaseIterable {
   /// iPhone and iPad (iOS/iPadOS 27).
   case mobile
-  /// UIKit-derived Mac Catalyst app.
-  case catalyst
+  /// The native AppKit Mac app (Swiftty.app), hosting the direct client
+  /// in its Remote Hosts window beside its local workspaces.
+  case mac
   /// Windowed visionOS app.
   case vision
   /// Focus-first tvOS app.
   case tv
 
-  /// The product this binary was compiled as. Native macOS builds exist
-  /// only for the SwiftPM test host and behave as the desktop client.
+  /// The product this binary was compiled as.
   public static var current: PlatformKind {
-    #if os(macOS) || targetEnvironment(macCatalyst)
-      .catalyst
+    #if os(macOS)
+      .mac
     #elseif os(visionOS)
       .vision
     #elseif os(tvOS)
@@ -58,11 +59,11 @@ public struct PlatformProfile: Hashable, Sendable {
   /// May host the watch companion bridge. On iOS this is still subject to
   /// a runtime check: only an iPhone can pair with a watch.
   public let companionBridge: Bool
-  /// Browses for Macs advertising `_swiftty._tcp` (Nearby Macs). Initial
-  /// scope: iPhone and iPad (spec.connection-setup.md §1).
-  public var nearbyDiscovery: Bool { kind == .mobile }
+  /// Browses for Macs advertising `_swiftty._tcp` (Nearby Macs): iPhone,
+  /// iPad and the native Mac app (spec.connection-setup.md §1).
+  public var nearbyDiscovery: Bool { kind == .mobile || kind == .mac }
   /// Scans a Mac's connection code with the camera (MobileClient only,
-  /// the one target declaring camera use).
+  /// the one target declaring camera use). A Mac pastes the code instead.
   public var codeScanning: Bool { kind == .mobile }
   /// Accepts a pasted connection code; needs no camera or network.
   public var codeImport: Bool { !focusFirst }
@@ -103,7 +104,7 @@ public struct PlatformProfile: Hashable, Sendable {
         sftp: true, clipboard: true, documentAccess: true,
         focusFirst: false, companionBridge: true
       )
-    case .catalyst:
+    case .mac:
       PlatformProfile(
         kind: kind, tier: .fullClient, sshShell: true, roamingTerminal: true,
         sftp: true, clipboard: true, documentAccess: true,

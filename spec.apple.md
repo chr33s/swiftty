@@ -64,7 +64,9 @@ no silent overwriting of unrelated advanced options.
   configuration and includes are not supported. Settings values are literal
   control values, not quoted configuration expressions.
 - The direct clients keep their existing native `SettingsView`
-  (`Apps/Shared/SettingsView.swift`).
+  (`Apps/Shared/SettingsView.swift`). On the Mac it belongs to the
+  Remote Hosts window (Window › Remote Hosts, ⌘⇧R) and is separate from
+  the terminal's Settings window.
 - Tests: `ConfigurationEditorTests`, `SettingsModelTests`,
   `JSONCConfigurationTests` and `SwifttyConfigTests`; cover selected-path writes,
   canonical JSONC saves, invalid-input diagnostics and unrelated-setting retention.
@@ -100,8 +102,11 @@ belongs to its screen model, which several iPad/visionOS windows can show,
 so `RoamingTerminalController.scenePhaseChanged(_:scene:)` detaches only
 when the combined phase reaches background and ignores `.inactive`.
 `RoamingAppModel.scenePhaseChanged(_:scene:)` drives foreground-only sync
-and SFTP suspension from the combined phase too. Mac Catalyst still ignores
-window focus; sleep and wake go through `SystemPowerMonitor`. Tests:
+and SFTP suspension from the combined phase too. On the Mac the direct
+client is the native app's Remote Hosts window
+(`Sources/Swiftty/RemoteHostsWindow.swift`), which ignores window focus;
+sleep and wake go through `SystemPowerMonitor`, and closing that window or
+quitting detaches the active remote terminal with a bounded wait. Tests:
 `ScenePhasesTests`.
 
 ## A03 — Keyboard context (CFG-03, UI-01)
@@ -262,8 +267,11 @@ Apple-only targeting does not imply every macOS build uses the App Sandbox.
 
 **Status.** The native app is distributed with Developer ID only
 (`Scripts/package-swiftmux.sh`, `Scripts/notarize.sh`); its service
-staging (`MuxUpdate.swift`) is the permitted Developer ID flow. An App
-Store profile must be defined, without that updater, before one ships.
+staging (`MuxUpdate.swift`) is the permitted Developer ID flow. It also
+carries the Mac's roaming client (the Remote Hosts window), so there is no
+separate Mac App Store client; the universal-purchase App Store product
+covers iOS, visionOS and tvOS. An App Store profile must be defined,
+without that updater, before one ships.
 
 ## A08 — Memory and performance (TXT-04, PERF-01, Appendix A)
 

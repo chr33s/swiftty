@@ -875,7 +875,7 @@ struct SFTPBrowserContent: View {
           .accessibilityHidden(true)
         #endif
       }
-      .adaptiveSheet(isPresented: $reviewingTransfers) {
+      .glassSheet(isPresented: $reviewingTransfers) {
         SFTPTransferRecoveryView(model: model)
           .macSheetFrame(width: 560, height: 480)
       }

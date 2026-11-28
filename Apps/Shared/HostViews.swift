@@ -60,7 +60,7 @@ public struct HostListView: View {
       }
     }
     #if !os(tvOS)
-    .adaptiveSheet(item: $browsing) { selection in
+    .glassSheet(item: $browsing) { selection in
       SFTPBrowserView(selection: selection, app: model)
       .macSheetFrame(width: 560, height: 480)
     }
@@ -68,7 +68,7 @@ public struct HostListView: View {
     .hostEditorPresentation(adding: $adding, editing: $editing, model: model)
     .background {
       // A separate presentation anchor from the editor sheets.
-      Color.clear.adaptiveSheet(item: $connecting) { sheet in
+      Color.clear.glassSheet(item: $connecting) { sheet in
         ConnectSheetView(sheet: sheet, connecting: $connecting, model: model)
           .macSheetFrame(width: 480, height: 460)
       }
@@ -157,32 +157,19 @@ private struct HostRow: View {
 }
 
 extension View {
-  /// A sheet, except on Mac Catalyst, where SwiftUI's programmatic sheet
-  /// dismissal (Save, Cancel, Done) did not close the sheet; there the
-  /// content is pushed onto the enclosing navigation stack instead, and
-  /// the same dismissal pops it.
-  @ViewBuilder
-  func adaptiveSheet<Content: View>(
+  /// A sheet whose content draws its own glass background.
+  func glassSheet<Content: View>(
     isPresented: Binding<Bool>,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
-    #if targetEnvironment(macCatalyst)
-    navigationDestination(isPresented: isPresented, destination: content)
-    #else
     sheet(isPresented: isPresented) { content().presentationBackground(.clear) }
-    #endif
   }
 
-  @ViewBuilder
-  func adaptiveSheet<Item: Hashable & Identifiable, Content: View>(
+  func glassSheet<Item: Hashable & Identifiable, Content: View>(
     item: Binding<Item?>,
     @ViewBuilder content: @escaping (Item) -> Content
   ) -> some View {
-    #if targetEnvironment(macCatalyst)
-    navigationDestination(item: item, destination: content)
-    #else
     sheet(item: item) { item in content(item).presentationBackground(.clear) }
-    #endif
   }
 
   /// Add/Edit Host forms.
@@ -191,11 +178,11 @@ extension View {
     editing: Binding<HostMutationContext?>,
     model: RoamingAppModel
   ) -> some View {
-    self.adaptiveSheet(isPresented: adding) {
+    self.glassSheet(isPresented: adding) {
       HostEditorView(model: model, host: nil) { adding.wrappedValue = false }
         .macSheetFrame()
     }
-    .adaptiveSheet(item: editing) { context in
+    .glassSheet(item: editing) { context in
       HostEditorView(model: model, context: context) {
         editing.wrappedValue = nil
       }
@@ -264,10 +251,6 @@ public struct HostEditorView: View {
   private var matchingHosts: [HostProfile] = []
   @State
   private var pairing: Task<Void, Never>?
-  /// The presenting binding alone does not always close the sheet on Mac
-  /// Catalyst; dismiss through the environment as well.
-  @Environment(\.dismiss)
-  private var dismissSheet
 
   public init(
     model: RoamingAppModel,
@@ -412,7 +395,6 @@ public struct HostEditorView: View {
     pairing?.cancel()
     pairing = nil
     dismiss()
-    dismissSheet()
   }
 
   private func draft(id: UUID) -> HostProfile {
@@ -559,7 +541,7 @@ private struct HostAuthenticationSection: View {
         Text("Saved by a newer version of Swiftty.", bundle: #bundle)
       }
     }
-    .adaptiveSheet(item: $creatingKey) { mode in
+    .glassSheet(item: $creatingKey) { mode in
       KeyCreationView(model: model, mode: mode) { created in
         if let created { auth = .key(created.id) }
         creatingKey = nil

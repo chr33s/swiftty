@@ -99,7 +99,7 @@ extension MainActorIntegrationTests {
       let defaults = try #require(UserDefaults(suiteName: suite))
       defer { defaults.removePersistentDomain(forName: suite) }
       let app = RoamingAppModel(
-        profile: .profile(for: .catalyst),
+        profile: .profile(for: .mac),
         resumeStore: SessionResumeStore(defaults: defaults)
       )
       app.open(

@@ -78,7 +78,7 @@ final class RoamingAppUITests: XCTestCase {
     typeLine("export UI_MARK=kept-$((3+4)); echo set-$UI_MARK")
     waitForScreen(containing: "set-kept-7")
 
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     // Suspension detaches; foreground return reattaches the same
     // session and installs a complete screen before input (spec §9).
     XCUIDevice.shared.press(.home)
@@ -226,7 +226,7 @@ final class RoamingAppUITests: XCTestCase {
     replaceText(in: element("host.port"), with: server.port)
     replaceText(in: element("host.username"), with: server.user)
     let save = element("host.save")
-    #if os(iOS) && !targetEnvironment(macCatalyst)
+    #if os(iOS)
     // On a device the form sheet moves while the keyboard animates, and a
     // tap that arrives mid-move misses Save. Let it settle first.
     dismissKeyboard()
@@ -252,7 +252,7 @@ final class RoamingAppUITests: XCTestCase {
   private func openHostMenuItem(_ title: String, nickname: String) {
     let row = hostRow(nickname)
     XCTAssertTrue(row.waitForExistence(timeout: 10))
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     row.rightClick()
     #else
     row.press(forDuration: 1)
@@ -276,7 +276,7 @@ final class RoamingAppUITests: XCTestCase {
   /// A physical device asks once for Local Network access when the app
   /// first reaches the Mac over the LAN.
   private func allowLocalNetworkIfAsked() {
-    #if os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
+    #if os(iOS) && !targetEnvironment(simulator)
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let allow = springboard.alerts.buttons["Allow"].firstMatch
     if allow.waitForExistence(timeout: 8) { allow.tap() }
@@ -344,7 +344,7 @@ final class RoamingAppUITests: XCTestCase {
   /// Leaves the terminal: Close on the Mac, the menu's Detach (or, for an
   /// ordinary SSH shell, Disconnect) on iPhone and iPad.
   private func closeTerminal(ordinarySSH: Bool = false) {
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     press(element("terminal.close"))
     #else
     if ordinarySSH {
@@ -409,7 +409,7 @@ final class RoamingAppUITests: XCTestCase {
 
   /// A click on macOS (synthesized taps do not focus fields there), a tap
   /// elsewhere.
-  #if os(iOS) && !targetEnvironment(macCatalyst)
+  #if os(iOS)
   /// Hides the on-screen keyboard (iPad has a key for it) and waits for it
   /// to leave. A phone keyboard, or one off screen (a simulator with a
   /// hardware keyboard reports it below the display), is left alone.
@@ -424,7 +424,7 @@ final class RoamingAppUITests: XCTestCase {
   #endif
 
   private func press(_ element: XCUIElement) {
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     // Rows can report not hittable while a sheet finishes closing.
     let deadline = Date.now.addingTimeInterval(5)
     while !element.isHittable, Date.now < deadline {
@@ -474,7 +474,7 @@ final class RoamingAppUITests: XCTestCase {
   }
 
   private func screenText() -> String {
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     // The AppKit terminal is itself an accessible text view.
     let view = app.textViews.firstMatch
     if view.exists, let value = view.value as? String, !value.isEmpty {
@@ -507,7 +507,7 @@ final class RoamingAppUITests: XCTestCase {
       return
     }
     press(field)
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     field.typeKey("a", modifierFlags: .command)
     field.typeText(text)
     #else

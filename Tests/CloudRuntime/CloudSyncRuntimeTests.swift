@@ -25,11 +25,7 @@ final class CloudSyncRuntimeTests: XCTestCase {
       path: "swiftty-cloud-\(role)-\(run)",
       directoryHint: .isDirectory
     )
-    #if targetEnvironment(macCatalyst)
-    let profile = PlatformProfile.profile(for: .catalyst)
-    #else
-    let profile = PlatformProfile.profile(for: .mobile)
-    #endif
+    let profile = PlatformProfile.current
     let model = RoamingAppModel(
       profile: profile,
       store: ConnectionStore(fileURL: directory.appending(path: "hosts.json")),
