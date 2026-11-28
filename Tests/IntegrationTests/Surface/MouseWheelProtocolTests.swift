@@ -92,30 +92,24 @@ struct MouseWheelProtocolTests {
   }
 
   @Test
-  func `snapshots carry mouse tracking only when set`() throws {
-    var snapshot = ScreenSnapshot.blank(
-      sessionID: .random(),
-      columns: 2,
-      rows: 1
-    )
-    let plain = try JSONEncoder().encode(snapshot)
-    #expect(!String(decoding: plain, as: UTF8.self).contains("mouseTracking"))
+  func `frames carry mouse tracking only when set`() throws {
+    var screen = RSTTestScreen.blank(sessionID: .random(), columns: 2, rows: 1)
     #expect(
-      try JSONDecoder().decode(ScreenSnapshot.self, from: plain) == snapshot
+      try !#require(FramePresentation.frame(screen.paneFrame)).mouseTracking
     )
-    snapshot.mouseTracking = true
-    let tracked = try JSONEncoder().encode(snapshot)
+    screen.mouseTracking = true
     #expect(
-      try JSONDecoder().decode(ScreenSnapshot.self, from: tracked) == snapshot
+      try #require(FramePresentation.frame(screen.paneFrame)).mouseTracking
     )
-    #expect(PresentationMapper.map(snapshot).mouseTracking)
   }
 
   @Test
-  func `presentation sessions show the host's mouse tracking`() {
+  func `presentation sessions show the host's mouse tracking`() throws {
     let session = TerminalSession(presentationColumns: 2, rows: 1)
-    var frame = PresentationMapper.map(
-      ScreenSnapshot.blank(sessionID: .random(), columns: 2, rows: 1)
+    var frame = try #require(
+      FramePresentation.frame(
+        RSTTestScreen.blank(sessionID: .random(), columns: 2, rows: 1).paneFrame
+      )
     )
     frame.alternateScreen = true
     frame.mouseTracking = true

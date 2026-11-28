@@ -2,6 +2,7 @@ import Dispatch
 import Foundation
 import ScreenProtocol
 import SessionCore
+import SwiftMuxProtocol
 import Synchronization
 import SwifttyCore
 import Testing
@@ -9,57 +10,75 @@ import Testing
 @testable import RoamingKit
 @testable import TerminalSurface
 
-struct PresentationMapperTests {
+struct FramePresentationTests {
   let session = SessionID.random()
 
-  func sample() -> ScreenSnapshot {
-    var s = ScreenSnapshot.blank(sessionID: session, columns: 6, rows: 2)
-    s.attachmentEpoch = 3
-    s.screenRevision = 9
-    s.activeBuffer = .alternate
+  func sample() -> RSTTestScreen {
+    var s = RSTTestScreen.blank(sessionID: session, columns: 6, rows: 2)
+    s.header.attachmentEpoch = 3
+    s.header.screenRevision = 9
+    s.alternateScreen = true
     s.reverseVideo = true
     s.title = "vim"
-    s.cursor = ScreenCursor(
-      row: 1,
-      column: 6,
-      visible: false,
-      shape: .bar,
-      blinking: true
-    )
+    s.cursorX = 5
+    s.cursorY = 1
+    s.cursorVisible = false
+    s.cursorStyle = .bar
+    s.cursorBlinking = true
+    func style(
+      _ flags: CellFlags,
+      foreground: TerminalColor = .default,
+      background: TerminalColor = .default,
+      underlineColor: UInt8 = 0
+    ) -> FrameStyle {
+      FrameStyle(
+        foreground: foreground.rawValue,
+        background: background.rawValue,
+        flags: flags.rawValue,
+        underlineColor: underlineColor
+      )
+    }
+    s.underlineColors = [TerminalColor.rgb(0, 0, 0xFF).rawValue]
     s.styles = [
       .plain,
-      CellStyle(
-        foreground: RGBColor(0xFF0000),
-        background: RGBColor(0x00FF00),
-        underlineColor: RGBColor(0x0000FF),
-        attributes: [.bold, .italic, .curlyUnderline, .strikethrough]
-      ), CellStyle(attributes: [.inverse, .dottedUnderline, .overline]),
-      CellStyle(attributes: [.doubleUnderline, .faint, .invisible, .blink]),
-      CellStyle(attributes: [.dashedUnderline]),
+      style(
+        [.bold, .italic, .underline, .underlineStyleA, .strikethrough],
+        foreground: .rgb(0xFF, 0, 0),
+        background: .rgb(0, 0xFF, 0),
+        underlineColor: 1
+      ), style([.inverse, .underline, .underlineStyleB, .overline]),
+      style([.doubleUnderline, .underline, .faint, .invisible, .blink]),
+      style([.underline, .underlineStyleA, .underlineStyleB]),
+      // A host-only flag and a palette color.
+      style([.bold, .protected], foreground: .palette(3)),
+      // Deduplicates with style 1 once host-only flags are dropped.
+      style([.bold], foreground: .palette(3)),
     ]
     s.cells[0] = [
-      ScreenCell("e\u{301}", width: 1, style: 1),
-      ScreenCell("界", width: 2, style: 2), .continuation,
-      ScreenCell("👍🏽", width: 2, style: 3), ScreenCell("", width: 0, style: 3),
-      ScreenCell("x", width: 1, style: 4),
+      .init(text: "e\u{301}", width: 1, style: 1),
+      .init(text: "界", width: 2, style: 2), .init(text: "", width: 0),
+      .init(text: "👍🏽", width: 2, style: 3), .init(text: "", width: 0, style: 3),
+      .init(text: "x", width: 1, style: 4),
     ]
     s.wrapped = [true, false]
-    s.cells[1][0] = ScreenCell("y")
+    s.cells[1][0] = .init(text: "y", style: 5)
+    s.cells[1][1] = .init(text: "z", style: 6)
     return s
   }
 
   @Test
   func `mapping preserves cells widths styles cursor and screen flags`() throws
   {
-    let frame = try PresentationMapper.frame(from: sample())
+    let frame = try #require(FramePresentation.frame(sample().paneFrame))
     #expect(frame.columns == 6 && frame.rows == 2)
     #expect(frame.cells.count == 12)
     #expect(frame.cells[0].text == "e\u{301}")
     #expect(frame.cells.prefix(6).map(\.width) == [1, 2, 0, 2, 0, 1])
     #expect(frame.cells.prefix(6).map(\.style) == [1, 2, 0, 3, 3, 4])
     #expect(frame.cells[3].text == "👍🏽")
+    #expect(frame.cells[6].style == frame.cells[7].style)
     #expect(frame.wrapped == [true, false])
-    #expect(frame.cursorX == 6 && frame.cursorY == 1)
+    #expect(frame.cursorX == 5 && frame.cursorY == 1)
     #expect(!frame.cursorVisible)
     #expect(frame.cursorStyle == .bar)
     #expect(frame.cursorBlinking)
@@ -68,6 +87,7 @@ struct PresentationMapperTests {
     #expect(frame.title == "vim")
 
     let styles = frame.styles
+    #expect(styles.count == 6)
     #expect(styles[0] == PresentationFrame.Style())
     #expect(styles[1].foreground == 0xFF0000)
     #expect(styles[1].background == 0x00FF00)
@@ -84,43 +104,45 @@ struct PresentationMapperTests {
     #expect(
       styles[4].flags == [.underline, .underlineStyleA, .underlineStyleB]
     )
+    #expect(styles[5].flags == [.bold])
+    #expect(styles[5].foreground == 0x10_2030)
     #expect(styles.allSatisfy { $0.flags.isDisjoint(with: .structural) })
   }
 
   @Test
-  func `malformed snapshots are rejected before mapping`() {
+  func `malformed frames are not presented`() {
     var bad = sample()
-    bad.cells[0][2] = ScreenCell("z")  // wide lead without continuation
-    #expect(throws: SnapshotValidationError.self) {
-      try PresentationMapper.frame(from: bad)
-    }
+    bad.cells[0][2] = .init(text: "z")  // wide lead without continuation
+    #expect(FramePresentation.frame(bad.paneFrame) == nil)
+    var orphan = sample()
+    orphan.cells[1][3] = .init(text: "", width: 0)
+    #expect(FramePresentation.frame(orphan.paneFrame) == nil)
     var cursor = sample()
-    cursor.cursor.row = 5
-    #expect(throws: SnapshotValidationError.cursorOutOfRange) {
-      try PresentationMapper.frame(from: cursor)
-    }
+    cursor.cursorY = 5
+    #expect(FramePresentation.frame(cursor.paneFrame) == nil)
   }
 
   @Test
   func `frame wire round trip keeps the screen's text and geometry`() throws {
-    let payload = try rstFrameRecord(sample())
+    let payload = try sample().record()
     guard case let .screen(decoded)? = RoamingClient.decodeRecord(payload)
     else {
       Issue.record("not a screen")
       return
     }
-    #expect(decoded.snapshot.textLines == sample().textLines)
-    #expect(decoded.snapshot.wrapped == sample().wrapped)
-    #expect(decoded.frame.columns == sample().columns)
+    let expected = try #require(FramePresentation.frame(sample().paneFrame))
+    #expect(decoded.frame == expected)
+    #expect(decoded.textLines == ["e\u{301}界👍🏽x", "yz"])
+    #expect(decoded.header == sample().header)
     #expect(RoamingClient.decodeRecord(Array(payload.dropLast())) == nil)
   }
 
   @Test
-  func `local copy reads the displayed frame`() {
-    let frame = PresentationMapper.map(sample())
+  func `local copy reads the displayed frame`() throws {
+    let frame = try #require(FramePresentation.frame(sample().paneFrame))
     let all = SurfaceSelection(start: (0, 0), end: (1, 5))
     // Row 0 soft-wraps into row 1: no newline between them.
-    #expect(frame.text(in: all) == "e\u{301}界👍🏽xy")
+    #expect(frame.text(in: all) == "e\u{301}界👍🏽xyz")
     #expect(frame.text(in: SurfaceSelection(start: (0, 1), end: (0, 2))) == "界")
   }
 

@@ -126,9 +126,7 @@ struct ScreenDeltaCostReport {
         switch RoamingClient.decodeRecord(record) {
         case let .screen(decoded)?:
           // RST/1 frames carry their revision in the record header.
-          if let frame = decoded.paneFrame {
-            bases[decoded.snapshot.screenRevision] = frame
-          }
+          bases[decoded.header.screenRevision] = decoded.paneFrame
         case let .delta(delta, header)?:
           guard let base = bases[delta.baseRevision],
             let frame = try? FrameDeltaApplier.apply(
@@ -138,9 +136,7 @@ struct ScreenDeltaCostReport {
             ), let decoded = RoamingClient.screen(frame, header: header)
           else { continue }
           // RST/1 frames carry their revision in the record header.
-          if let frame = decoded.paneFrame {
-            bases[decoded.snapshot.screenRevision] = frame
-          }
+          bases[decoded.header.screenRevision] = decoded.paneFrame
         case nil: continue
         }
       }

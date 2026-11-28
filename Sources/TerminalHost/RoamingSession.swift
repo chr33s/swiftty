@@ -116,16 +116,13 @@ public final class RoamingSession: @unchecked Sendable {
       for send in snapshotSends.values { send.task.cancel() }
     }
   }
-  /// A captured screen: a legacy snapshot, or the shared frame model with
-  /// its envelope (`paneFrames`).
-  package enum CapturedScreen: Sendable {
-    case frame(PaneFrame, RSTFrameHeader)
+  /// A captured screen: the shared frame model with its envelope
+  /// (`paneFrames`).
+  package struct CapturedScreen: Sendable {
+    package var frame: PaneFrame
+    package var header: RSTFrameHeader
 
-    package var screenRevision: UInt64 {
-      switch self {
-      case let .frame(_, h): h.screenRevision
-      }
-    }
+    package var screenRevision: UInt64 { header.screenRevision }
   }
   /// Encodes one screen record (the header and the record to send).
   package typealias ScreenEncoder =
@@ -1799,20 +1796,17 @@ public final class RoamingSession: @unchecked Sendable {
     pruneSnapshotWork()
     let deltas = a.features.contains(.screenDeltas) && !a.fullScreenPending
     var screen = screen
-    if case .frame(var frame, let header) = screen {
-      if !a.features.contains(.kittyGraphics) {
-        frame.images = nil
-      } else if a.clientImages.withLock({ $0.variant }) != .off {
-        queueImages(frame.images, for: a)
-      } else {
-        // Images off: placements still go, so the client can draw boxes
-        // and load one on a tap; no pixels are pushed.
-        a.frameImages = Dictionary(
-          (frame.images?.images ?? []).map { ($0.key, $0) },
-          uniquingKeysWith: { a, _ in a }
-        )
-      }
-      screen = .frame(frame, header)
+    if !a.features.contains(.kittyGraphics) {
+      screen.frame.images = nil
+    } else if a.clientImages.withLock({ $0.variant }) != .off {
+      queueImages(screen.frame.images, for: a)
+    } else {
+      // Images off: placements still go, so the client can draw boxes
+      // and load one on a tap; no pixels are pushed.
+      a.frameImages = Dictionary(
+        (screen.frame.images?.images ?? []).map { ($0.key, $0) },
+        uniquingKeysWith: { a, _ in a }
+      )
     }
     pendingSnapshotEncodes.append(
       SnapshotEncoding(
@@ -1825,30 +1819,29 @@ public final class RoamingSession: @unchecked Sendable {
     startNextSnapshotEncoding()
   }
 
-  /// Encodes a legacy snapshot, or a frame as a delta against `baseline`
-  /// when that is smaller than half the frame, otherwise in full.
+  /// Encodes a frame as a delta against `baseline` when that is smaller
+  /// than half the frame, otherwise in full.
   private static func encode(
     _ job: SnapshotEncoding,
     encoder: ScreenEncoder
   ) throws -> EncodedScreen {
-    switch job.screen {
-    case let .frame(frame, header):
-      let envelope = SMXB.Envelope.rst(header.bytes)
-      let delta = job.baseline.flatMap {
-        FrameDeltaBuilder.delta(from: frame, base: $0)
-      }
-      let record =
-        delta.map { SMXB.encode($0, envelope: envelope) }
-        ?? SMXB.encode(frame, envelope: envelope)
-      return EncodedScreen(
-        payload: try encoder(
-          header,
-          try SnapshotFrame.encode(frame: [UInt8](record))
-        ),
-        baseline: FrameBaseline(frame),
-        full: delta == nil
-      )
+    let frame = job.screen.frame
+    let header = job.screen.header
+    let envelope = SMXB.Envelope.rst(header.bytes)
+    let delta = job.baseline.flatMap {
+      FrameDeltaBuilder.delta(from: frame, base: $0)
     }
+    let record =
+      delta.map { SMXB.encode($0, envelope: envelope) }
+      ?? SMXB.encode(frame, envelope: envelope)
+    return EncodedScreen(
+      payload: try encoder(
+        header,
+        try SnapshotFrame.encode(frame: [UInt8](record))
+      ),
+      baseline: FrameBaseline(frame),
+      full: delta == nil
+    )
   }
 
   private func wantsSnapshot(stream: UInt64, from a: HostAttachment) -> Bool {

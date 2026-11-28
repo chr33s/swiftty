@@ -1,17 +1,17 @@
 import SessionCore
 
 /// Client-side holder of the newest complete screen (spec §6, §7.3;
-/// spec §A.4.3). Only validated snapshots are installed, atomically, and
-/// an older revision or attachment epoch never overwrites a newer screen.
+/// spec §A.4.3), by its envelope. Callers install only validated screens;
+/// an older revision or attachment epoch never overwrites a newer one.
 public struct RemoteScreenStore: Sendable {
   public enum InstallResult: Equatable, Sendable {
     case installed(generation: UInt64)
     case stale
-    case rejected(SnapshotValidationError)
+    case wrongSession
   }
 
   public let sessionID: SessionID
-  public private(set) var current: ScreenSnapshot?
+  public private(set) var current: RSTFrameHeader?
   /// Lowest epoch accepted: raised by each `Attached`.
   public private(set) var minimumEpoch: UInt64 = 0
   /// Client-local, monotonically increasing; changes with every install
@@ -26,27 +26,24 @@ public struct RemoteScreenStore: Sendable {
     renderGeneration &+= 1
   }
 
-  public mutating func install(_ snapshot: ScreenSnapshot) -> InstallResult {
-    guard snapshot.sessionID == sessionID else {
-      return .rejected(.wrongSession)
-    }
-    guard snapshot.attachmentEpoch >= minimumEpoch else { return .stale }
-    do { try snapshot.validate() } catch { return .rejected(error) }
+  public mutating func install(_ header: RSTFrameHeader) -> InstallResult {
+    guard header.sessionID == sessionID else { return .wrongSession }
+    guard header.attachmentEpoch >= minimumEpoch else { return .stale }
     if let current {
-      guard snapshot.attachmentEpoch >= current.attachmentEpoch,
-        snapshot.resizeRevision >= current.resizeRevision
+      guard header.attachmentEpoch >= current.attachmentEpoch,
+        header.resizeRevision >= current.resizeRevision
       else { return .stale }
-      if snapshot.attachmentEpoch == current.attachmentEpoch {
-        guard snapshot.screenRevision > current.screenRevision else {
+      if header.attachmentEpoch == current.attachmentEpoch {
+        guard header.screenRevision > current.screenRevision else {
           return .stale
         }
       } else {
-        guard snapshot.screenRevision >= current.screenRevision else {
+        guard header.screenRevision >= current.screenRevision else {
           return .stale
         }
       }
     }
-    current = snapshot
+    current = header
     renderGeneration &+= 1
     return .installed(generation: renderGeneration)
   }
