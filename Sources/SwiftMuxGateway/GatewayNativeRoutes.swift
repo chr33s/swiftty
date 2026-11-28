@@ -182,30 +182,52 @@ package actor GatewayNativeRoutes {
   private func prune() async throws {
     let records = await directory.records
     try checkOpen()
-    // A record still discovering under the route's own authority is neither
-    // retired nor replaced: an abort's fresh authority restarts discovery of
-    // the same worker, and its relays must survive that.
-    let live = records.filter {
-      switch $0.state {
-      case .available, .discovering: true
-      default: false
-      }
-    }
+    let now = ContinuousClock.now
     for (id, route) in Array(routes) {
-      guard !live.contains(where: { $0.inventory.authority == route.authority })
+      guard
+        !Self.keeps(
+          authority: route.authority,
+          migrating: route.migrating,
+          migratedAt: route.migratedAt,
+          now: now,
+          records: records
+        )
       else { continue }
-      if route.migrating { continue }
-      if let migrated = route.migratedAt,
-        ContinuousClock.now - migrated < .seconds(10),
-        records.contains(where: {
-          $0.inventory.authority.workspace == route.authority.workspace
-        })
-      {
-        continue  // The candidate is still publishing.
-      }
       await route.listener.close()
       routes.removeValue(forKey: id)
       try checkOpen()
     }
+  }
+
+  /// Whether pruning keeps a route (spec.durability.md: only unavailable,
+  /// retired or replaced entries close).
+  /// - A record under the route's own authority that is available, or still
+  ///   discovering, keeps it: an aborted replacement's fresh authority
+  ///   restarts discovery of the same worker, and its relays must survive.
+  /// - A running transaction keeps it; inventory may show either owner.
+  /// - A released route is kept for 10 s while the candidate publishes.
+  package static func keeps(
+    authority: GuardianAuthority,
+    migrating: Bool,
+    migratedAt: ContinuousClock.Instant?,
+    now: ContinuousClock.Instant,
+    records: [GatewayWorkspaceDirectory.Record]
+  ) -> Bool {
+    let live = records.contains {
+      guard $0.inventory.authority == authority else { return false }
+      switch $0.state {
+      case .available, .discovering: return true
+      default: return false
+      }
+    }
+    if live || migrating { return true }
+    if let migratedAt, now - migratedAt < .seconds(10),
+      records.contains(where: {
+        $0.inventory.authority.workspace == authority.workspace
+      })
+    {
+      return true
+    }
+    return false
   }
 }
