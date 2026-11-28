@@ -207,14 +207,17 @@ struct DarwinSpawn {
       .withUnsafeBytes { executable in
         argv.withPointers { arguments in
           envp.withPointers { environment in
-            posix_spawn(
-              &pid,
-              executable.baseAddress!.assumingMemoryBound(to: CChar.self),
-              &actions,
-              &attributes,
-              UnsafeMutablePointer(mutating: arguments),
-              UnsafeMutablePointer(mutating: environment)
-            )
+            // No other thread's descriptor is mid-creation (SpawnLock).
+            SpawnLock.spawning {
+              posix_spawn(
+                &pid,
+                executable.baseAddress!.assumingMemoryBound(to: CChar.self),
+                &actions,
+                &attributes,
+                UnsafeMutablePointer(mutating: arguments),
+                UnsafeMutablePointer(mutating: environment)
+              )
+            }
           }
         }
       }

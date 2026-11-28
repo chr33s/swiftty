@@ -6,6 +6,7 @@ import Glibc
 import Musl
 #endif
 import Foundation
+import Synchronization
 import Testing
 @testable import Swsh
 
@@ -98,6 +99,61 @@ struct SpawnTests {
           group: .inherited
         )
     }
+  }
+
+  /// A pipe created while another thread spawns never leaks into the child
+  /// (SpawnLock): once its owner closes the write end, the read end sees EOF.
+  @Test
+  func pipesCreatedDuringSpawnsAreNotInherited() throws {
+    let spawned = Mutex<[pid_t]>([])
+    let stop = Atomic<Bool>(false)
+    let done = DispatchSemaphore(value: 0)
+    let sleep = bytes("/bin/sleep")
+    let arguments = [bytes("sleep"), bytes("5")]
+    Thread {
+      let spawn = DarwinSpawn()
+      // Long-lived children keep any leaked descriptor open.
+      while !stop.load(ordering: .relaxed), spawned.withLock({ $0.count }) < 200
+      {
+        if let pid = try? spawn.launch(
+          path: sleep,
+          arguments: arguments,
+          environment: [],
+          group: .inherited
+        ) {
+          spawned.withLock { $0.append(pid) }
+        }
+      }
+      done.signal()
+    }
+    .start()
+    defer {
+      stop.store(true, ordering: .relaxed)
+      done.wait()
+      cleanup(Set(spawned.withLock { $0 }))
+    }
+    var leaks = 0
+    for _ in 0 ..< 3000 where !stop.load(ordering: .relaxed) {
+      let pipe = try OwnedFD.pipe()
+      try pipe.withEnds { input, output in
+        try output.close()
+        leaks += input.withDescriptor { fd -> Int in
+          _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+          // A spawn in flight holds every descriptor until its exec drops
+          // the close-on-exec ones (microseconds); a leaked end stays open
+          // for the 5 s child's lifetime.
+          let deadline = ContinuousClock.now + .milliseconds(500)
+          var byte: UInt8 = 0
+          while ContinuousClock.now < deadline {
+            if systemRead(fd, &byte, 1) == 0 { return 0 }
+            usleep(200)
+          }
+          return 1
+        }
+      }
+      if spawned.withLock({ $0.count }) >= 200 { break }
+    }
+    #expect(leaks == 0)
   }
 
   private func bytes(_ string: String) -> [UInt8] { Array(string.utf8) }

@@ -137,7 +137,14 @@ struct WorkerLeaseTests {
       #expect(announced)
       #expect(retained)
       try output.close()
-      let closed = lease.isSupervising()
+      // A concurrent test's spawn in flight briefly holds the write end
+      // until its exec drops close-on-exec descriptors; poll, bounded.
+      let deadline = ContinuousClock.now + .seconds(2)
+      var closed = lease.isSupervising()
+      while closed, ContinuousClock.now < deadline {
+        usleep(1_000)
+        closed = lease.isSupervising()
+      }
       #expect(!closed)
     }
   }

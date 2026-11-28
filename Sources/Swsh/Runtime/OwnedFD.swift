@@ -85,25 +85,38 @@ struct OwnedFD: ~Copyable {
   /// Called only by the launch owner, which serializes pipe creation and spawn.
   static func pipe() throws -> OwnedPipe {
     var descriptors: [Int32] = [-1, -1]
-    guard systemPipe(&descriptors) == 0 else { throw SystemFailure("pipe") }
+    try SpawnLock.creatingDescriptors { () throws(SystemFailure) in
+      guard systemPipe(&descriptors) == 0 else { throw SystemFailure("pipe") }
+      guard fcntl(descriptors[0], F_SETFD, FD_CLOEXEC) == 0,
+        fcntl(descriptors[1], F_SETFD, FD_CLOEXEC) == 0
+      else {
+        let failure = SystemFailure("pipe close-on-exec")
+        systemClose(descriptors[0])
+        systemClose(descriptors[1])
+        throw failure
+      }
+    }
     let input = OwnedFD(adopting: descriptors[0])
     let output = OwnedFD(adopting: descriptors[1])
-    guard fcntl(descriptors[0], F_SETFD, FD_CLOEXEC) == 0,
-      fcntl(descriptors[1], F_SETFD, FD_CLOEXEC) == 0
-    else { throw SystemFailure("pipe close-on-exec") }
     return OwnedPipe(input: consume input, output: consume output)
   }
 
   static func descriptorChannel() throws -> OwnedPipe {
     var descriptors: [Int32] = [-1, -1]
-    guard socketpair(AF_UNIX, systemDatagramSocket, 0, &descriptors) == 0 else {
-      throw SystemFailure("descriptor socketpair")
+    try SpawnLock.creatingDescriptors { () throws(SystemFailure) in
+      guard socketpair(AF_UNIX, systemDatagramSocket, 0, &descriptors) == 0
+      else { throw SystemFailure("descriptor socketpair") }
+      guard fcntl(descriptors[0], F_SETFD, FD_CLOEXEC) == 0,
+        fcntl(descriptors[1], F_SETFD, FD_CLOEXEC) == 0
+      else {
+        let failure = SystemFailure("descriptor channel close-on-exec")
+        systemClose(descriptors[0])
+        systemClose(descriptors[1])
+        throw failure
+      }
     }
     let input = OwnedFD(adopting: descriptors[0])
     let output = OwnedFD(adopting: descriptors[1])
-    guard fcntl(descriptors[0], F_SETFD, FD_CLOEXEC) == 0,
-      fcntl(descriptors[1], F_SETFD, FD_CLOEXEC) == 0
-    else { throw SystemFailure("descriptor channel close-on-exec") }
     // Keep internal sockets out of any originally closed standard slot.
     return OwnedPipe(
       input: try duplicate(input.withDescriptor { $0 }),
