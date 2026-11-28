@@ -819,7 +819,7 @@ Maintain the design-provenance record (Appendix B) citing the paper and public s
 
 ## Revision record
 
-**2026-11-23 — Gateway host, frames only, wheel input:** The durable SwiftMux gateway hosts RST/1; sessions drive workers over SMX ([spec.durability.md §13.77](spec.durability.md)). Add `mouseWheel` and the `wheel` input operation; frames carry `mouseTracking`, and clients scroll a mouse-tracking program with wheel notches instead of alternate-scroll arrow keys. `paneFrames` and `mouseWheel` are required (`RSTFeatures.required`); legacy JSON `ScreenSnapshot` records (encodings 0 and 1) are retired.
+**2026-11-23 — Gateway host, frames only, wheel input:** The durable SwiftMux gateway hosts RST/1; sessions drive workers over SMX ([spec.durability.md](spec.durability.md)). Add `mouseWheel` and the `wheel` input operation; frames carry `mouseTracking`, and clients scroll a mouse-tracking program with wheel notches instead of alternate-scroll arrow keys. `paneFrames` and `mouseWheel` are required (`RSTFeatures.required`); legacy JSON `ScreenSnapshot` records (encodings 0 and 1) are retired.
 
 **2026-11-20 — Ordinary SSH recovery:** Add §9.1: automatic new-shell recovery in bounded bursts with a cooldown, health probes, TCP keepalive and an IPv4-only option, with honest new-shell reporting. RST/1 and roaming recovery are unchanged.
 

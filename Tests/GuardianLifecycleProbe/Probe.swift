@@ -35,19 +35,7 @@ enum GuardianLifecycleProbe {
       try await serveGuardian(label, workspaceWorker: true)
     case "serve-workspace-gateway": try await serveWorkspaceGateway()
     case "serve-build-guardian": try await serveBuildGuardian(label)
-    case "prepare-guardian-daemon": try prepareGuardianDaemon(label)
-    case "check-gateway-access":
-      guard args.count == 2,
-        args[1].hasPrefix("com.chr33s.swiftty.durability-probe.")
-      else {
-        throw MuxError(.invalidRequest, "missing qualification control service")
-      }
-      try await checkGatewayAccess(args[1])
-    case "native-client": try await nativeGatewayClient(args)
-    case "validate-gateway-candidate", "stage-gateway-candidate":
-      try validateGatewayCandidate(args)
     case "worker": try await runWorker()
-    case "durable-install": try await durableInstall(args)
     case "status", "create", "send", "end":
       guard args.count >= 2,
         args[1].hasPrefix("com.chr33s.swiftty.durability-probe.")

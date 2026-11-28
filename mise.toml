@@ -18,36 +18,149 @@ SDKROOT = "{{exec(command='xcrun --sdk macosx --show-sdk-path')}}"
 description = "Build SwifttyCore and the app (debug)"
 run = "swift build"
 
-[tasks.restart]
-description = "Restart the SwiftMux gateway; running sessions survive"
-run = "Scripts/restart-swiftmux.sh"
-
-[tasks.restart-guardian]
-description = "Restart the SwiftMux guardian; ends every running session"
-run = "/Applications/Swiftty.app/Contents/MacOS/swiftty --durable-sessions maintain --confirm"
-
 [tasks.release]
 description = "Build everything (release)"
 run = "swift build -c release"
 
+[tasks.app]
+description = "Launch the swiftty macOS app"
+run = "swift run -c release swiftty"
+
+# Tests
+
 [tasks.test]
-description = "Run unit + integration tests (native test bundle host)"
+description = "Run unit + integration tests in the native test bundle host: mise run test [-c release] [--filter PATTERN]"
 # Plain `swift test` drains the main queue on a bare CFRunLoopRun; AppKit's
 # event thread stops it when window-server events arrive, ending the AppKit
 # bundles early. The native host runs NSApplication instead.
 run = "Scripts/test-native.sh"
 
-[tasks.test-native]
-description = "Run the full suite with the native test bundle host"
-run = "Scripts/test-native.sh"
+[tasks.test-internal]
+description = "Run tests with storage and terminal invariant checks"
+run = "Scripts/test-native.sh -Xswiftc -DSWIFTTY_INTERNAL_CHECKS"
+
+[tasks.test-scripts]
+description = "Run the Python tests for Scripts/ (unittest)"
+run = """
+status=0
+for directory in Tests/RuntimeScripts Tests/CAllocCounter Tests/HandoverEvidence; do
+  python3 -m unittest discover -s "$directory" -t "$directory" || status=1
+done
+exit "$status"
+"""
+
+[tasks.test-shell]
+description = "Check swsh process and PTY behavior against a release build"
+run = "swift build -c release --product swsh && python3 Scripts/test-swsh.py \"$(swift build -c release --show-bin-path)/swsh\""
+
+[tasks.test-shaped-quic]
+description = "ShapedQUICTests under the recovery-target network profile (sudo Scripts/quic-shaper.sh up first): mise run test-shaped-quic [--port N]"
+run = "Scripts/test-shaped-quic.sh"
+
+[tasks.test-real-ssh]
+description = "RealOpenSSHTests against a real OpenSSH VM and swifttyd"
+run = "Scripts/test-real-ssh.sh"
+
+[tasks.test-roaming-simulator]
+description = "Simulator roaming runtime tests against a local roaming service: mise run test-roaming-simulator <udid> [iOS|tvOS|visionOS] [--configuration debug|release]"
+run = "Scripts/test-roaming-simulator.sh"
+
+[tasks.test-ios]
+description = "Hosted SwifttyMobile tests in an iOS simulator: mise run test-ios <simulator-udid>"
+run = "Scripts/test-ios-simulator.sh"
+
+[tasks.test-ipad-frame-time]
+description = "Kitty graphics frame-time tests on a physical iPad: mise run test-ipad-frame-time <device-udid> <team-id>"
+run = "Scripts/test-ipad-frame-time.sh"
+
+[tasks.test-ipad-scrollback]
+description = "Scrollback device tests on a physical iPad: mise run test-ipad-scrollback <device-udid> <team-id>"
+run = "Scripts/test-ipad-scrollback.sh"
+
+[tasks.test-watch]
+description = "CompanionModel tests and the WatchCompanion app in a watchOS simulator: mise run test-watch <watch-simulator-udid>"
+run = "Scripts/test-companion-watch.sh"
+
+[tasks.test-keychain]
+description = "Keychain store against the real data-protection keychain (signed): mise run test-keychain <destination> [team-id]"
+run = "Scripts/test-keychain-signed.sh"
+
+[tasks.test-cloud]
+description = "Two-device CloudKit identity sync (signed): mise run test-cloud <destination> <team-id> writer|reader <run-id>"
+run = "Scripts/test-cloud-signed.sh"
+
+[tasks.test-app-ui]
+description = "XCUITest of a roaming client app against real OpenSSH and swifttyd: mise run test-app-ui <destination> [xcodebuild args...]"
+run = "Scripts/test-app-ui.sh"
+
+[tasks.test-handover]
+description = "Wi-Fi/cellular handover acceptance on a physical iPhone: mise run test-handover <device-udid> [switches] [team-id]"
+run = "Scripts/test-handover.sh"
+
+[tasks.qualify-guardian]
+description = "Signed separate-process guardian/worker qualification (PID and worker-process paths): mise run qualify-guardian --identity ID [--worker-builds|--worker-transport|--workspace-worker]"
+run = "swift build && python3 Scripts/qualify-guardian-lifecycle.py --bin-dir \"$(swift build --show-bin-path)\""
+
+[tasks.build-platforms]
+description = "Build every roaming client for its generic destinations and record build evidence: mise run build-platforms [evidence-file]"
+run = "Scripts/build-platforms.sh"
+
+# Formatting
+
+[tasks.format]
+description = "Format sources"
+run = "Scripts/format-swift.sh"
+
+[tasks.lint]
+description = "Check formatting and documentation comments (swift-format, strict)"
+run = "Scripts/format-swift.sh check"
+
+# Benchmarks
 
 [tasks.bench]
-description = "Run microbenchmarks on a release build"
+description = "Run microbenchmarks on a release build: mise run bench [-- --only storage]"
 run = "swift run -c release swiftty-bench"
 
-[tasks.app]
-description = "Launch the swiftty macOS app"
-run = "swift run -c release swiftty"
+[tasks.bench-swiftmux]
+description = "SwiftMux throughput, latency, CPU, memory and GPU measurements"
+run = "swift run -c release swiftmux-bench"
+
+[tasks.bench-shell]
+description = "swsh release measurements: mise run bench-shell --output FILE"
+run = "python3 Scripts/measure-swsh.py"
+
+[tasks.compare]
+description = "Compare against upstream ghostty-bench: mise run compare <ghostty-src> <corpus-dir> [--generate]"
+depends = ["release"]
+run = "Scripts/compare-ghostty.py"
+
+# Generated sources
+
+[tasks.unicode]
+description = "Regenerate Unicode width tables"
+run = "Scripts/update-unicode-tables.sh"
+
+[tasks.graphemes]
+description = "Regenerate grapheme property tables and conformance test data from a UCD directory"
+run = "Scripts/update-grapheme-tables.sh"
+
+[tasks.blowfish-tables]
+description = "Regenerate Sources/SSHIdentity/BlowfishTables.swift"
+run = "python3 -I Scripts/gen-blowfish-tables.py > Sources/SSHIdentity/BlowfishTables.swift"
+
+[tasks.kitty-diacritics]
+description = "Regenerate KittyDiacritics.swift from kitty's rowcolumn-diacritics.txt: mise run kitty-diacritics <file>"
+run = "python3 Scripts/gen-kitty-diacritics.py"
+
+[tasks.brand-icons]
+description = "Refresh Sources/Swiftty/BrandIcons and the iOS brand image sets from the pinned developer-icons commit"
+run = "Scripts/fetch-brand-icons.sh"
+
+[tasks.platform-icons]
+description = "Regenerate the layered tvOS and visionOS app icons from icon.svg"
+run = "xcrun swift Scripts/gen-platform-icons.swift"
+
+# Packaging and installation
 
 [tasks.package-swiftmux]
 description = "Assemble and sign Swiftty.app with the SwiftMux agent: mise run package-swiftmux [identity]"
@@ -65,39 +178,10 @@ run = "Scripts/install-ios.sh"
 description = "Remove Swiftty.app, the SwiftMux agent and swifttyd: mise run uninstall [--purge] [-y]"
 run = "Scripts/uninstall.sh"
 
-[tasks.bench-swiftmux]
-description = "SwiftMux throughput, latency, CPU, memory and GPU measurements"
-run = "swift run -c release swiftmux-bench"
+[tasks.restart]
+description = "Restart the SwiftMux gateway; running sessions survive"
+run = "Scripts/restart-swiftmux.sh"
 
-[tasks.unicode]
-description = "Regenerate Unicode width tables"
-run = "Scripts/update-unicode-tables.sh"
-
-[tasks.graphemes]
-description = "Regenerate grapheme property tables and conformance test data from a UCD directory"
-run = "Scripts/update-grapheme-tables.sh"
-
-[tasks.format]
-description = "Format sources"
-run = "Scripts/format-swift.sh"
-
-[tasks.lint]
-description = "Lint sources (swift-format, strict)"
-run = "Scripts/format-swift.sh check"
-
-[tasks.compare]
-description = "Compare against upstream ghostty-bench: mise run compare <ghostty-src> <corpus-dir> [--generate]"
-depends = ["release"]
-run = "Scripts/compare-ghostty.py"
-
-[tasks.format-check]
-description = "Check Swift formatting and documentation"
-run = "Scripts/format-swift.sh check"
-
-[tasks.test-internal]
-description = "Run tests with storage and terminal invariant checks"
-run = "Scripts/test-native.sh -Xswiftc -DSWIFTTY_INTERNAL_CHECKS"
-
-[tasks.bench-storage]
-description = "Measure storage operation scaling"
-run = "swift run -c release swiftty-bench --only storage"
+[tasks.restart-guardian]
+description = "Restart the SwiftMux guardian; ends every running session"
+run = "/Applications/Swiftty.app/Contents/MacOS/swiftty --durable-sessions maintain --confirm"

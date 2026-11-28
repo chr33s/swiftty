@@ -23,30 +23,21 @@ let package = Package(
     .macOS("27.0"), .iOS("27.0"), .macCatalyst("27.0"), .visionOS("27.0"),
     .tvOS("27.0"), .watchOS("27.0"),
   ],
+  // Libraries are products only when something outside this manifest links
+  // them: Apps/project.yml, the XcodeGen harnesses in Scripts/, Shell's
+  // SwifttyKit (SwifttyCore) and `xcodebuild -scheme SwifttyMobile`.
   products: [
-    .library(name: "Swsh", targets: ["Swsh"]),
     .executable(name: "swsh", targets: ["SwshCLI"]),
-    .library(name: "SwifttyConfig", targets: ["SwifttyConfig"]),
-    .library(name: "SwifttyEngine", targets: ["SwifttyEngine"]),
     .library(name: "SwifttyCore", targets: ["SwifttyCore"]),
     .library(name: "SwifttyMobile", targets: ["SwifttyMobile"]),
-    .library(name: "SwifttyMac", targets: ["SwifttyMac"]),
     .library(name: "SessionCore", targets: ["SessionCore"]),
     .library(name: "ScreenProtocol", targets: ["ScreenProtocol"]),
     .library(name: "SSHClient", targets: ["SSHClient"]),
     .library(name: "SSHIdentity", targets: ["SSHIdentity"]),
-    .library(name: "AppleTransport", targets: ["AppleTransport"]),
-    .library(name: "TerminalHost", targets: ["TerminalHost"]),
-    .library(name: "TTYKit", targets: ["TTYKit"]),
-    .library(name: "RoamingTerminal", targets: ["RoamingTerminal"]),
-    .library(name: "RoamingKit", targets: ["RoamingKit"]),
-    .library(name: "RoamingConnect", targets: ["RoamingConnect"]),
     .library(name: "TerminalSurface", targets: ["TerminalSurface"]),
     .library(name: "CompanionModel", targets: ["CompanionModel"]),
     .library(name: "RoamingApp", targets: ["RoamingApp"]),
-    .library(name: "RoamingStore", targets: ["RoamingStore"]),
     .library(name: "MuxNavigation", targets: ["MuxNavigation"]),
-    .library(name: "HostConnection", targets: ["HostConnection"]),
     .executable(name: "swiftty", targets: ["Swiftty"]),
     .executable(name: "swiftty-bench", targets: ["SwifttyBench"]),
     .executable(name: "swmux", targets: ["SwiftMuxCLI"]),
@@ -568,7 +559,7 @@ let shell: Set<String> = [
   "SwifttyExecTests",
 ]
 package.targets.removeAll { !shell.contains($0.name) }
-package.products.removeAll { $0.name != "Swsh" && $0.name != "swsh" }
+package.products.removeAll { $0.name != "swsh" }
 package.dependencies.removeAll { dependency in
   if case .sourceControl(_, let location, _) = dependency.kind {
     return !location.hasSuffix("swift-crypto.git")

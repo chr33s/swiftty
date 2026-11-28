@@ -50,42 +50,6 @@ extension GuardianLifecycleProbe {
     }
   }
 
-  static func prepareGuardianDaemon(_ label: String) throws {
-    let root = try evidenceRoot().resolvingSymlinksInPath()
-    guard
-      let gatewayIdentifier = Bundle.main.object(
-        forInfoDictionaryKey: "ProbeGatewayIdentifier"
-      ) as? String
-    else {
-      throw MuxError(
-        .invalidRequest,
-        "missing qualification gateway identifier"
-      )
-    }
-    let registry = try GuardianBuildRegistry(
-      root: root.appendingPathComponent("Versions"),
-      peerRequirement: PeerSigningPolicy.requirementForCurrentProcess()
-    )
-    try registry.install(
-      bundle: root.appendingPathComponent("Staged-one.app"),
-      build: "one"
-    )
-    try registry.select("one")
-    let configuration = GuardianDaemonConfiguration(
-      workerMachService: label,
-      gatewayMachService: label + ".control",
-      gatewayIdentifier: gatewayIdentifier,
-      buildRoot: root.appendingPathComponent("Versions").path,
-      launcherPath: Bundle.main.bundleURL
-        .appendingPathComponent("Contents/MacOS/swmux-launcher").path
-    )
-    let file = root.appendingPathComponent("guardian-config.json")
-    try JSONEncoder().encode(configuration).write(to: file, options: .atomic)
-    guard chmod(file.path, 0o600) == 0 else {
-      throw MuxError(.unauthorized, "cannot protect daemon configuration")
-    }
-  }
-
   /// Installer commands below are fixture-owned files in a unique private
   /// directory. They are not exposed by the product gateway protocol.
   static func serveBuildGuardian(_ label: String) async throws {

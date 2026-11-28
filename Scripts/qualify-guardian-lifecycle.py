@@ -9,9 +9,11 @@ never registers, unregisters or terminates the installed SwiftMux service.
 Artifacts and structured evidence remain in the printed temporary directory.
 --worker-builds additionally qualifies signed registry publication, selection,
 version-specific resources and live pins using two build IDs of the same code.
---guardian-daemon registers the exact guardian executable and verifies its
-configured gateway signing identity, restart behavior and explicit End.
---gateway-daemon uses both exact daemons and a separate signed native frontend.
+
+In-process SwiftMuxTests share one PID, so guardian paths that check peer PIDs
+or own worker processes are exercised only here, in separate signed processes.
+Run after changing guardian admission, PID checks or worker process ownership:
+    mise run qualify-guardian --identity 'Developer ID Application: ...' [mode]
 """
 import argparse
 import json
@@ -35,8 +37,7 @@ def run(*args, timeout=30):
 
 
 def bundle(path, label, build, binary, launcher, identity, mode="serve", probe_root=None,
-           worker=None, guardian_service=None, workspace=None, guardian_daemon=None,
-           gateway_identifier=None, gateway_daemon=None, cli=None):
+           worker=None, guardian_service=None, workspace=None):
     contents = path / "Contents"
     macos = contents / "MacOS"
     agents = contents / "Library" / "LaunchAgents"
@@ -45,12 +46,6 @@ def bundle(path, label, build, binary, launcher, identity, mode="serve", probe_r
     executables = [(binary, "probe"), (launcher, "swmux-launcher")]
     if worker:
         executables.append((worker, "swiftmux-worker"))
-    if guardian_daemon:
-        executables.append((guardian_daemon, "swiftmux-guardian"))
-    if gateway_daemon:
-        executables.append((gateway_daemon, "swiftmux-gateway"))
-    if cli:
-        executables.append((cli, "swmux"))
     for source, name in executables:
         shutil.copy2(source, macos / name)
         run("/usr/bin/codesign", "--force", "--options", "runtime", "--timestamp",
@@ -65,33 +60,15 @@ def bundle(path, label, build, binary, launcher, identity, mode="serve", probe_r
             **({"ProbeEvidence": str(probe_root)} if probe_root else {}),
             **({"ProbeGuardian": guardian_service} if guardian_service else {}),
             **({"ProbeWorkspace": workspace} if workspace else {}),
-            **({"ProbeGatewayIdentifier": gateway_identifier} if gateway_identifier else {}),
-            **({"SwiftMuxSupportDirectory": str(probe_root / "Support")}
-               if gateway_daemon and probe_root else {}),
         }, file)
-    if gateway_daemon:
-        resources = contents / "Resources"
-        resources.mkdir(exist_ok=True)
-        (resources / "gateway-build.json").write_text(json.dumps({
-            "schema": 1, "build": str(build), "guardianProtocol": 1,
-            "workerProtocols": [2], "nativeControlProtocol": 1,
-        }) + "\n")
-    if guardian_daemon:
-        program = "Contents/MacOS/swiftmux-guardian"
-        arguments = ["swiftmux-guardian", "--config", str(probe_root / "guardian-config.json")]
-    elif gateway_daemon:
-        program = "Contents/MacOS/swiftmux-gateway"
-        arguments = ["swiftmux-gateway", "--guardian-service", guardian_service + ".control",
-                     "--guardian-identifier", guardian_service + ".swiftmux-guardian", "--control-service", label]
-    else:
-        program, arguments = "Contents/MacOS/probe", ["probe", mode]
+    program, arguments = "Contents/MacOS/probe", ["probe", mode]
     with (agents / (label + ".plist")).open("wb") as file:
         plistlib.dump({
             "Label": label, "BundleProgram": program,
             "ProgramArguments": arguments,
             "AssociatedBundleIdentifiers": [label + ".app"],
             "MachServices": {label: True, **({label + ".control": True}
-                if guardian_daemon or mode in ("serve-workspace-guardian", "serve-build-guardian") else {})}, "RunAtLoad": True,
+                if mode in ("serve-workspace-guardian", "serve-build-guardian") else {})}, "RunAtLoad": True,
             "ProcessType": "Interactive", "EnablePressuredExit": False,
             "EnableTransactions": False,
             **({"StandardErrorPath": str(probe_root / (label + ".stderr")),
@@ -130,41 +107,15 @@ def main():
                         help="qualify the real workspace worker and gateway control client")
     parser.add_argument("--worker-builds", action="store_true",
                         help="qualify signed immutable build installation, selection and live pins")
-    parser.add_argument("--guardian-daemon", action="store_true",
-                        help="qualify the exact signed guardian executable and gateway role restriction")
-    parser.add_argument("--gateway-daemon", action="store_true",
-                        help="qualify exact guardian/gateway executables with an independent native frontend")
-    parser.add_argument("--installer", action="store_true",
-                        help="qualify durable adoption, maintenance, restart reporting and uninstall with fixture agents")
     args = parser.parse_args()
     binary = args.bin_dir.resolve() / "GuardianLifecycleProbe"
     launcher = args.bin_dir.resolve() / "swmux-launcher"
     if not binary.is_file() or not launcher.is_file():
         parser.error("build GuardianLifecycleProbe and swmux-launcher first")
-    if args.installer:
-        for product in ("swiftmux-guardian", "swiftmux-gateway", "swiftmux-worker", "swsh"):
-            if not (args.bin_dir.resolve() / product).is_file():
-                parser.error(f"build {product} first")
-        from qualify_installer import qualify_installer
-        qualify_installer(args, binary, launcher, run=run, bundle=bundle, wait_for=wait_for)
-        return
-    if args.gateway_daemon:
-        for product in ("swiftmux-guardian", "swiftmux-gateway", "swiftmux-worker", "swsh", "swmux"):
-            if not (args.bin_dir.resolve() / product).is_file():
-                parser.error(f"build {product} first")
-        from qualify_gateway_daemon import qualify_gateway_daemon
-        qualify_gateway_daemon(args, binary, launcher, run=run, bundle=bundle, wait_for=wait_for)
-        return
-    if args.guardian_daemon or args.worker_builds:
+    if args.worker_builds:
         for product in ("swiftmux-worker", "swsh"):
             if not (args.bin_dir.resolve() / product).is_file():
                 parser.error(f"build {product} first")
-        if args.guardian_daemon:
-            if not (args.bin_dir.resolve() / "swiftmux-guardian").is_file():
-                parser.error("build swiftmux-guardian first")
-            from qualify_guardian_daemon import qualify_guardian_daemon
-            qualify_guardian_daemon(args, binary, launcher, run=run, bundle=bundle, wait_for=wait_for)
-            return
         from qualify_worker_builds import qualify_worker_builds
         qualify_worker_builds(args, binary, launcher, run=run, bundle=bundle, wait_for=wait_for)
         return

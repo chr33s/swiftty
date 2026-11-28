@@ -2160,7 +2160,7 @@ extension Duration {
   }
 }
 /// Image deliveries per attachment (spec.graphics.md KG28): digests only,
-/// never pixels. `Scripts/kg28-image-resends.sh` reads them back.
+/// never pixels. `log show` on this subsystem and category reads them back.
 private let imageLog = Logger(
   subsystem: "dev.chr33s.swiftty.host",
   category: "images"

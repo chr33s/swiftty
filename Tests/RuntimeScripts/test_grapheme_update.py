@@ -12,7 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 PROPERTY = Path("Sources/SwifttyEngine/Terminal/GraphemeBreakTables.swift")
-TEST_DATA = Path("Tests/SwifttyCoreTests/GraphemeBreakTestData.swift")
+TEST_DATA = Path("Tests/SwifttyEngineTests/GraphemeBreakTestData.swift")
 TOOL = r'''#!/PYTHON
 import json, os, signal, subprocess, sys
 from pathlib import Path

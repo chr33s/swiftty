@@ -67,6 +67,13 @@ jobs:
       - name: Check roaming client layering
         if: matrix.configuration == 'debug'
         run: Scripts/check-layering.sh
+      - name: Test scripts
+        if: matrix.configuration == 'debug'
+        env:
+          # mise is here only for the pinned formatter; run the task without
+          # installing the other pinned tools.
+          MISE_TASK_RUN_AUTO_INSTALL: "false"
+        run: mise run test-scripts
   network-framework-27-2:
     # Network framework behavior that first ships in macOS 27.2 (a stream reset
     # leaves the QUIC connection open; migrated client traffic reaches the same

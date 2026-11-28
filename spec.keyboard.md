@@ -330,7 +330,7 @@ Physical-device checks must include a phone and tablet, repeated direction chang
 Run from a macOS checkout with the toolchain and SDK required by the repository's Package.swift, plus the existing simulator-script prerequisites. The inspected manifest declares Swift tools 6.4 and the repository's current Apple platform minimums; this feature does not revise them. [Manifest][S-PACKAGE] [Documented commands][S-README] [Hosted harness][S-HARNESS]
 
 ~~~sh
-mise run format-check
+mise run lint
 mise exec -- swift test --filter SwifttyMobileTests
 xcodebuild -scheme SwifttyMobile -destination 'generic/platform=iOS Simulator' build
 xcrun simctl list devices available

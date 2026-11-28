@@ -590,7 +590,6 @@ Scripts/test-native.sh -c release
 Scripts/test-native.sh -Xswiftc -DSWIFTTY_INTERNAL_CHECKS
 
 mise run lint
-mise run format-check
 
 swift run -c release swiftty-bench --mb 100 --repeat 5 --only ascii,utf8,utf8-cjk,compiler-log,cat-source,csi-heavy,osc-heavy
 swift run -c release swiftty-bench --only storage,scroll,scroll-frames,resize,latency

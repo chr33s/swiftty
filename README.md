@@ -13,13 +13,17 @@ Requires Xcode 27 and the tools pinned in `mise.toml`:
 ```sh
 mise install
 mise run build      # debug build; `mise run release` for release
-mise run test-native # full unit suite and real PTY sessions: sh, vim, less, tmux, top
+mise run test       # full unit suite and real PTY sessions: sh, vim, less, tmux, top
 mise run test-internal # the same, with storage and terminal invariant checks
+mise run test-scripts  # Python tests for Scripts/
 mise run app        # launch the macOS terminal
-mise run bench      # Release microbenchmarks; bench-storage for storage scaling
-mise run lint
-mise run format     # format-check also validates documentation comments
+mise run bench      # Release microbenchmarks; `mise run bench -- --only storage` for storage scaling
+mise run lint       # formatting and documentation comments
+mise run format
 ```
+
+`mise tasks ls` lists every task, including the device, simulator and signed
+harnesses below; each script's header lists its options.
 
 Packaging and installation are under [SwiftMux](#swiftmux); the Ghostty
 comparison is under [Measured results](#measured-results).
@@ -28,12 +32,11 @@ The native host runs tests serially because suites share AppKit state and use
 blocking dispatch handoffs. Each manifest test bundle must exist and report a
 complete run. A missing or failing bundle fails the command; later bundles still
 run so their diagnostics are available. Allocation budgets run only with
-optimized code; `Scripts/test-native.sh -c release` checks them alongside the
-rest of the suite. Run a subset with `Scripts/test-native.sh --filter PATTERN`
+optimized code; `mise run test -c release` checks them alongside the
+rest of the suite. Run a subset with `mise run test --filter PATTERN`
 (repeatable; the same regular expressions as `swift test --filter`); a filter
 that matches no test fails. Use it rather than plain `swift test` for AppKit
-tests: SwiftPM's runner can end those bundles early with a zero exit, which
-`Scripts/test.sh` reports as incomplete.
+tests: SwiftPM's runner can end those bundles early with a zero exit.
 
 Use Xcode's Swift 6.4 toolchain, as CI does; `mise.toml` pins the other
 tools but not Swift, because swift.org toolchains bundle a Swift Testing runtime
@@ -58,8 +61,8 @@ xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/pl
 Hosted mobile tests need XcodeGen and Python 3:
 
 ```sh
-Scripts/test-ios-simulator.sh <simulator-udid>
-Scripts/test-ipad-frame-time.sh <device-udid> <development-team>
+mise run test-ios <simulator-udid>
+mise run test-ipad-frame-time <device-udid> <development-team>
 ```
 
 Both scripts retain results in a temporary workspace and print its path. Physical
@@ -84,7 +87,7 @@ aims at Bash compatibility.
 swift build --product swsh
 swift run swsh -c "name='two words'; /usr/bin/printf '<%s>\\n' \$name"
 swift test --filter SwshTests
-python3 Scripts/test-swsh.py "$(swift build --show-bin-path)/swsh"
+mise run test-shell   # process and PTY acceptance suite on a release build
 ```
 
 Usage details not spelled out in the spec:
@@ -116,7 +119,7 @@ Usage details not spelled out in the spec:
   terminal, interactive `swsh` claims the attached slave only when it is the
   session leader and has no controlling terminal.
 
-Run `python3 Scripts/measure-swsh.py --output /tmp/swsh-measurements.json` for
+Run `mise run bench-shell --output /tmp/swsh-measurements.json` for
 release measurements; [spec.shell.md](spec.shell.md#measurements) describes
 the method and the recorded baselines
 ([2 November](Benchmarks/Swsh/baseline-2026-11-02.json),
@@ -269,7 +272,7 @@ swift build
 .build/debug/swmux new -s work     # inside Swiftty
 mise run package-swiftmux [identity]     # Swiftty.app with the bundled agent (SMAppService)
 mise run install [--roaming]             # package, install to /Applications, register the agent (+ swifttyd)
-Scripts/install-ios.sh --team TEAM       # iOS/iPadOS app on iPhones and iPads by USB, then Wi-Fi
+mise run install-ios --team TEAM         # iOS/iPadOS app on iPhones and iPads by USB, then Wi-Fi
 mise run uninstall [--purge] [-y]        # remove the app, agent and swifttyd
 ```
 
@@ -425,7 +428,7 @@ platform, each with a TestFlight post-action:
 | `TVClient` | tvOS |
 
 tvOS and visionOS layered icons are regenerated from `icon.svg` with
-`xcrun swift Scripts/gen-platform-icons.swift`.
+`mise run platform-icons`.
 
 Swiftty.app is unsandboxed (it owns local PTYs) and is distributed with
 Developer ID through [`.github/workflows/release.yml`](.github/workflows/release.yml),
@@ -442,7 +445,7 @@ and clients bootstrap over SSH before attaching to the pinned QUIC endpoint
 [§1.8](spec.inbox.md#18-quic-pin)). The apps are generated with XcodeGen:
 
 ```sh
-Scripts/build-platforms.sh   # iOS, Catalyst, visionOS, tvOS, watchOS, swifttyd
+mise run build-platforms   # iOS, Catalyst, visionOS, tvOS, watchOS, swifttyd
 mise exec -- swift test --filter "ProtocolTests|IntegrationTests"
 ```
 
@@ -452,15 +455,17 @@ server. Simulator, device and fixture runs (each script's header lists its
 options):
 
 ```sh
-Scripts/test-roaming-simulator.sh <ios-or-ipad-udid> [iOS|tvOS|visionOS]  # client in the simulator vs a real roaming SwiftMux agent
-Scripts/test-companion-watch.sh <watch-udid>                             # companion tests hosted by the watch app
-Scripts/test-real-ssh.sh                                                 # real OpenSSH (apple/container Linux VM) + real swifttyd
-Scripts/test-app-ui.sh '<xcodebuild destination>' [xcodebuild args]      # XCUITest of a client app vs real OpenSSH + swifttyd
-Scripts/test-keychain-signed.sh '<destination>' [team-id]                # signed, app-hosted Keychain test
-Scripts/test-handover.sh <iphone-udid> [switches] [team-id]              # A2: one session kept open across Wi-Fi toggles
+mise run test-roaming-simulator <ios-or-ipad-udid> [iOS|tvOS|visionOS]  # client in the simulator vs a real roaming SwiftMux agent
+mise run test-watch <watch-udid>                                        # companion tests hosted by the watch app
+mise run test-real-ssh                                                  # real OpenSSH (apple/container Linux VM) + real swifttyd
+mise run test-app-ui '<xcodebuild destination>' [xcodebuild args]       # XCUITest of a client app vs real OpenSSH + swifttyd
+mise run test-keychain '<destination>' [team-id]                        # signed, app-hosted Keychain test
+mise run test-cloud '<destination>' <team-id> writer|reader <run-id>    # two-device CloudKit identity sync
+mise run test-handover <iphone-udid> [switches] [team-id]               # A2: one session kept open across Wi-Fi toggles
+mise run test-shaped-quic [--port N]                                    # ShapedQUICTests; `sudo Scripts/quic-shaper.sh up` first
 ```
 
-`test-real-ssh.sh` needs `container`. `swifttyd` is macOS-only, so the Linux
+`test-real-ssh` needs `container`. `swifttyd` is macOS-only, so the Linux
 VM's `/usr/local/libexec/swifttyd` relays `bootstrap --stdio` to an agent on
 this Mac. macOS Local Network privacy can deny test runners a route to the VM
 subnet, so the script reaches sshd through `container exec`.
@@ -617,7 +622,7 @@ icat` (stream, file, memory and placeholder modes), timg, chafa, yazi and
 image.nvim on a real PTY (`KittyRealProgramTests`, each skipped when not
 installed); tmux 3.4, 3.5a, 3.6a, 3.7c and 3.8 with the configuration above;
 and device runs on an iPad Pro and iPhone 16
-(`Scripts/test-ipad-frame-time.sh <udid> <team>`).
+(`mise run test-ipad-frame-time <udid> <team>`).
 
 Measured 2026-11-24, Release, against the gates in
 [spec.graphics.md §26.4](spec.graphics.md#264-gate-measurements-2026-11-24-apple-silicon-release):
@@ -637,7 +642,7 @@ payload at 114.9% of Ghostty's throughput and `transmit-4k` at 109.2%.
 `Scripts/compare-ghostty.py` now also generates the
 `transmit-4k` input. Roaming across networks: an iPhone 16 switched between
 Wi-Fi and cellular through 20 reattachments with an image on screen, and no
-image it held was sent again (`Scripts/kg28-image-resends.sh`: 18 aliases,
+image it held was sent again (the gateway's image log: 18 aliases,
 0 resends).
 
 ## Configuration

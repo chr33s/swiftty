@@ -122,7 +122,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   Mac or account, transition an installed monolithic agent with a
   Developer ID-signed, notarized `SWIFTTY_DURABLE=1` package, reboot, and
   `swiftty --durable-sessions update` across two app versions, including a
-  rollback ([spec.durability.md §13.73–§13.74](spec.durability.md)).
+  rollback ([spec.durability.md](spec.durability.md)).
   Fixture-agent qualification (adoption, update, maintenance, restart,
   uninstall) passes.
 

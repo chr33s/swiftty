@@ -8,16 +8,6 @@ import SwiftMuxProtocol
 import SwiftMuxService
 
 extension GuardianLifecycleProbe {
-  static func checkGatewayAccess(_ service: String) async throws {
-    let control = try await GatewaySupervisor.connect(
-      peerRequirement: PeerSigningPolicy.requirementForCurrentProcess(),
-      channel: { .connect(machService: service, queue: $0) }
-    )
-    _ = try await control.inventory()
-    await control.close()
-    print("admitted")
-  }
-
   /// Persistent gateway fixture using the actual worker, native client and
   /// terminal engine. Qualification only; not the product gateway facade.
   static func serveWorkspaceGateway() async throws {
