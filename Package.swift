@@ -269,7 +269,7 @@ let package = Package(
       name: "SwiftMuxCLI",
       dependencies: [
         "SwiftMuxTerminal", "SwiftMuxClient", "SwiftMuxProtocol",
-        "SwiftMuxGuardian", "SwifttyConfig",
+        "SwiftMuxGuardian", "SwifttyConfig", "SwifttyJS",
       ]
     ),
     // UIKit views are conditional; shared frontend tests also run on macOS.

@@ -4,6 +4,7 @@ import Foundation
 import HostConnection
 import Network
 import SwifttyConfig
+import SwifttyJS
 import Synchronization
 import SystemConfiguration
 
@@ -130,22 +131,25 @@ enum LocalConnectionInfo {
   }
 
   /// The config.jsonc the durable gateway reads its `roaming` section
-  /// from: `$SWIFTTY_CONFIG`, else the XDG default, never this app's
-  /// `--config` (the gateway has no command line of its own). Nil when the
-  /// default file is absent.
+  /// from (or the `config.js` beside it): `$SWIFTTY_CONFIG`, else the XDG
+  /// default, never this app's `--config` (the gateway has no command line
+  /// of its own). Nil when the default file and script are absent.
   static func roamingConfigurationURL(
     environment: [String: String] = ProcessInfo.processInfo.environment
   ) -> URL? {
-    try? ConfigDiscovery.resolve(arguments: [], environment: environment)
+    try? ScriptedSettings.resolve(arguments: [], environment: environment)
   }
 
   static func roamingConfiguration(
     at url: URL? = roamingConfigurationURL()
   ) -> RoamingConfiguration {
-    guard let url, FileManager.default.fileExists(atPath: url.path) else {
-      return .absent
-    }
-    guard let config = try? ConfigLoader.load(from: url) else {
+    guard let url,
+      FileManager.default.fileExists(atPath: url.path)
+        || FileManager.default.fileExists(
+          atPath: ConfigDiscovery.scriptURL(for: url).path
+        )
+    else { return .absent }
+    guard let config = try? ScriptedSettings.load(from: url).config else {
       return .unreadable
     }
     guard let roaming = config.roaming else { return .absent }

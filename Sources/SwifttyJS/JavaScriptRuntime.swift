@@ -28,8 +28,14 @@ public final class JavaScriptRuntime: @unchecked Sendable {
   private var timer: DispatchSourceTimer?
   /// Events with at least one listener, readable from any thread so hosts
   /// can skip work (polling, monitors) nobody observes.
-  private let subscribed = Subscriptions()
+  private let subscribed = Mutex(Subscriptions())
   private var pollingPaused = false
+  /// The focused pane, set on `queue`; a reloaded context starts with it.
+  private var activePane: String?
+  /// Actions a reloading script raises, delivered only once it loads.
+  private var staged: [JavaScriptAction]?
+  private let environment: [String: String]
+  private let configurationDirectory: URL
 
   public struct ScriptError: Error, Sendable, CustomStringConvertible {
     public let description: String
@@ -44,54 +50,62 @@ public final class JavaScriptRuntime: @unchecked Sendable {
   ) {
     self.executionTimeLimit = executionTimeLimit
     self.onAction = onAction
+    self.environment = environment
+    self.configurationDirectory = configurationDirectory
     queue.setSpecific(key: queueKey, value: true)
     queue.sync {
-      context = JSContext(virtualMachine: JSVirtualMachine())
-      installExecutionTimeLimit()
-      context.exceptionHandler = { [weak self] _, exception in
-        // A terminated entry is reported once, by `bounded`.
-        if self?.timedOut == true { return }
-        let line = exception?.forProperty("line")?.toString() ?? "unknown"
-        self?.failure =
-          "Line \(line): \(exception?.toString() ?? "JavaScript error")"
-        onAction(JavaScriptAction(kind: .error, text: self?.failure))
-      }
-      context.setObject(
-        environment,
-        forKeyedSubscript: "__environment" as NSString
-      )
-      // The host must enqueue actions, never synchronously re-enter this VM.
-      let host: @convention(block) (String) -> Void = { json in
-        guard
-          let action = try? JSONDecoder()
-            .decode(JavaScriptAction.self, from: Data(json.utf8))
-        else { return }
+      let (context, subscriptions) = makeContext()
+      self.context = context
+      subscribed.withLock { $0 = subscriptions }
+    }
+  }
+
+  /// A context with the host bridges and `runtime.js` installed, and the
+  /// listener set its script subscribes to.
+  private func makeContext() -> (JSContext, Subscriptions) {
+    let context = JSContext(virtualMachine: JSVirtualMachine())!
+    installExecutionTimeLimit(context)
+    let onAction = onAction
+    context.exceptionHandler = { [weak self] _, exception in
+      // A terminated entry is reported once, by `bounded`.
+      if self?.timedOut == true { return }
+      let line = exception?.forProperty("line")?.toString() ?? "unknown"
+      self?.failure =
+        "Line \(line): \(exception?.toString() ?? "JavaScript error")"
+      onAction(JavaScriptAction(kind: .error, text: self?.failure))
+    }
+    context.setObject(
+      environment,
+      forKeyedSubscript: "__environment" as NSString
+    )
+    // The host must enqueue actions, never synchronously re-enter this VM.
+    let host: @convention(block) (String) -> Void = { [weak self] json in
+      guard
+        let action = try? JSONDecoder()
+          .decode(JavaScriptAction.self, from: Data(json.utf8))
+      else { return }
+      // Called on `queue`, from inside the VM.
+      if self?.staged != nil {
+        self?.staged?.append(action)
+      } else {
         onAction(action)
       }
-      let identifier: @convention(block) () -> String = { UUID().uuidString }
-      context.setObject(host, forKeyedSubscript: "__host" as NSString)
-      let subscribed = subscribed
-      let subscribe: @convention(block) (String) -> Void = { name in
-        _ = subscribed.names.withLock { $0.insert(name) }
-      }
-      context.setObject(subscribe, forKeyedSubscript: "__subscribe" as NSString)
-      context.setObject(
-        identifier,
-        forKeyedSubscript: "__identifier" as NSString
-      )
-      context.setObject(
-        WorkspaceAction.allCases.map(\.rawValue),
-        forKeyedSubscript: "__actions" as NSString
-      )
-      installJSONCBridge(in: context, directory: configurationDirectory)
-      context.evaluateScript(
-        try! String(
-          contentsOf: Bundle.module.resourceURL!
-            .appendingPathComponent("Resources/runtime.js"),
-          encoding: .utf8
-        )
-      )
     }
+    let identifier: @convention(block) () -> String = { UUID().uuidString }
+    context.setObject(host, forKeyedSubscript: "__host" as NSString)
+    let subscriptions = Subscriptions()
+    let subscribe: @convention(block) (String) -> Void = { name in
+      _ = subscriptions.names.withLock { $0.insert(name) }
+    }
+    context.setObject(subscribe, forKeyedSubscript: "__subscribe" as NSString)
+    context.setObject(identifier, forKeyedSubscript: "__identifier" as NSString)
+    context.setObject(
+      WorkspaceAction.allCases.map(\.rawValue),
+      forKeyedSubscript: "__actions" as NSString
+    )
+    installJSONCBridge(in: context, directory: configurationDirectory)
+    context.evaluateScript(RuntimeScript.source)
+    return (context, subscriptions)
   }
 
   deinit {
@@ -137,7 +151,8 @@ public final class JavaScriptRuntime: @unchecked Sendable {
 
   public func setActivePane(_ id: String?) {
     _ = queue.sync {
-      bounded {
+      activePane = id
+      return bounded {
         _ = context.objectForKeyedSubscript("__activePane")?
           .call(withArguments: [id as Any? ?? NSNull()])
       }
@@ -161,6 +176,46 @@ public final class JavaScriptRuntime: @unchecked Sendable {
       }
       if !completed { throw ScriptError(description: timeLimitMessage) }
       if let failure { throw ScriptError(description: failure) }
+    }
+  }
+
+  /// Replaces every registration with `script`'s: it runs in a fresh
+  /// context, which replaces the current one only once it evaluates without
+  /// error. A failed reload throws and leaves the running script in place.
+  /// The focused pane carries over.
+  public func reload(_ script: String, sourceURL: URL? = nil) throws {
+    try queue.sync {
+      let previous = context
+      let (next, subscriptions) = makeContext()
+      context = next
+      failure = nil
+      staged = []
+      _ = next.objectForKeyedSubscript("__activePane")?
+        .call(withArguments: [activePane as Any? ?? NSNull()])
+      let completed = bounded {
+        next.evaluateScript(script, withSourceURL: sourceURL)
+      }
+      let actions = staged ?? []
+      staged = nil
+      if completed, failure == nil {
+        subscribed.withLock { $0 = subscriptions }
+        for action in actions { onAction(action) }
+        return
+      }
+      context = previous
+      throw ScriptError(description: completed ? failure! : timeLimitMessage)
+    }
+  }
+
+  /// The settings the script last passed to `swiftty.configure`, as JSON;
+  /// nil when it never called it.
+  public func configuredSettings() -> String? {
+    queue.sync {
+      guard
+        let value = context.objectForKeyedSubscript("__settings")?
+          .call(withArguments: []), value.isString
+      else { return nil }
+      return value.toString()
     }
   }
 
@@ -230,7 +285,7 @@ public final class JavaScriptRuntime: @unchecked Sendable {
 
   /// Whether a script registered a listener for `name`.
   public func listens(to name: JavaScriptEvent.Name) -> Bool {
-    subscribed.names.withLock { $0.contains(name.rawValue) }
+    subscribed.withLock { $0 }.names.withLock { $0.contains(name.rawValue) }
   }
 
   /// Delivers a lifecycle event. Pane events pass their source `pane`,
@@ -286,7 +341,7 @@ public final class JavaScriptRuntime: @unchecked Sendable {
   /// an OS release drops it. The callback runs on `queue`, inside the entry
   /// it terminates. `self` outlives the context that holds the pointer:
   /// `deinit` releases the context on `queue`.
-  private func installExecutionTimeLimit() {
+  private func installExecutionTimeLimit(_ context: JSContext) {
     typealias ShouldTerminate =
       @convention(c) (JSContextRef?, UnsafeMutableRawPointer?) -> Bool
     typealias SetLimit =

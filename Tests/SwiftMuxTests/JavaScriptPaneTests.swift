@@ -604,3 +604,83 @@ extension JavaScriptPaneTests {
     #expect(AutomationMonitors.digest(url) != first)
   }
 }
+
+extension JavaScriptPaneTests {
+  /// Saving `config.js` reloads it: the old script's status items are
+  /// reset, the new script's handlers run, and a broken save keeps the
+  /// running script.
+  @Test
+  func savingConfigReloadsTheScript() async throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+    let configFile = try JavaScriptConfiguration.provision(at: directory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    func save(_ script: String) throws {
+      try script.write(to: configFile, atomically: true, encoding: .utf8)
+    }
+    try save(
+      """
+      swiftty.ui.registerStatusItem('old', {align: 'left', render: () => 'old'});
+      swiftty.events.registerKeybinding('which', () => swiftty.ui.setBadge('old'));
+      """
+    )
+    var config = MuxServiceConfiguration(launcherPath: try launcherPath())
+    config.javaScriptDirectory = directory
+    let harness = try Harness(configuration: config)
+    try await RuntimeFixture.withCleanup {
+      let controller = try await harness.connect()
+      guard
+        case let .created(ws) = try await controller.execute(
+          .newWorkspace(NewWorkspaceRequest(launch: shellLaunch()))
+        )
+      else { throw MuxError(.invalidRequest) }
+      let pane = ws.tabs[0].activePane
+      _ = try await controller.attachAndShow(.id(ws.id))
+      let subscriber = try await harness.connect()
+      _ = try await subscriber.execute(.subscribeAutomation(true))
+      #expect(
+        try await automationEvent(subscriber, kind: .status).status?.id == "old"
+      )
+
+      try save(
+        """
+        swiftty.ui.registerStatusItem('new', {align: 'right', render: () => 'new'});
+        swiftty.events.registerKeybinding('which', () => swiftty.ui.setBadge('new'));
+        """
+      )
+      _ = try await automationEvent(subscriber, kind: .statusReset)
+      #expect(
+        try await automationEvent(subscriber, kind: .status).status?.id == "new"
+      )
+      #expect(
+        await harness.service.automation.presentation.keys.sorted() == [
+          "status:new"
+        ]
+      )
+      _ = try await controller.execute(
+        .automationAction(pane: pane, name: "which")
+      )
+      #expect(try await automationEvent(subscriber, kind: .badge).text == "new")
+
+      let broken = "swiftty.ui.setBadge('broken'); throw Error('half saved');"
+      try save(broken)
+      let deadline = ContinuousClock.now + .seconds(5)
+      while await harness.service.automation.watcher?
+        .isLoaded(Data(broken.utf8)) != true, ContinuousClock.now < deadline
+      { try await Task.sleep(for: .milliseconds(20)) }
+      try #require(
+        await harness.service.automation.watcher?.isLoaded(Data(broken.utf8))
+          == true
+      )
+      _ = try await controller.execute(
+        .automationAction(pane: pane, name: "which")
+      )
+      let badge = try await automationEvent(subscriber, kind: .badge)
+      #expect(badge.text == "new")
+      await subscriber.close()
+      await controller.close()
+    } cleanup: {
+      await retire(harness.service)
+    }
+  }
+}

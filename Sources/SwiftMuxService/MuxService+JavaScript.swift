@@ -17,6 +17,7 @@ struct ServiceAutomation {
   var topology = AutomationTopology()
   var topologyScheduled = false
   var monitors: AutomationMonitors?
+  var watcher: AutomationScriptWatcher?
 }
 
 /// The workspace, tab, pane and client graph as scripts last saw it.
@@ -58,14 +59,55 @@ extension MuxService {
       )
       automation.runtime = runtime
       runtime.setActivePane(initialPane.description)
+      // A script that fails to load still reloads once it is fixed.
+      let watcher = AutomationScriptWatcher(service: self, url: file)
+      automation.watcher = watcher
+      let data = try AutomationScriptWatcher.read(file)
+      watcher.loaded(data)
       try runtime.evaluate(
-        String(contentsOf: file, encoding: .utf8),
+        String(decoding: data, as: UTF8.self),
         sourceURL: file
       )
       runtime.startPolling()
       // What already exists is reported as created, once listeners exist.
       scheduleAutomationTopology()
     } catch { NSLog("Swiftty JavaScript: %@", String(describing: error)) }
+  }
+
+  /// `config.js` changed: its replacement takes over every registration,
+  /// or, if it fails to load, the running script carries on. Waits out a
+  /// planned replacement or exit; the watcher asks again.
+  func reloadAutomation() {
+    guard let runtime = automation.runtime, let watcher = automation.watcher,
+      !migrationFrozen, !quiescing
+    else { return }
+    let data: Data
+    do { data = try AutomationScriptWatcher.read(watcher.url) } catch {
+      // Removed or unreadable mid-save: keep the running script.
+      return
+    }
+    guard watcher.loaded(data) else { return }
+    do {
+      try runtime.reload(
+        String(decoding: data, as: UTF8.self),
+        sourceURL: watcher.url
+      )
+    } catch {
+      NSLog(
+        "Swiftty JavaScript: config.js not reloaded: %@",
+        String(describing: error)
+      )
+      return
+    }
+    NSLog("Swiftty JavaScript: config.js reloaded")
+    runtime.startPolling()
+    automation.presentation = automation.presentation.filter {
+      !$0.key.hasPrefix("status:")
+    }
+    publishAutomation(.statusReset)
+    // The new script's listeners see what exists as created.
+    automation.topology = AutomationTopology()
+    scheduleAutomationTopology()
   }
 
   func subscribeAutomation(_ client: UUID, enabled: Bool) {

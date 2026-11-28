@@ -6,6 +6,12 @@ public enum ConfigDiscovery {
   /// gateway (set in its launchd job), `swifttyd` and test fixtures.
   public static let environmentKey = "SWIFTTY_CONFIG"
 
+  /// The script beside a settings file. When it calls `swiftty.configure`
+  /// its settings replace the file's (spec.javascript.md §2.3).
+  public static func scriptURL(for settings: URL) -> URL {
+    settings.deletingLastPathComponent().appendingPathComponent("config.js")
+  }
+
   public static func defaultURL(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)

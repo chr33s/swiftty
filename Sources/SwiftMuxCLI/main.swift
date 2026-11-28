@@ -6,6 +6,7 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 import SwiftMuxTerminal
 import SwifttyConfig
+import SwifttyJS
 
 let usage = """
   usage: swmux [--gateway-service NAME] [command] [options]
@@ -172,10 +173,10 @@ func workspaceRequest(
   )
 }
 
-/// The `multiplexer` section of the one configuration file
-/// (`ConfigDiscovery`); swmux has no `--config` flag of its own.
+/// The `multiplexer` section of the user's settings (`config.js`, else
+/// config.jsonc); swmux has no `--config` flag of its own.
 func multiplexerSettings() throws -> MultiplexerConfig {
-  try ConfigDiscovery.load(arguments: []).multiplexer
+  try ScriptedSettings.load(arguments: []).config.multiplexer
 }
 
 // MARK: Dispatch

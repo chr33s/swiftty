@@ -192,6 +192,50 @@ struct HostConfigurationTests {
     )
   }
 
+  /// The gateway and `swifttyd` read `roaming` from a config.js that
+  /// configures settings, with or without a config.jsonc beside it.
+  @Test
+  func scriptedRoamingSettingsReachTheServiceAndHelper() throws {
+    let home = try makeTemporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let directory = home.appendingPathComponent(".config/swiftty")
+    try FileManager.default.createDirectory(
+      at: directory,
+      withIntermediateDirectories: true
+    )
+    let script = directory.appendingPathComponent("config.js")
+    try Data(
+      """
+      swiftty.configure({roaming: {
+        bind_address: '127.0.0.1', advertised_host: 'scripted.example',
+        state_directory: 'scripted-state',
+      }});
+      """
+      .utf8
+    )
+    .write(to: script)
+    let expected = directory.appendingPathComponent("scripted-state")
+      .standardizedFileURL
+    let loaded = try #require(
+      try HostConfiguration.load(environment: [:], home: home)
+    )
+    #expect(loaded.advertisedHost == "scripted.example")
+    #expect(loaded.stateDirectory == expected.path)
+    #expect(
+      try HostConfiguration.resolvedSocketPath(environment: [:], home: home)
+        == expected.appendingPathComponent("control.sock").path
+    )
+    // The script's settings win over the file beside it.
+    try write(
+      roaming(stateDirectory: "file-state"),
+      to: directory.appendingPathComponent("config.jsonc")
+    )
+    #expect(
+      try HostConfiguration.load(environment: [:], home: home)?.stateDirectory
+        == expected.path
+    )
+  }
+
   @Test
   func selectionErrorsCannotSelectAnotherControlSocket() throws {
     let directory = try makeTemporaryDirectory()

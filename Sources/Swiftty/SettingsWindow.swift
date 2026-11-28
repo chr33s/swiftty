@@ -64,6 +64,9 @@ final class SettingsModel {
   }
 
   var problems: [String] { configuration.problems }
+  /// The `config.js` that supplies the settings; the controls are then
+  /// read-only, since edits to the JSONC file would have no effect.
+  var script: URL? { configuration.settingsScript }
 
   /// The file was reloaded elsewhere (Reload Configuration, another edit).
   func refresh(_ configuration: Configuration) {
@@ -93,7 +96,7 @@ final class SettingsModel {
   /// Changes the file's model and reloads.
   func edit(_ change: (inout SwifttyConfig) -> Void) {
     do {
-      try ConfigurationEditor.edit(url, change)
+      try SettingsFile.edit(url, change)
       error = nil
     } catch {
       self.error = "\(error)"
@@ -165,225 +168,248 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
-      Section("Shell") {
-        Picker(
-          "New Sessions",
-          selection: Binding(
-            get: { model.configuration.preferredShell?.rawValue ?? "" },
-            set: { value in
-              model.edit {
-                $0.terminal.preferredShell = ShellKind(rawValue: value)
+      if let script = model.script {
+        Section {
+          Label(
+            "These settings come from \(script.lastPathComponent) (swiftty.configure). Change them there, then choose Reload Configuration.",
+            systemImage: "curlybraces"
+          )
+        }
+      }
+      Group {
+        Section("Shell") {
+          Picker(
+            "New Sessions",
+            selection: Binding(
+              get: { model.configuration.preferredShell?.rawValue ?? "" },
+              set: { value in
+                model.edit {
+                  $0.terminal.preferredShell = ShellKind(rawValue: value)
+                }
               }
+            )
+          ) {
+            Text("Configuration Default").tag("")
+            Text("System Login Shell").tag("system")
+            Text("Bash").tag("bash")
+            Text("Zsh").tag("zsh")
+            Text("swsh").tag("swsh")
+            if model.configuration.shellProfiles["custom"] != nil
+              || model.configuration.command != nil
+            {
+              Text("Custom").tag("custom")
             }
+          }
+          Text(
+            "Applies to new sessions. Edit the configuration file to set each shell’s arguments, environment, and directory."
           )
-        ) {
-          Text("Configuration Default").tag("")
-          Text("System Login Shell").tag("system")
-          Text("Bash").tag("bash")
-          Text("Zsh").tag("zsh")
-          Text("swsh").tag("swsh")
-          if model.configuration.shellProfiles["custom"] != nil
-            || model.configuration.command != nil
-          {
-            Text("Custom").tag("custom")
+          .font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Font") {
+          Picker(
+            "Family",
+            selection: Binding(
+              get: { model.fontFamily },
+              set: { value in model.edit { $0.font.family = value } }
+            )
+          ) {
+            if !model.fontFamilies.contains(model.fontFamily) {
+              Text(model.fontFamily).tag(model.fontFamily)
+            }
+            ForEach(model.fontFamilies, id: \.self) { Text($0).tag($0) }
+          }
+          Stepper(
+            value: Binding(
+              get: { model.fontSize },
+              set: { value in model.edit { $0.font.size = Self.rounded(value) }
+              }
+            ),
+            in: Configuration.fontSizeRange,
+            step: 1
+          ) {
+            LabeledContent("Size", value: "\(Self.number(model.fontSize)) pt")
           }
         }
-        Text(
-          "Applies to new sessions. Edit the configuration file to set each shell’s arguments, environment, and directory."
-        )
-        .font(.caption).foregroundStyle(.secondary)
-      }
-      Section("Font") {
-        Picker(
-          "Family",
-          selection: Binding(
-            get: { model.fontFamily },
-            set: { value in model.edit { $0.font.family = value } }
-          )
-        ) {
-          if !model.fontFamilies.contains(model.fontFamily) {
-            Text(model.fontFamily).tag(model.fontFamily)
+        Section("Appearance") {
+          Picker(
+            "Theme",
+            selection: Binding(
+              get: { model.theme ?? "" },
+              set: { value in model.edit { $0.theme = nonEmpty(value) } }
+            )
+          ) {
+            Text("Default").tag("")
+            if let theme = model.theme, !model.themes.contains(theme) {
+              Text(theme).tag(theme)
+            }
+            ForEach(model.themes, id: \.self) { Text($0).tag($0) }
           }
-          ForEach(model.fontFamilies, id: \.self) { Text($0).tag($0) }
-        }
-        Stepper(
-          value: Binding(
-            get: { model.fontSize },
-            set: { value in model.edit { $0.font.size = Self.rounded(value) } }
-          ),
-          in: Configuration.fontSizeRange,
-          step: 1
-        ) { LabeledContent("Size", value: "\(Self.number(model.fontSize)) pt") }
-      }
-      Section("Appearance") {
-        Picker(
-          "Theme",
-          selection: Binding(
-            get: { model.theme ?? "" },
-            set: { value in model.edit { $0.theme = nonEmpty(value) } }
-          )
-        ) {
-          Text("Default").tag("")
-          if let theme = model.theme, !model.themes.contains(theme) {
-            Text(theme).tag(theme)
+          Picker(
+            "Tabs",
+            selection: Binding(
+              get: { model.configuration.tabPosition },
+              set: { value in model.edit { $0.window.tabs = value.rawValue } }
+            )
+          ) {
+            Text("Top").tag(TabPosition.top)
+            Text("Left").tag(TabPosition.left)
           }
-          ForEach(model.themes, id: \.self) { Text($0).tag($0) }
-        }
-        Picker(
-          "Tabs",
-          selection: Binding(
-            get: { model.configuration.tabPosition },
-            set: { value in model.edit { $0.window.tabs = value.rawValue } }
-          )
-        ) {
-          Text("Top").tag(TabPosition.top)
-          Text("Left").tag(TabPosition.left)
-        }
-        LabeledContent("Background Opacity") {
-          Slider(value: $opacity, in: 0.1 ... 1) { editing in
-            draggingOpacity = editing
-            if !editing { commitOpacity() }
+          LabeledContent("Background Opacity") {
+            Slider(value: $opacity, in: 0.1 ... 1) { editing in
+              draggingOpacity = editing
+              if !editing { commitOpacity() }
+            }
+            // Arrow keys and VoiceOver adjust without an editing phase.
+            .onChange(of: opacity) { if !draggingOpacity { commitOpacity() } }
+            .accessibilityValue("\(Int((opacity * 100).rounded())) percent")
           }
-          // Arrow keys and VoiceOver adjust without an editing phase.
-          .onChange(of: opacity) { if !draggingOpacity { commitOpacity() } }
-          .accessibilityValue("\(Int((opacity * 100).rounded())) percent")
+        }
+        Section("Cursor") {
+          Picker(
+            "Style",
+            selection: Binding(
+              get: { model.cursor },
+              set: { value in model.edit { $0.cursor = value } }
+            )
+          ) {
+            ForEach(SwifttyConfig.Cursor.allCases) { Text($0.title).tag($0) }
+          }
+          Picker(
+            "Blink",
+            selection: Binding(
+              get: { model.blink },
+              set: { value in model.edit { $0.blink = value } }
+            )
+          ) { ForEach(SwifttyConfig.Blink.allCases) { Text($0.title).tag($0) } }
+        }
+        Section("Mouse and Selection") {
+          Toggle(
+            "Copy on Select",
+            isOn: Binding(
+              get: { model.copyOnSelect },
+              set: { value in model.edit { $0.copyOnSelect = value } }
+            )
+          )
+          Toggle(
+            "Hide Pointer While Typing",
+            isOn: Binding(
+              get: { model.mouseHideWhileTyping },
+              set: { value in model.edit { $0.mouseHideWhileTyping = value } }
+            )
+          )
+        }
+        Section {
+          Toggle(
+            "Reconnect Automatically",
+            isOn: Binding(
+              get: { model.connection.autoReconnect },
+              set: { value in model.edit { $0.connection.autoReconnect = value }
+              }
+            )
+          )
+          Picker(
+            "Attempts per Recovery Burst",
+            selection: Binding(
+              get: { model.connection.attemptsPerBurst },
+              set: { value in
+                model.edit { $0.connection.attemptsPerBurst = value }
+              }
+            )
+          ) {
+            ForEach(Array(ConnectionConfig.attemptRange), id: \.self) {
+              Text("\($0)").tag($0)
+            }
+          }
+          .disabled(!model.connection.autoReconnect)
+          Toggle(
+            "Periodic Connection Health Checks",
+            isOn: Binding(
+              get: { model.connection.healthChecks },
+              set: { value in model.edit { $0.connection.healthChecks = value }
+              }
+            )
+          )
+          Picker(
+            "Probe Interval",
+            selection: Binding(
+              get: { model.connection.probeInterval },
+              set: { value in model.edit { $0.connection.probeInterval = value }
+              }
+            )
+          ) {
+            ForEach(ConnectionConfig.probeIntervals, id: \.self) {
+              Text("\($0) seconds").tag($0)
+            }
+          }
+          .disabled(!model.connection.healthChecks)
+          Toggle(
+            "Keep Connections Alive",
+            isOn: Binding(
+              get: { model.connection.keepAlive },
+              set: { value in model.edit { $0.connection.keepAlive = value } }
+            )
+          )
+          Toggle(
+            "Force IPv4",
+            isOn: Binding(
+              get: { model.connection.forceIPv4 },
+              set: { value in model.edit { $0.connection.forceIPv4 = value } }
+            )
+          )
+        } header: {
+          Text("Remote Hosts")
+        } footer: {
+          Text(
+            "Ordinary SSH connections in Window › Remote Hosts. A dropped connection opens a new shell; the previous one is not resumed. Changes apply to new connections."
+          )
+        }
+        Section {
+          Toggle(
+            "Check for Updates Automatically",
+            isOn: Binding(
+              get: { model.updates.check },
+              set: { value in
+                model.edit { $0.updates.edit { $0.check = value } }
+              }
+            )
+          )
+          Toggle(
+            "Download and Prepare Updates Automatically",
+            isOn: Binding(
+              get: { model.updates.install },
+              set: { value in
+                model.edit { $0.updates.edit { $0.install = value } }
+              }
+            )
+          )
+          .disabled(!model.updates.check)
+          Picker(
+            "Channel",
+            selection: Binding(
+              get: { model.updates.channel },
+              set: { value in
+                model.edit { $0.updates.edit { $0.channel = value } }
+              }
+            )
+          ) {
+            Text("Releases").tag(UpdatesConfig.Channel.stable)
+            Text("Releases and Previews").tag(UpdatesConfig.Channel.preview)
+          }
+        } header: {
+          Text("Updates")
+        } footer: {
+          Text(
+            "Updates come from GitHub Releases and must be signed by the same developer. Nothing is checked unless you turn this on or choose Check for Updates… in the swiftty menu. Updates install only when you relaunch."
+          )
         }
       }
-      Section("Cursor") {
-        Picker(
-          "Style",
-          selection: Binding(
-            get: { model.cursor },
-            set: { value in model.edit { $0.cursor = value } }
-          )
-        ) { ForEach(SwifttyConfig.Cursor.allCases) { Text($0.title).tag($0) } }
-        Picker(
-          "Blink",
-          selection: Binding(
-            get: { model.blink },
-            set: { value in model.edit { $0.blink = value } }
-          )
-        ) { ForEach(SwifttyConfig.Blink.allCases) { Text($0.title).tag($0) } }
-      }
-      Section("Mouse and Selection") {
-        Toggle(
-          "Copy on Select",
-          isOn: Binding(
-            get: { model.copyOnSelect },
-            set: { value in model.edit { $0.copyOnSelect = value } }
-          )
-        )
-        Toggle(
-          "Hide Pointer While Typing",
-          isOn: Binding(
-            get: { model.mouseHideWhileTyping },
-            set: { value in model.edit { $0.mouseHideWhileTyping = value } }
-          )
-        )
-      }
+      .disabled(model.script != nil)
       Section {
-        Toggle(
-          "Reconnect Automatically",
-          isOn: Binding(
-            get: { model.connection.autoReconnect },
-            set: { value in model.edit { $0.connection.autoReconnect = value } }
-          )
+        LabeledContent(
+          "File",
+          value: (model.script ?? model.url).path(percentEncoded: false)
         )
-        Picker(
-          "Attempts per Recovery Burst",
-          selection: Binding(
-            get: { model.connection.attemptsPerBurst },
-            set: { value in
-              model.edit { $0.connection.attemptsPerBurst = value }
-            }
-          )
-        ) {
-          ForEach(Array(ConnectionConfig.attemptRange), id: \.self) {
-            Text("\($0)").tag($0)
-          }
-        }
-        .disabled(!model.connection.autoReconnect)
-        Toggle(
-          "Periodic Connection Health Checks",
-          isOn: Binding(
-            get: { model.connection.healthChecks },
-            set: { value in model.edit { $0.connection.healthChecks = value } }
-          )
-        )
-        Picker(
-          "Probe Interval",
-          selection: Binding(
-            get: { model.connection.probeInterval },
-            set: { value in model.edit { $0.connection.probeInterval = value } }
-          )
-        ) {
-          ForEach(ConnectionConfig.probeIntervals, id: \.self) {
-            Text("\($0) seconds").tag($0)
-          }
-        }
-        .disabled(!model.connection.healthChecks)
-        Toggle(
-          "Keep Connections Alive",
-          isOn: Binding(
-            get: { model.connection.keepAlive },
-            set: { value in model.edit { $0.connection.keepAlive = value } }
-          )
-        )
-        Toggle(
-          "Force IPv4",
-          isOn: Binding(
-            get: { model.connection.forceIPv4 },
-            set: { value in model.edit { $0.connection.forceIPv4 = value } }
-          )
-        )
-      } header: {
-        Text("Remote Hosts")
-      } footer: {
-        Text(
-          "Ordinary SSH connections in Window › Remote Hosts. A dropped connection opens a new shell; the previous one is not resumed. Changes apply to new connections."
-        )
-      }
-      Section {
-        Toggle(
-          "Check for Updates Automatically",
-          isOn: Binding(
-            get: { model.updates.check },
-            set: { value in model.edit { $0.updates.edit { $0.check = value } }
-            }
-          )
-        )
-        Toggle(
-          "Download and Prepare Updates Automatically",
-          isOn: Binding(
-            get: { model.updates.install },
-            set: { value in
-              model.edit { $0.updates.edit { $0.install = value } }
-            }
-          )
-        )
-        .disabled(!model.updates.check)
-        Picker(
-          "Channel",
-          selection: Binding(
-            get: { model.updates.channel },
-            set: { value in
-              model.edit { $0.updates.edit { $0.channel = value } }
-            }
-          )
-        ) {
-          Text("Releases").tag(UpdatesConfig.Channel.stable)
-          Text("Releases and Previews").tag(UpdatesConfig.Channel.preview)
-        }
-      } header: {
-        Text("Updates")
-      } footer: {
-        Text(
-          "Updates come from GitHub Releases and must be signed by the same developer. Nothing is checked unless you turn this on or choose Check for Updates… in the swiftty menu. Updates install only when you relaunch."
-        )
-      }
-      Section {
-        LabeledContent("File", value: model.url.path(percentEncoded: false))
-          .textSelection(.enabled)
+        .textSelection(.enabled)
         if let error = model.error {
           Label(error, systemImage: "exclamationmark.triangle")
             .foregroundStyle(.red)

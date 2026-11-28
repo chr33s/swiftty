@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       NSAlert(error: $0).runModal()
     }
   ) {
-    let config = Configuration.load()
+    let config = Configuration.loadSettings()
     self.config = config
     self.gatewayApplication = gatewayApplication
     let owner = gatewayApplication
@@ -254,7 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// Re-reads the file and applies it everywhere, Settings included.
   private func reload() {
-    config = Configuration.load()
+    config = Configuration.loadSettings()
     updater?.settings = config.updates
     NSApp.mainMenu = makeMenu()
     workspaces.apply(config.accommodating(.current))
@@ -273,7 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           url: Configuration.activeURL,
           configuration: config,
           reload: { [weak self] in
-            guard let self else { return Configuration.load() }
+            guard let self else { return Configuration.loadSettings() }
             reload()
             return config
           }
@@ -294,6 +294,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   @objc
   func openConfiguration(_ sender: Any?) {
+    if let script = config.settingsScript {
+      NSWorkspace.shared.open(script)
+      return
+    }
     let url = Configuration.activeURL
     if !FileManager.default.fileExists(atPath: url.path) {
       try? Configuration.createConfigurationTemplate(at: url)
@@ -485,7 +489,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       position != config.tabPosition
     else { return }
     do {
-      try ConfigurationEditor.edit(Configuration.activeURL) {
+      try SettingsFile.edit(Configuration.activeURL) {
         $0.window.tabs = position.rawValue
       }
     } catch {

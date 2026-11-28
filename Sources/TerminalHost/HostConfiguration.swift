@@ -2,9 +2,11 @@
 import Foundation
 import ScreenProtocol
 import SwifttyConfig
+import SwifttyJS
 
 /// Roaming configuration of the SwiftMux service (spec §4): the `roaming`
-/// section of config.jsonc (`RoamingConfig`). The bind address and
+/// section of the user's settings (`RoamingConfig`; `config.js`, else
+/// config.jsonc). The bind address and
 /// advertised endpoint are explicit; nothing changes firewall policy.
 public struct HostConfiguration: Sendable, Hashable {
   /// Project default, not an assigned service port.
@@ -77,15 +79,16 @@ extension HostConfiguration {
   /// The `roaming` section of the configuration both `swiftmux-gateway` and
   /// `swifttyd bootstrap` select, so they agree on the control socket:
   /// `$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`
-  /// (`ConfigDiscovery`; neither takes `--config`). Nil when the default
-  /// file is absent or has no `roaming` section. A missing explicit file
+  /// (`ScriptedSettings`, so `config.js` beside it applies; neither takes
+  /// `--config`). Nil when the default file and script are absent or
+  /// there is no `roaming` section. A missing explicit file
   /// and an invalid configuration throw.
   public static func load(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
   ) throws -> HostConfiguration? {
     guard
-      let url = try ConfigDiscovery.resolve(
+      let url = try ScriptedSettings.resolve(
         arguments: [],
         environment: environment,
         home: home
@@ -94,9 +97,10 @@ extension HostConfiguration {
     return try load(from: url)
   }
 
-  /// The `roaming` section of one configuration file; nil without one.
+  /// The `roaming` section of one configuration file, or of the
+  /// `config.js` beside it that configures settings; nil without one.
   public static func load(from url: URL) throws -> HostConfiguration? {
-    try ConfigLoader.load(from: url, unknownKeys: .ignore).roaming
+    try ScriptedSettings.load(from: url, unknownKeys: .ignore).config.roaming
       .map { HostConfiguration($0, configurationURL: url) }
   }
 

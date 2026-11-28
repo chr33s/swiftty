@@ -18,8 +18,8 @@ extension MuxLimits {
       ((try? ConfigDiscovery.resolve(arguments: [])) ?? nil)
       ?? ConfigDiscovery.defaultURL()
     let configured =
-      (try? ConfigLoader.load(from: url, unknownKeys: .ignore))?.terminal
-      .imageStorageLimit ?? TerminalState.defaultImageStorageLimit
+      (try? ScriptedSettings.load(from: url, unknownKeys: .ignore))?.config
+      .terminal.imageStorageLimit ?? TerminalState.defaultImageStorageLimit
     limits.imageBytesPerScreen = min(
       max(0, configured),
       limits.imageBytesPerScreen
@@ -38,8 +38,8 @@ extension MuxServiceConfiguration {
       path.map { URL(fileURLWithPath: $0) }
       ?? ((try? ConfigDiscovery.resolve(arguments: [])) ?? nil)
       ?? ConfigDiscovery.defaultURL()
-    return (try? ConfigLoader.load(from: url, unknownKeys: .ignore))
-      .flatMap { PreferredShellLaunch($0.terminal) }
+    return (try? ScriptedSettings.load(from: url, unknownKeys: .ignore))
+      .flatMap { PreferredShellLaunch($0.config.terminal) }
   }
 }
 

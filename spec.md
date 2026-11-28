@@ -292,6 +292,10 @@ Resolve configuration in this order:
    gateway, `swifttyd` and test fixtures.
 3. `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`.
 
+A `config.js` beside the selected (or default) file that calls
+`swiftty.configure` supplies the settings instead, with the same keys and
+checks; the JSONC file is the fallback
+([spec.javascript.md §2.3](spec.javascript.md#23-settings-from-configjs)).
 No other location is discovered. The gateway and `swifttyd` never take
 `--config`; launchd starts the gateway with its own environment (HOME, plus
 any `launchctl setenv` values), not a login shell's. Ghostty-style `key = value` files and

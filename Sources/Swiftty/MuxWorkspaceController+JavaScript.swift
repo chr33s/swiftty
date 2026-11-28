@@ -13,6 +13,7 @@ extension MuxWorkspaceController {
       NSApp.dockTile.badgeLabel = action.text.flatMap { $0.isEmpty ? nil : $0 }
     case .status:
       if let status = action.status { automationStatus.update(status) }
+    case .statusReset: automationStatus.removeAll()
     case .tabIcon:
       guard let raw = action.id, let tab = TabID(raw) else { return }
       // Subscription replay includes tabs in workspaces we may show later.

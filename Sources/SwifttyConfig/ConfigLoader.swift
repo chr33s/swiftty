@@ -10,9 +10,25 @@ public struct ConfigError: LocalizedError, Equatable, Sendable {
   public var message: String {
     let path =
       codingPath.isEmpty ? "" : " [\(codingPath.joined(separator: "."))]"
+    // Settings from `swiftty.configure` have no source position.
+    guard line > 0 else { return "\(url.path):\(path) \(detail)" }
     return "\(url.path):\(line):\(column):\(path) \(detail)"
   }
   public var errorDescription: String? { message }
+
+  public init(
+    url: URL,
+    line: Int,
+    column: Int,
+    codingPath: [String] = [],
+    detail: String
+  ) {
+    self.url = url
+    self.line = line
+    self.column = column
+    self.codingPath = codingPath
+    self.detail = detail
+  }
 
   init(
     url: URL,
@@ -54,6 +70,33 @@ public enum ConfigLoader {
     /// running from an older build after the app updates and a newer key
     /// appears in the shared file (live upgrade): unknown keys are ignored.
     case ignore
+  }
+
+  /// A configuration file's text, bounded and from a regular file only
+  /// (`JSONCParser.readSource`); `config.js` is read the same way.
+  public static func readText(from url: URL) throws -> String {
+    try JSONCParser.readSource(from: url)
+  }
+
+  /// Settings a script built (`config.js`'s `swiftty.configure`), as JSON.
+  /// They are checked like a file's; errors name `url` and the setting's
+  /// path, without a line.
+  public static func decodeScripted(
+    _ json: String,
+    from url: URL,
+    unknownKeys: UnknownKeys = .reject
+  ) throws -> SwifttyConfig {
+    do {
+      return try decode(json, from: url, unknownKeys: unknownKeys)
+    } catch let error as ConfigError {
+      throw ConfigError(
+        url: url,
+        line: 0,
+        column: 0,
+        codingPath: error.codingPath,
+        detail: error.detail
+      )
+    }
   }
 
   public static func load(

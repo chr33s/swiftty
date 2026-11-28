@@ -391,3 +391,59 @@ extension JavaScriptRuntimeTests {
     )
   }
 }
+
+extension JavaScriptRuntimeTests {
+  /// A reload replaces every registration; a failed one leaves the running
+  /// script in place and drops what it raised before failing.
+  @Test
+  func reloadReplacesRegistrationsOnlyWhenTheScriptLoads() throws {
+    let actions = ActionRecorder()
+    let runtime = JavaScriptRuntime(onAction: { actions.append($0) })
+    runtime.setActivePane("pane")
+    try runtime.evaluate(
+      """
+      swiftty.filter.onStdout(s => 'old:' + s);
+      swiftty.events.registerKeybinding('old', () => {});
+      swiftty.events.onBell(() => {});
+      """
+    )
+    #expect(runtime.listens(to: .bell))
+    try runtime.reload(
+      """
+      swiftty.filter.onStdout(s => 'new:' + s);
+      swiftty.events.registerKeybinding('new', () => swiftty.currentPane.write('x'));
+      """
+    )
+    #expect(
+      runtime.filter(Data("a".utf8), stream: .stdout) == Data("new:a".utf8)
+    )
+    #expect(!runtime.handleAction("old"))
+    #expect(!runtime.listens(to: .bell))
+    _ = actions.take()
+    // The focused pane carries over into the new context.
+    #expect(runtime.handleAction("new"))
+    #expect(actions.take().map(\.pane) == ["pane"])
+
+    #expect(throws: JavaScriptRuntime.ScriptError.self) {
+      try runtime.reload(
+        """
+        swiftty.filter.onStdout(s => 'broken:' + s);
+        swiftty.ui.setBadge('partial');
+        throw Error('half written');
+        """
+      )
+    }
+    #expect(actions.take().map(\.kind) == [.error])
+    #expect(
+      runtime.filter(Data("a".utf8), stream: .stdout) == Data("new:a".utf8)
+    )
+    #expect(runtime.handleAction("new"))
+
+    #expect(throws: JavaScriptRuntime.ScriptError.self) {
+      try runtime.reload("for (;;) {}")
+    }
+    #expect(
+      runtime.filter(Data("a".utf8), stream: .stdout) == Data("new:a".utf8)
+    )
+  }
+}

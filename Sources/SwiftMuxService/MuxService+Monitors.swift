@@ -6,6 +6,7 @@ import HostConnection
 import Network
 import SwifttyConfig
 import SwifttyJS
+import Synchronization
 
 /// Environment monitors behind service-level script events. Each starts
 /// only once a script listens, so an unobserved service never browses the
@@ -218,5 +219,72 @@ final class AutomationMonitors: @unchecked Sendable {
       decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) },
       as: UTF8.self
     )
+  }
+}
+
+/// Polls `config.js` and asks the service to reload it when its contents
+/// change. Editors save by replacing the file, so its contents are polled
+/// rather than its vnode watched.
+///
+/// Sendable: the timer lives on `queue`; the digest of the last script the
+/// service loaded is behind a lock, written by the service.
+final class AutomationScriptWatcher: Sendable {
+  static let interval: DispatchTimeInterval = .seconds(1)
+
+  let url: URL
+  private weak let service: MuxService?
+  private let queue = DispatchQueue(
+    label: "swiftmux.automation.script",
+    qos: .utility
+  )
+  private let timer: DispatchSourceTimer
+  private let current = Mutex("")
+
+  init(service: MuxService, url: URL) {
+    self.service = service
+    self.url = url
+    timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + Self.interval, repeating: Self.interval)
+    timer.setEventHandler { [weak self] in self?.check() }
+    // Started at once: libdispatch traps on releasing an inactive source.
+    timer.resume()
+  }
+
+  deinit { timer.cancel() }
+
+  /// The script's bytes, bounded and from a regular file, like the
+  /// settings file.
+  static func read(_ url: URL) throws -> Data {
+    Data(try ConfigLoader.readText(from: url).utf8)
+  }
+
+  private static func digest(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// Records `data` as the script the service is running; false when it
+  /// already was.
+  @discardableResult
+  func loaded(_ data: Data) -> Bool {
+    let hash = Self.digest(data)
+    return current.withLock {
+      guard $0 != hash else { return false }
+      $0 = hash
+      return true
+    }
+  }
+
+  /// Whether `data` is the script the service last loaded or tried.
+  func isLoaded(_ data: Data) -> Bool {
+    Self.digest(data) == current.withLock { $0 }
+  }
+
+  func stop() { timer.cancel() }
+
+  private func check() {
+    guard let data = try? Self.read(url),
+      Self.digest(data) != current.withLock({ $0 })
+    else { return }
+    service?.onQueue { $0.reloadAutomation() }
   }
 }

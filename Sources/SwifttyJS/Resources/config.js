@@ -1,5 +1,12 @@
 /// <reference path="./swiftty.d.ts" />
 
+// 0. Settings: uncomment to configure Swiftty here instead of config.jsonc
+// (the same keys; config.jsonc is used while this is commented out).
+// swiftty.configure({
+//   font: { family: "Menlo", size: 13 },
+//   window: { tabs: "top" },
+// });
+
 // 1. Data Plane: Redact sensitive tokens in stdout before grid parsing
 swiftty.filter.onStdout((chunk) => {
   if (chunk.includes("token=") || chunk.includes("ghp_")) {

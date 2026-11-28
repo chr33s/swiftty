@@ -44,7 +44,7 @@ enum RoamingSetupCommand {
       ?? ConfigDiscovery.defaultURL(environment: environment)
     var result: RoamingConfig?
     do {
-      try ConfigurationEditor.edit(url) { config in
+      try SettingsFile.edit(url) { config in
         var roaming =
           config.roaming
           ?? RoamingConfig(

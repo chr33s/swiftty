@@ -19,10 +19,9 @@ workspace runs its own copy of `config.js` and its scripts see that
 workspace's tabs, panes and clients. A worker build carries the SwifttyJS
 resources (`Worker.app/Contents/Resources`); a build without them runs its
 workspace without automation and logs that `config.js` was not loaded. The
-runtime loads `config.js` once, before its first pane starts, and supplies automation
+runtime loads `config.js` before its first pane starts, and supplies automation
 filters and events to its pane runtimes. Closing or reopening a native window
-does not reload the script. Applying configuration changes requires restarting
-the service; general application configuration reload does not reload JavaScript.
+does not reload the script.
 
 One virtual machine and context run on a private serial queue. JavaScript values
 and callbacks stay on that queue; host boundaries carry owned Swift values.
@@ -52,6 +51,28 @@ the JavaScript runtime is a client of the execution service and gains no path
 around it: an agent identity is never given the JavaScript bridge, pane writes
 into a host pane or `swiftty.env` (the service environment), and configuration
 does not run on behalf of an agent outside a context.
+
+### 1.1 Reload
+
+The service polls `config.js` every second and reloads it when its contents
+change (editors save by replacing the file, so its contents are compared, not
+its vnode). A reload evaluates the new script in a fresh context, under the
+same time limit as any other entry. Only when it completes without an
+uncaught exception does that context replace the running one, taking over
+every filter, listener, key-binding handler and status item; the focused pane
+carries over. Actions the new script raises while loading (writes, badges,
+status renders) are held until then, and dropped with its context if it fails.
+A failed reload logs its error and leaves the running script in place; saving
+again retries. A script that failed its first load reloads once it is fixed.
+
+After a reload the service drops the old script's status items and sends
+subscribers a `statusReset` action, so only the new script's items remain.
+Badges, tab icons and pane icons stay until a script changes them. Lifecycle
+listeners see the existing workspaces, tabs, panes and clients reported as
+created, as on the first load. Script state (variables, timers) does not carry
+over. A reload waits while a planned replacement is frozen or the service is
+exiting. Changes to `config.jsonc` do not reload the script; they reach it as
+`onConfigurationChanged`.
 
 ## 2. Configuration and editor support
 
@@ -100,6 +121,59 @@ The declarations export their interfaces and declare `swiftty` globally.
 TypeScript language services provide completion, signature help, JSDoc hover,
 and diagnostics in JavaScript without requiring a compilation step.
 
+### 2.3 Settings from config.js
+
+`swiftty.configure(settings)` supplies the terminal's settings from the
+script instead of `config.jsonc`. `settings` is an object with
+`config.jsonc`'s keys; the declarations type it as `Settings`, which
+[Scripts/generate-settings-types.py](Scripts/generate-settings-types.py)
+generates from [schema.json](schema.json) (a script test fails when it is
+stale). The last call wins.
+
+```js
+// Every key config.jsonc accepts, checked the same way.
+swiftty.configure({
+  font: {family: "JetBrains Mono", size: 14},
+  window: {tabs: "left"},
+  keybindings: [{trigger: "cmd+shift+e", action: "js:split-below"}],
+});
+
+// Or layer over the JSONC file, which Settings still writes when the script
+// reads it this way:
+const base = swiftty.jsonc.read("config.jsonc");
+swiftty.configure({...base, font: {...base.font, size: 14}});
+```
+
+The script is the `config.js` beside the selected settings file
+([spec.md](spec.md#jsonc-format-and-discovery)): with no `--config` or
+`$SWIFTTY_CONFIG`, `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.js`, which
+needs no `config.jsonc` beside it. Every reader of the settings (the app,
+each workspace worker, the gateway, `swifttyd` and `swmux`) evaluates it
+in a context of its own (`ScriptedSettings` in SwifttyJS), under the
+execution time limit, and keeps only what it configures; pane, event and UI
+calls do nothing there. Settings should therefore be computed at the top
+level and not depend on `swiftty.env`, whose values differ between those
+processes. `swiftty.configure` does nothing in the workspace runtime.
+
+The script's settings replace the JSONC file's entirely. The file is used
+instead when the script does not call `swiftty.configure`, throws, exceeds
+the time limit, or configures settings the schema rejects; the script's
+error is then reported (the app lists it among the configuration's
+problems, naming the script and the setting's path, such as
+`[font.size]`, without a line) and the JSONC file's own errors follow. Background readers ignore unknown keys from either source,
+as they do for the file.
+
+While the script supplies the settings the Settings window shows them
+read-only, Edit Configuration File opens `config.js`, and edits that would
+write `config.jsonc` (Settings, tab position, `swiftty roaming-setup`) are
+refused, naming the script. Settings changes apply as the file's do: the
+app on Reload Configuration, workers to new sessions. The automation reload
+(§1.1) does not reload settings, and `onConfigurationChanged` still
+reports `config.jsonc` only.
+
+`runtime.js` is compiled into SwifttyJS rather than read from its resource
+bundle, so processes that ship without the bundle still evaluate settings.
+
 ## 3. Public API
 
 The bundled [swiftty.d.ts](Sources/SwifttyJS/Resources/swiftty.d.ts) defines the
@@ -107,6 +181,7 @@ complete public signatures. The root `swiftty` object exposes:
 
 | Member | Purpose |
 | --- | --- |
+| `configure(settings)` | Supply the terminal's settings instead of `config.jsonc` (§2.3). |
 | `filter` | Register stdin and stdout filters. |
 | `ui` | Update native badges, tab icons, notifications, and status items. |
 | `currentPane` | Obtain a pane handle for the current callback or focused pane. |
@@ -454,6 +529,12 @@ development builds. No external JavaScript toolchain is required at runtime.
 
 - Configuration evaluates once before the service's first pane starts. Reopening
   the native client does not duplicate registrations.
+- Settings passed to `swiftty.configure` reach every reader; a script that
+  does not configure, throws, times out or configures invalid settings
+  leaves `config.jsonc` in effect and reports why.
+- Saving `config.js` replaces every registration; status items not
+  registered again disappear. A save that throws or exceeds the time limit
+  keeps the running script, and nothing it raised before failing is delivered.
 - Filters transform stdin/stdout and preserve bytes on invalid input or failure.
 - A custom shortcut invokes its callback without locking the native UI or
   crashing the PTY read loop.

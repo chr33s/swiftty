@@ -130,3 +130,38 @@ struct SettingsModelTests {
     )
   }
 }
+
+extension SettingsModelTests {
+  /// With config.js supplying the settings, they are shown but not
+  /// written: an edit to config.jsonc would have no effect.
+  @Test
+  func scriptedSettingsAreReadOnly() throws {
+    let url = try temporaryConfig(#"{"font":{"size":12}}"#)
+    let directory = url.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let script = directory.appendingPathComponent("config.js")
+    try "swiftty.configure({font: {size: 17}});"
+      .write(to: script, atomically: true, encoding: .utf8)
+    let loaded = Configuration.loadSettings(from: url)
+    #expect(loaded.fontSize == 17)
+    #expect(loaded.settingsScript == script)
+    #expect(loaded.problems.isEmpty)
+    let model = SettingsModel(url: url, configuration: loaded) {
+      .loadSettings(from: url)
+    }
+    #expect(model.script == script)
+    model.edit { $0.font.size = 20 }
+    #expect(model.error?.contains("config.js") == true)
+    #expect(
+      try String(contentsOf: url, encoding: .utf8) == #"{"font":{"size":12}}"#
+    )
+
+    // A broken script falls back to config.jsonc and is a problem.
+    try "throw Error('half saved')"
+      .write(to: script, atomically: true, encoding: .utf8)
+    let fallback = Configuration.loadSettings(from: url)
+    #expect(fallback.fontSize == 12)
+    #expect(fallback.settingsScript == nil)
+    #expect(fallback.problems.contains { $0.contains("half saved") })
+  }
+}

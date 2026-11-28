@@ -5,6 +5,8 @@ import SwiftMuxProtocol
 public struct JavaScriptAction: Codable, Sendable, Equatable {
   public enum Kind: String, Codable, Sendable {
     case write, action, badge, tabIcon, paneIcon, notification, status, error
+    /// `config.js` was reloaded: the old script's status items are gone.
+    case statusReset
   }
   public var kind: Kind
   public var pane: String?
@@ -19,6 +21,8 @@ public struct JavaScriptAction: Codable, Sendable, Equatable {
   public var action: WorkspaceAction?
   /// `float_pane`'s rectangle; nil uses the standard one.
   public var bounds: LayerRect?
+
+  public static let statusReset = JavaScriptAction(kind: .statusReset)
 }
 
 public struct JavaScriptStatusItem: Codable, Sendable, Equatable {

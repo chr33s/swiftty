@@ -47,7 +47,9 @@ no silent overwriting of unrelated advanced options.
   background opacity, cursor style and blink, copy on select, hide pointer
   while typing, the file path, the configuration's problems, and Edit
   Configuration File… (⌥⌘,, also in the menu). Reload Configuration stays
-  on ⇧⌘,. Controls are standard SwiftUI `Form` controls, so VoiceOver and
+  on ⇧⌘,. When `config.js` supplies the settings
+  ([spec.javascript.md §2.3](spec.javascript.md#23-settings-from-configjs)),
+  the controls are read-only and Edit Configuration File opens the script. Controls are standard SwiftUI `Form` controls, so VoiceOver and
   Full Keyboard Access work without custom handling.
 - Each change goes through `ConfigurationEditor`
   (`Sources/SwifttyCore/Config/ConfigurationEditor.swift`) and reloads the

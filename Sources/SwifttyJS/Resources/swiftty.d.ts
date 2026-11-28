@@ -271,7 +271,199 @@ export interface JSONCReader {
   read(path: string): JSONValue;
 }
 
+// BEGIN SETTINGS (generated from schema.json by Scripts/generate-settings-types.py)
+/** Settings for `swiftty.configure`: config.jsonc's keys (schema.json). */
+export interface Settings {
+  font?: {
+    family?: string;
+    size?: number;
+    /** Cell height multiplier. */
+    line_height?: number;
+    /** Cell width multiplier. */
+    cell_width?: number;
+    /** Family for the bold face; omitted derives it from family. */
+    family_bold?: string;
+    /** Family for the italic face; omitted derives it from family. */
+    family_italic?: string;
+    /** Family for the bold-italic face; omitted derives it from family. */
+    family_bold_italic?: string;
+    /** The regular face by style name (it cannot be disabled). */
+    style?: string;
+    /** The bold face: A face of the family by style name ("default" is the family's own); false uses the regular face instead. */
+    style_bold?: string | boolean;
+    /** The italic face: A face of the family by style name ("default" is the family's own); false uses the regular face instead. */
+    style_italic?: string | boolean;
+    /** The bold-italic face: A face of the family by style name ("default" is the family's own); false uses the regular face instead. */
+    style_bold_italic?: string | boolean;
+    /** OpenType feature settings: a four-character tag, optionally prefixed by + or - or followed by =on, =off or =N. The last setting of a tag wins. */
+    features?: string[];
+    /** Variable-font axis values by four-character tag. */
+    variations?: { [key: string]: number };
+    /** Synthesize a bold face the family lacks. */
+    synthetic_bold?: boolean;
+    /** Synthesize a italic face the family lacks. */
+    synthetic_italic?: boolean;
+    /** Synthesize a bold-italic face the family lacks. */
+    synthetic_bold_italic?: boolean;
+  };
+  window?: {
+    opacity?: number;
+    blur?: boolean;
+    padding?: number;
+    /** Initial window content dimension in points. */
+    width?: number | null;
+    /** Initial window content dimension in points. */
+    height?: number | null;
+    /** Where workspace tabs show: in the toolbar (top) or a sidebar (left). */
+    tabs?: "top" | "left";
+  };
+  terminal?: {
+    /** Executable path; null uses the default login shell. */
+    shell?: string | null;
+    /** Maximum history rows; the existing byte budget also applies. */
+    scrollback_limit?: number;
+    /** Kitty graphics image bytes per screen; null uses the platform default (320 MB on macOS, 128 MB on iOS and iPadOS) and 0 disables images. */
+    image_storage_limit?: number | null;
+    /** Roaming images on cellular and other expensive paths; null uses reduced. Low Data Mode always uses reduced images. */
+    images_on_cellular?: "full" | "reduced" | "off" | null;
+    /** Shell for new sessions; null retains the existing command or terminal.shell route. */
+    preferred_shell?: "system" | "bash" | "zsh" | "swsh" | "custom" | null;
+    /** Saved launch settings. Arguments are passed literally; login and interactive flags are explicit. */
+    shell_profiles?: {
+      system?: {
+        arguments?: string[];
+        environment?: { [key: string]: string };
+        working_directory?: string;
+      };
+      bash?: {
+        executable?: string;
+        arguments?: string[];
+        environment?: { [key: string]: string };
+        working_directory?: string;
+      };
+      zsh?: {
+        executable?: string;
+        arguments?: string[];
+        environment?: { [key: string]: string };
+        working_directory?: string;
+      };
+      swsh?: {
+        executable?: string;
+        arguments?: string[];
+        environment?: { [key: string]: string };
+        working_directory?: string;
+      };
+      custom?: {
+        executable: string;
+        arguments?: string[];
+        environment?: { [key: string]: string };
+        working_directory?: string;
+      };
+    };
+    /** History byte budget per screen; 0 disables history. SwiftMux panes use the service's own limits. */
+    scrollback_limit_bytes?: number;
+    /** Compress idle history where supported. */
+    scrollback_compression?: boolean;
+    /** Directory of new workspaces: an absolute or ~/ path, home, or inherit (the launching process's). Omitted: home for the app. */
+    working_directory?: string;
+    /** Answer DECRQCRA rectangle checksum requests. Off by default: a program could read the screen back one cell at a time. */
+    rectangle_checksum_report?: boolean;
+  };
+  keybindings?: ({
+    trigger: string;
+    /** A terminal action (copy_to_clipboard, increase_font_size:N, scroll_page_lines:N, jump_to_prompt:N, start_search, clear_screen, reset, text:…, csi:…, esc:…, ignore, unbind, …) or a workspace action: new_tab, close_tab, next_tab, previous_tab, split_right, split_down, close_pane, zoom_pane, float_pane, dock_pane, focus_left, focus_right, focus_up, focus_down, resize_left, resize_right, resize_up, resize_down; or js:NAME, the handler config.js registers with swiftty.events.registerKeybinding(NAME, callback). */
+    action: string;
+  })[];
+  /** Theme name or light:A,dark:B selection. */
+  theme?: string | null;
+  copy_on_select?: boolean;
+  /** The swmux terminal frontend. Keys after the prefix come from the workspace action table. */
+  multiplexer?: {
+    /** The prefix key, C-<letter>. */
+    prefix?: string;
+    /** How long a lone ESC waits for the rest of a key sequence. */
+    escape_delay_ms?: number;
+    /** Keep a pane's final screen after its process exits. */
+    remain_on_exit?: boolean;
+  };
+  /** Ordinary SSH recovery and transport options of the direct (Remote Hosts) client. */
+  connection?: {
+    /** Open a new shell automatically after an ordinary SSH connection drops. */
+    auto_reconnect?: boolean;
+    attempts_per_burst?: number;
+    /** Probe the connection while a shell is shown. */
+    health_checks?: boolean;
+    /** Seconds between health checks. */
+    probe_interval?: number;
+    /** TCP keepalive on every SSH connection. */
+    keep_alive?: boolean;
+    force_ipv4?: boolean;
+  };
+  /** Updates from GitHub Releases (Developer ID macOS app). Off by default; Check for Updates… works either way. */
+  updates?: {
+    /** Check for a newer release in the background, about once a day. */
+    check?: boolean;
+    /** Download, verify and stage updates automatically; they install on the next relaunch. Requires check. */
+    install?: boolean;
+    /** stable: published releases; preview: prereleases too. */
+    channel?: "stable" | "preview";
+  };
+  mouse_hide_while_typing?: boolean;
+  /** Lines scrolled per mouse-wheel notch. Trackpad scrolling is unaffected, and apps that report the mouse get one wheel event per notch. */
+  mouse_scroll_multiplier?: number;
+  cursor_style?: null | "block" | "bar" | "underline" | "block_hollow";
+  cursor_style_blink?: boolean | null;
+  cursor_opacity?: number;
+  /** Option-click (macOS) or tap (iOS) moves the shell's cursor on the prompt line. */
+  cursor_click_to_move?: boolean;
+  /** Detect URLs in terminal text so they can be opened. */
+  link_url?: boolean;
+  /** Colors over the theme's, with a theme file's keys. */
+  colors?: {
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    foreground?: string;
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    background?: string;
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    cursor?: string;
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    cursor_text?: string;
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    selection_foreground?: string;
+    /** #rrggbb, rrggbb, #rgb or a basic color name (black, white, red, green, blue, yellow, cyan, magenta, gray). */
+    selection_background?: string;
+    /** Indexed colors by number, "0" through "255". */
+    palette?: { [key: string]: string };
+  };
+  /** WCAG contrast ratio text keeps against its background; 1 leaves colors as programs set them. */
+  minimum_contrast?: number;
+  /** Metal post-processing shader source file (an absolute or ~/ path). */
+  custom_shader?: string;
+  /** Remote (RST/1) clients of the durable SwiftMux gateway, which reads this at launch: restart it after a change. Present enables roaming. Keys and certificates stay in the state directory. */
+  roaming?: {
+    /** Local address the QUIC/UDP listener binds: 0.0.0.0, a LAN or VPN address. */
+    bind_address: string;
+    /** UDP port. */
+    port?: number;
+    /** Host name or address clients connect to, placed in their grants. A literal address avoids .local names some networks resolve poorly. */
+    advertised_host: string;
+    /** Owner-only directory for the control socket and host keys; relative paths resolve against this file's directory. Omitted: ~/Library/Application Support/SwiftMux/roaming. */
+    state_directory?: string;
+  };
+}
+// END SETTINGS
+
 export interface SwifttyContext {
+  /**
+   * Supply the terminal's settings from this script instead of config.jsonc
+   * (the same keys, checked the same way). The last call wins. Every
+   * Swiftty process runs config.js for its settings, so compute them at the
+   * top level, not in callbacks, and do not vary them by `env`. When the
+   * script never calls this, fails, or configures invalid settings,
+   * config.jsonc is used. Layer over it with
+   * `swiftty.configure({...swiftty.jsonc.read("config.jsonc"), ...})`.
+   */
+  configure(settings: Settings): void;
   /** Shared JSONC parser for automation settings. */
   readonly jsonc: JSONCReader;
   /** Headless stream manipulation (Data Plane) */

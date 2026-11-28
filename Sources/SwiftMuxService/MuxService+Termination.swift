@@ -13,6 +13,7 @@ extension MuxService {
       service.onExitReady = ready
       service.quiescing = true
       service.automation.monitors?.stop()
+      service.automation.watcher?.stop()
       service.scheduleAutomationTopology()
       service.endAllEpoch &+= 1
       // Exit is not a user's End: a saved layout stays reopenable.

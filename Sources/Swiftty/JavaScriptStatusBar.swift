@@ -62,6 +62,13 @@ final class JavaScriptStatusBar: NSView {
     barHeight.constant = 24
   }
 
+  /// A reloaded script registers its items afresh.
+  func removeAll() {
+    for (_, label) in entries.values { label.removeFromSuperview() }
+    entries.removeAll()
+    barHeight.constant = 0
+  }
+
   static func color(_ value: JavaScriptColor) -> NSColor? {
     switch value {
     case let .components(red, green, blue, alpha):

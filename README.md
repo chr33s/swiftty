@@ -639,7 +639,9 @@ and `swiftty.d.ts`; open that directory in a JavaScript/TypeScript-aware editor
 for completion and type checks. [spec.javascript.md](spec.javascript.md)
 defines the runtime, the `swiftty` API (filters, panes, key-binding
 handlers, UI, JSONC data), lifecycle events including OSC 7501 changes, and an
-[example](spec.javascript.md#54-consumer-example).
+[example](spec.javascript.md#54-consumer-example). Saving `config.js` reloads
+it in every workspace; a save that fails to load leaves the running script in
+place and logs the error.
 
 ## Kitty graphics
 
@@ -712,7 +714,10 @@ Swiftty reads JSONC configuration;
 [typed model](spec.md#typed-model-and-editor-schema) and
 [saving](spec.md#serialization-and-required-coverage). `schema.json` provides
 editor completion. One file configures the app, its Remote Hosts window and
-`swmux`. Settings (Cmd-,) edits the selected file; Edit Configuration File
+`swmux`. `config.js` beside it can supply the same settings instead, as
+JavaScript: `swiftty.configure({font: {size: 14}})`, with config.jsonc as
+the fallback ([spec.javascript.md](spec.javascript.md#23-settings-from-configjs)).
+Settings (Cmd-,) edits the selected file; Edit Configuration File
 (Opt-Cmd-,) opens it and Shift-Cmd-, reloads it. iOS, iPadOS, visionOS and
 tvOS have no file: Settings › Terminal edits the same model, stored on the
 device. Accessibility preferences adjust presentation

@@ -288,6 +288,10 @@ public struct Configuration: Sendable, Equatable {
   /// Problems found while loading, as `file:line: message`.
   public var diagnostics: [String] = []
 
+  /// The `config.js` whose `swiftty.configure` supplied these settings;
+  /// nil when they came from the JSONC file (macOS app only).
+  public var settingsScript: URL?
+
   /// System display preferences applied by `accommodating(_:)`; never read
   /// from a file.
   public var accommodations = DisplayAccommodations()
