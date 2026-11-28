@@ -236,7 +236,9 @@ struct UpdateDownloaderTests {
       build: String = "30",
       appVersion: String? = nil,
       apps: Int = 1,
-      corruptChecksum: Bool = false
+      corruptChecksum: Bool = false,
+      links: [(path: String, target: String)] = [],
+      archive: Data? = nil
     ) throws {
       root = FileManager.default.temporaryDirectory.appendingPathComponent(
         "swiftty-update-\(UUID().uuidString)"
@@ -265,6 +267,17 @@ struct UpdateDownloaderTests {
         )
         .write(to: app.appendingPathComponent("Contents/Info.plist"))
       }
+      for link in links {
+        let path = payload.appendingPathComponent("Swiftty.app/\(link.path)")
+        try FileManager.default.createDirectory(
+          at: path.deletingLastPathComponent(),
+          withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+          atPath: path.path,
+          withDestinationPath: link.target
+        )
+      }
       try FileManager.default.createDirectory(
         at: source,
         withIntermediateDirectories: true
@@ -276,6 +289,7 @@ struct UpdateDownloaderTests {
       ditto.arguments = ["-c", "-k", payload.path, zip.path]
       try ditto.run()
       ditto.waitUntilExit()
+      if let archive { try archive.write(to: zip) }
       var digest = try UpdateDownloader.sha256(of: zip)
       if corruptChecksum { digest = String(repeating: "0", count: 64) }
       try Data("\(digest)  \(name)\n".utf8)
@@ -410,6 +424,155 @@ struct UpdateDownloaderTests {
     let prepared = UpdateDownloader.preparedApps(in: downloader.root)
     #expect(prepared.map(\.app) == [app])
     #expect(prepared.first?.version == release.candidate.version)
+  }
+
+  @Test
+  func frameworkSymlinksInsideTheAppAreKept() async throws {
+    let release = try Release(links: [
+      ("Contents/Frameworks/X.framework/Versions/Current", "A"),
+      ("Contents/Frameworks/X.framework/X", "Versions/Current/X"),
+      ("Contents/Resources/bin/tool", "../../MacOS/tool"),
+    ])
+    defer { try? FileManager.default.removeItem(at: release.root) }
+    let app = try await release.downloader().prepare(release.candidate)
+    #expect(
+      try FileManager.default.destinationOfSymbolicLink(
+        atPath: app.appendingPathComponent("Contents/Frameworks/X.framework/X")
+          .path
+      ) == "Versions/Current/X"
+    )
+    let extracted = app.deletingLastPathComponent()
+    let mode =
+      try
+      FileManager.default.attributesOfItem(atPath: extracted.path)[
+        .posixPermissions
+      ] as? Int
+    #expect(mode == 0o700)
+  }
+
+  @Test(arguments: ["/private/tmp", "../../..", "Contents/../..", "../../x"])
+  func symlinksLeavingTheAppAreRejectedBeforeExtraction(
+    _ target: String
+  ) async throws {
+    let release = try Release(links: [("Contents/escape", target)])
+    defer { try? FileManager.default.removeItem(at: release.root) }
+    let error = await #expect(throws: UpdateError.self) {
+      try await release.downloader().prepare(release.candidate)
+    }
+    #expect(error?.rejected == true)
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: release.root.appendingPathComponent("cache/30").path
+      )
+    )
+  }
+
+  @Test
+  func traversalArchiveIsNeverExtracted() async throws {
+    let archive = TestZip.make([
+      .init("Swiftty.app/Contents/Info.plist"), .init("../escaped"),
+    ])
+    let release = try Release(archive: archive)
+    defer { try? FileManager.default.removeItem(at: release.root) }
+    let extracted = UncheckedBox(false)
+    let error = await #expect(throws: UpdateError.self) {
+      try await release.downloader(validate: { _ in extracted.value = true })
+        .prepare(release.candidate)
+    }
+    #expect(error?.rejected == true)
+    #expect(!extracted.value)
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: release.root.appendingPathComponent("cache/escaped").path
+      )
+    )
+  }
+
+  static let hostileArchives: [(String, [TestZip.Entry])] = [
+    ("parent", [.init("Swiftty.app/../../escaped")]),
+    ("absolute", [.init("/tmp/Swiftty.app/x")]),
+    ("dot", [.init("Swiftty.app/./x")]),
+    ("backslash", [.init("Swiftty.app\\..\\x")]),
+    ("outside the app", [.init("Swiftty.app/x"), .init("evil")]),
+    ("two apps", [.init("Swiftty.app/x"), .init("Other.app/x")]),
+    ("duplicate", [.init("Swiftty.app/x"), .init("Swiftty.app/X")]),
+    (
+      "absolute link",
+      [.init("Swiftty.app/l", link: "/Users"), .init("Swiftty.app/x")]
+    ), ("escaping link", [.init("Swiftty.app/Contents/l", link: "../..")]),
+    ("dotdot after a name", [.init("Swiftty.app/l", link: "Contents/../..")]),
+    ("link at the root", [.init("Swiftty.app", link: "/Applications")]),
+    ("link in __MACOSX", [.init("__MACOSX/l", link: "x")]),
+    ("AppleDouble link", [.init("._Swiftty.app", link: "/etc")]),
+    (
+      "entry through a link",
+      [.init("Swiftty.app/l", link: "Contents"), .init("Swiftty.app/l/x")]
+    ), ("fifo", [.init("Swiftty.app/p", mode: 0o010644)]),
+    // ditto streams local headers: an entry missing from the central
+    // directory, or named differently there, is still extracted.
+    (
+      "hidden entry",
+      [.init("Swiftty.app/x"), .init("../hidden", hidden: true)]
+    ),
+    ("renamed entry", [.init("Swiftty.app/x", localName: "Swiftty.ap/../x")]),
+  ]
+
+  @Test(arguments: 0 ..< hostileArchives.count)
+  func hostileArchivesAreRejected(_ index: Int) throws {
+    let (label, entries) = Self.hostileArchives[index]
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "swiftty-zip-\(UUID().uuidString).zip"
+    )
+    defer { try? FileManager.default.removeItem(at: file) }
+    try TestZip.make(entries).write(to: file)
+    let error = #expect(throws: UpdateError.self, "\(label)") {
+      try UpdateArchive.inspect(file)
+    }
+    #expect(error?.rejected == true)
+  }
+
+  @Test
+  func craftedArchiveWithInsideLinksIsAccepted() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "swiftty-zip-\(UUID().uuidString).zip"
+    )
+    defer { try? FileManager.default.removeItem(at: file) }
+    try TestZip.make([
+      .init("Swiftty.app/", mode: 0o040755),
+      .init("Swiftty.app/Contents/Info.plist"),
+      .init("Swiftty.app/Contents/Current", link: "."),
+      .init("Swiftty.app/Contents/Resources/l", link: "../Info.plist"),
+      .init("__MACOSX/Swiftty.app/._x"), .init("._Swiftty.app"),
+    ])
+    .write(to: file)
+    try UpdateArchive.inspect(file)
+  }
+
+  @Test
+  func extractedSymlinksMustStayInTheApp() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "swiftty-extracted-\(UUID().uuidString)"
+    )
+    defer { try? FileManager.default.removeItem(at: root) }
+    let app = root.appendingPathComponent("Swiftty.app")
+    try FileManager.default.createDirectory(
+      at: app.appendingPathComponent("Contents"),
+      withIntermediateDirectories: true
+    )
+    let link = app.appendingPathComponent("Contents/l").path
+    try FileManager.default.createSymbolicLink(
+      atPath: link,
+      withDestinationPath: "../Contents"
+    )
+    try UpdateArchive.checkExtracted(root, app: app)
+    try FileManager.default.removeItem(atPath: link)
+    try FileManager.default.createSymbolicLink(
+      atPath: link,
+      withDestinationPath: "/etc"
+    )
+    #expect(throws: UpdateError.self) {
+      try UpdateArchive.checkExtracted(root, app: app)
+    }
   }
 
   @Test
@@ -554,6 +717,78 @@ struct AppBundleInstallerTests {
       atPath: parent.path
     )
     #expect(siblings == ["Swiftty.app"])
+  }
+}
+
+/// Writes stored zips byte by byte, so tests can build entries `zip` and
+/// `ditto` refuse to: traversal names, links anywhere, and local headers
+/// that disagree with the central directory.
+enum TestZip {
+  struct Entry {
+    var name: String
+    var contents: Data
+    var mode: UInt32
+    /// In the local headers only, as a streaming extractor sees it.
+    var hidden: Bool
+    var localName: String?
+
+    init(
+      _ name: String,
+      link: String? = nil,
+      mode: UInt32? = nil,
+      hidden: Bool = false,
+      localName: String? = nil
+    ) {
+      self.name = name
+      contents = Data((link ?? "x").utf8)
+      self.mode =
+        mode
+        ?? (link != nil ? 0o120777 : name.hasSuffix("/") ? 0o040755 : 0o100644)
+      self.hidden = hidden
+      self.localName = localName
+    }
+  }
+
+  static func make(_ entries: [Entry]) -> Data {
+    var out = Data()
+    var central = Data()
+    var count = 0
+    func le(_ value: Int, _ bytes: Int, into data: inout Data) {
+      for i in 0 ..< bytes {
+        data.append(UInt8(truncatingIfNeeded: value >> (8 * i)))
+      }
+    }
+    for entry in entries {
+      let offset = out.count
+      let name = Data(entry.name.utf8)
+      let localName = Data((entry.localName ?? entry.name).utf8)
+      let size = entry.contents.count
+      le(0x0403_4b50, 4, into: &out)
+      for (value, bytes) in [
+        (20, 2), (0, 2), (0, 2), (0, 4), (0, 4), (size, 4), (size, 4),
+      ] { le(value, bytes, into: &out) }
+      le(localName.count, 2, into: &out)
+      le(0, 2, into: &out)
+      out.append(localName)
+      out.append(entry.contents)
+      if entry.hidden { continue }
+      count += 1
+      le(0x0201_4b50, 4, into: &central)
+      for (value, bytes) in [
+        (0x0314, 2), (20, 2), (0, 2), (0, 2), (0, 4), (0, 4), (size, 4),
+        (size, 4), (name.count, 2), (0, 2), (0, 2), (0, 2), (0, 2),
+        (Int(entry.mode) << 16, 4), (offset, 4),
+      ] { le(value, bytes, into: &central) }
+      central.append(name)
+    }
+    let directory = out.count
+    out.append(central)
+    le(0x0605_4b50, 4, into: &out)
+    for (value, bytes) in [
+      (0, 2), (0, 2), (count, 2), (count, 2), (central.count, 4),
+      (directory, 4), (0, 2),
+    ] { le(value, bytes, into: &out) }
+    return out
   }
 }
 

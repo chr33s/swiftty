@@ -113,14 +113,30 @@ install or failure):
 2. SHA-256 must match. This only catches corrupted or truncated downloads:
    the checksum comes from the same place as the zip, so it proves nothing
    about who made it.
-3. Extract with `/usr/bin/ditto -x -k`; the result must be exactly one
-   `*.app` directory, no symlinked root.
-4. `MuxUpdateBundle.validate` + `validateSignature(_:notarized: true)`:
+3. Before extracting, `UpdateArchive.inspect` reads the zip's central
+   directory *and* its local headers (ditto streams the local headers, so
+   it extracts entries missing from the central directory and uses the
+   local names): they must match one for one and cover every byte, with
+   no encryption or Zip64. Every entry must be a plain relative path (no
+   `/` prefix, `.`, `..` or `\`) under one top-level `*.app`, apart from
+   AppleDouble metadata (`__MACOSX/…`, top-level `._*` files); no
+   duplicates (case-folded), devices or FIFOs, and nothing inside a
+   symlink. A symlink must be relative and stay inside the app: leading
+   `..` may climb no higher than the app, and no `..` may follow a name
+   (that name may itself be a link). Framework links such as
+   `Versions/Current -> A` pass. ditto on its own already keeps `/` and
+   `..` names inside the destination and does not write through links it
+   created, but does create links pointing anywhere.
+4. Extract with `/usr/bin/ditto -x -k` into a fresh 0700 directory; the
+   result must be exactly one `*.app` directory, no symlinked root, and a
+   walk of the extracted tree finds no symlink leaving it. Any failure
+   here is a rejection of the release.
+5. `MuxUpdateBundle.validate` + `validateSignature(_:notarized: true)`:
    one strict check of `notarized and (<Developer ID requirement>)`
    (releases are stapled, so this works offline). Checked against the
    published `mac-v0.3-5` release; an unnotarized local build fails it.
    "Install from File…" does not require notarization.
-5. Downloaded build number re-read from its Info.plist must equal the one
+6. Downloaded build number re-read from its Info.plist must equal the one
    chosen in §4 (stops a re-pointed asset from downgrading).
 
 What proves the update is genuine is the code signature, not GitHub. Anyone
@@ -159,6 +175,7 @@ app.
 Sources/Swiftty/Update/
   GitHubReleaseFeed.swift     parse + select (§4), AppVersion; no I/O
   UpdateDownloader.swift      transport, hashing, ditto, caps (§5)
+  UpdateArchive.swift         zip entry and symlink checks around ditto (§5)
   AppBundleInstaller.swift    swap, durable helper update, relaunch (§6)
   AppUpdater.swift            menu, alerts, scheduler, ETag cache (§2–3)
 Sources/Swiftty/MuxUpdateSignature.swift   signer, notarization checks
@@ -180,6 +197,9 @@ CI release of it.
   names, equal/older builds, foreign download hosts.
 - Downloader: hash mismatch, oversize, multiple apps in zip, symlink root,
   build mismatch (local HTTP fixture server).
+- Archive: byte-built zips with traversal, absolute, duplicate, hidden
+  and renamed local entries, escaping links and entries through links are
+  rejected unextracted; ditto-made zips with in-app framework links pass.
 - Trust: existing `MuxUpdateBundleTests` signature cases; a signed
   positive case needs a Developer ID fixture (see the device-UI-test
   signing setup).

@@ -308,6 +308,9 @@ struct UpdateDownloader: Sendable {
       )
     }
     try Task.checkCancellation()
+    // Nothing is unpacked until every entry is known to stay in the app.
+    try UpdateArchive.inspect(archive)
+    // Fresh and private: `work` was just created empty (0700).
     let extracted = work.appendingPathComponent("extracted", isDirectory: true)
     try FileManager.default.createDirectory(
       at: extracted,
@@ -320,6 +323,7 @@ struct UpdateDownloader: Sendable {
     )
     try? FileManager.default.removeItem(at: archive)
     let app = try Self.singleApp(in: extracted)
+    try UpdateArchive.checkExtracted(extracted, app: app)
     do { try validate(app) } catch {
       throw UpdateError(String(describing: error), rejected: true)
     }
