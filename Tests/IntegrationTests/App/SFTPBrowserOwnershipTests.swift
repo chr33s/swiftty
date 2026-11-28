@@ -225,10 +225,11 @@ extension MainActorIntegrationTests {
           $0.allSatisfy { !FileManager.default.fileExists(atPath: $0) }
         }
       )
-      let store = TransferManifestStore(
-        directory: fixture.local.appendingPathComponent("manifests")
-      )
-      #expect(store.loadAll().isEmpty)
+      let manifests =
+        (try? FileManager.default.contentsOfDirectory(
+          atPath: fixture.local.appendingPathComponent("manifests").path
+        )) ?? []
+      #expect(manifests.isEmpty)
       #expect(
         fixture.remoteData("/source.bin") == (overwrite ? Data([9]) : nil)
       )

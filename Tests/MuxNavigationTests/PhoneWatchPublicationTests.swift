@@ -165,34 +165,27 @@ struct PhoneWatchPublicationTests {
     )
   }
 
-  @Test(arguments: ["0", "18446744073709551615"])
-  func legacyCounterUpgradeAndResetHaveDistinctIdentities(value: String) throws
-  {
+  @Test
+  func resetHasDistinctIdentity() throws {
     let directory = FileManager.default.temporaryDirectory.appending(
       path: UUID().uuidString
-    )
-    try FileManager.default.createDirectory(
-      at: directory,
-      withIntermediateDirectories: true
     )
     defer { try? FileManager.default.removeItem(at: directory) }
     let file = CompanionPublicationSequenceFile(
       url: directory.appending(path: "sequence")
     )
-    try Data(value.utf8).write(to: file.url)
-    let migrated = try file.load()
-    #expect(migrated.revision == UInt64(value))
-    try file.save(migrated)
-    #expect(try file.load() == migrated)
+    let saved = CompanionPublicationIdentity(revision: 7)
+    try file.save(saved)
+    #expect(try file.load() == saved)
     try FileManager.default.removeItem(at: file.url)
     let reset = try file.load()
-    #expect(reset.publisherID != migrated.publisherID)
+    #expect(reset.publisherID != saved.publisherID)
     #expect(reset.revision == 0)
   }
 
   @Test(arguments: [
-    "2\n00000000-0000-0000-0000-000000000000\n1", "1\ninvalid\n1",
-    "1\n00000000-0000-0000-0000-000000000000\n-1",
+    "0", "18446744073709551615", "2\n00000000-0000-0000-0000-000000000000\n1",
+    "1\ninvalid\n1", "1\n00000000-0000-0000-0000-000000000000\n-1",
     "1\n00000000-0000-0000-0000-000000000000\n1\n",
     "1\n00000000-0000-0000-0000-000000000000\n18446744073709551616",
   ])

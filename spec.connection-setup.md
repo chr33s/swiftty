@@ -114,8 +114,7 @@ authentication and metadata replies. A stale
 chooser cannot create, resume or confirm takeover on a replacement record,
 even when its UUID and profile fields are identical. It closes its metadata
 connection and asks the user to reopen the host; an existing terminal remains
-untouched. Successful legacy-key migration can update the chooser to the
-verified label mapping for the otherwise unchanged host in the same account.
+untouched.
 
 ### 1.3 Mac → Workspace
 
@@ -291,7 +290,7 @@ workspace. Connectivity is never tested by sending a create request.
 
 | ID | Evidence |
 |---|---|
-| T1 | `HostProfileStoreTests` (unchanged v1 file). Manual entry is the existing editor. |
+| T1 | `HostProfileStoreTests` (current snapshot round trip; version-1 file rejected). Manual entry is the existing editor. |
 | T2, T3, T5 | `NearbyDiscoveryTests` (validation, bounds, collisions, supersession, late and withdrawn answers, error kinds); browsing starts only in `NearbyMacsView` |
 | T4 | `ConnectDeviceTests` (port used, withdrawal, late updates, panel close) |
 | T6 | `HostConnectionDescriptorTests`, `ConnectionCodeTests`, `ConnectDeviceTests` round trip |

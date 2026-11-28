@@ -348,9 +348,6 @@ public final class RoamingAppModel {
   }
   /// SSH identities visible on this device, by name.
   public private(set) var identities: [SSHIdentityMetadata] = []
-  /// Older removals whose account was not recorded, requiring user review.
-  private(set) var keyDeletionReviews: [IdentityIntent] = []
-  private(set) var keyAccountReviews: [SSHIdentityMetadata] = []
   /// Invalidates reviewed host/key actions even after switching away and back.
   package private(set) var accountGeneration = 0
   /// Every identity, deleted ones included, by ID.
@@ -478,7 +475,7 @@ public final class RoamingAppModel {
   @ObservationIgnored
   private var closing: [UUID: Task<Void, Never>] = [:]
 
-  /// SSH identities: generation, import, migration and resolution.
+  /// SSH identities: generation, import and resolution.
   @ObservationIgnored
   public private(set) var identityStore: SSHIdentityStore!
   /// Opt-in CloudKit metadata sync, when the build is configured for it.
@@ -526,7 +523,6 @@ public final class RoamingAppModel {
       defaults: UITesting.defaults ?? .standard
     ),
     secrets: (any IdentitySecretStore)? = nil,
-    legacyKeys: (any LegacyKeySource)? = nil,
     cloud: (any ConnectionCloudDatabase)? = nil,
     savedPasswords: (any SavedPasswordStore)? = nil,
     settingsDefaults: UserDefaults? = nil
@@ -543,8 +539,7 @@ public final class RoamingAppModel {
     self.companionSettings = Self.loadCompanionSettings()
     self.identityStore = SSHIdentityStore(
       app: self,
-      secrets: secrets ?? IdentityKeychainConfiguration.secretStore(),
-      legacy: legacyKeys ?? IdentityKeychainConfiguration.legacyKeySource()
+      secrets: secrets ?? IdentityKeychainConfiguration.secretStore()
     )
     if let cloud = cloud ?? CloudKitConnectionDatabase.configured(),
       profile.cloudSync
@@ -599,14 +594,8 @@ public final class RoamingAppModel {
       )
       return
     }
-    // Version-1 labels move to stable identities before any new identity
-    // write or sync (spec.ssh-identity.md §9); interrupted identity
-    // operations resume.
-    if !connections.migration.completed || !connections.intents.isEmpty
-      || !connections.migration.pendingCleanup.isEmpty
-    {
-      identityStore.startRecovery()
-    }
+    // Interrupted identity operations resume.
+    if !connections.intents.isEmpty { identityStore.startRecovery() }
   }
 
   /// Installs a committed snapshot and invalidates prompts for hosts whose
@@ -802,18 +791,6 @@ public final class RoamingAppModel {
       $0.name.localizedStandardCompare($1.name) == .orderedAscending
     }
     if identities != self.identities { self.identities = identities }
-    let accountReviews = connections.identities
-      .filter {
-        connections.unverifiedKeychainIdentities?.contains($0.id) == true
-          && !$0.isDeleted
-      }
-      .sorted { $0.id.uuidString < $1.id.uuidString }
-    if accountReviews != keyAccountReviews {
-      keyAccountReviews = accountReviews
-    }
-    let deletions = connections.intents.filter(\.requiresDeletionReview)
-      .sorted { $0.id.uuidString < $1.id.uuidString }
-    if deletions != keyDeletionReviews { keyDeletionReviews = deletions }
     // `ConnectionSnapshot.identity(_:)` returns the first match.
     let index = Dictionary(
       connections.identities.map { ($0.id, $0) },
@@ -891,17 +868,14 @@ public final class RoamingAppModel {
   }
 
   /// A fallback or new-shell action belongs to the screen that offered it.
-  /// Validate before detaching anything, including after legacy recovery awaits.
+  /// Validate before detaching anything.
   func openOrdinarySSH(from screen: TerminalScreenModel) async {
     guard activeSession === screen, !screen.isClosed,
-      let selection = screen.selection
+      let prepared = screen.selection
     else { return }
     screen.actionError = nil
     do {
-      let prepared = try await ssh.prepare(selection)
-      guard activeSession === screen, !screen.isClosed, !Task.isCancelled else {
-        return
-      }
+      try ssh.checkCurrent(prepared)
       if let reference = prepared.identity {
         do { try identityStore.validate(reference) } catch {
           throw SSHAccessError.keyUnavailable(error)

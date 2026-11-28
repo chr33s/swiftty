@@ -17,8 +17,6 @@ public struct SSHKeysView: View {
   @State
   private var creating: KeyCreationMode?
   @State
-  private var deletionReview: LegacyKeyDeletionReview?
-  @State
   private var availability: [UUID: IdentityAvailability] = [:]
   @State
   private var orphans: [Orphan] = []
@@ -57,42 +55,6 @@ public struct SSHKeysView: View {
         }
       }
       .listRowBackground(Color.clear)
-      if !model.keyAccountReviews.isEmpty {
-        Section {
-          ForEach(model.keyAccountReviews) { identity in
-            IdentityAccountReviewRow(model: model, identity: identity)
-          }
-        } header: {
-          Text("Keys Needing Account Review", bundle: #bundle)
-        } footer: {
-          Text(
-            """
-            These older keys have no saved iCloud account. Restore a matching key \
-            in the current account to use it again. Metadata sync remains a \
-            separate choice.
-            """,
-            bundle: #bundle
-          )
-        }
-        .listRowBackground(Color.clear)
-      }
-      if !model.keyDeletionReviews.isEmpty {
-        Section {
-          ForEach(model.keyDeletionReviews) { intent in
-            LegacyKeyDeletionRow(model: model, intent: intent) {
-              deletionReview = $0
-            }
-          }
-        } header: {
-          Text("Key Removals Needing Review", bundle: #bundle)
-        } footer: {
-          Text(
-            "An interrupted removal has no saved account information. Review the matching key before authorizing removal from the current account.",
-            bundle: #bundle
-          )
-        }
-        .listRowBackground(Color.clear)
-      }
       if !orphans.isEmpty {
         Section {
           ForEach(orphans) { orphan in
@@ -136,10 +98,6 @@ public struct SSHKeysView: View {
     .adaptiveSheet(item: $creating) { mode in
       KeyCreationView(model: model, mode: mode) { _ in creating = nil }
         .macSheetFrame(width: 480, height: 460)
-    }
-    .adaptiveSheet(item: $deletionReview) { review in
-      LegacyKeyDeletionView(model: model, review: review)
-        .macSheetFrame(width: 540, height: 420)
     }
     .task(id: model.identities) { await reload() }
   }

@@ -33,12 +33,8 @@ public enum ConfigDiscovery {
         fileURLWithPath: (arguments[index + 1] as NSString).expandingTildeInPath
       )
     }
-    let candidates = [
-      defaultURL(environment: environment, home: home),
-      home.appendingPathComponent(".swiftty.jsonc"),
-      home.appendingPathComponent(".config/swiftty/config.json"),
-    ]
-    return candidates.first { FileManager.default.fileExists(atPath: $0.path) }
+    let url = defaultURL(environment: environment, home: home)
+    return FileManager.default.fileExists(atPath: url.path) ? url : nil
   }
 
   public static func load(

@@ -140,8 +140,6 @@ public struct IdentityIntent: Hashable, Sendable, Codable, Identifiable {
     case iCloudCopy(source: UUID)
     /// A new device-only copy that replaces `source`, then retires it.
     case withdraw(source: UUID)
-    /// A version-1 label key moving to a new UUID.
-    case migrateLegacy(label: String)
     /// Delete the identity's own Keychain item, after its tombstone.
     case deleteSecret
   }
@@ -203,35 +201,6 @@ public struct IdentityIntent: Hashable, Sendable, Codable, Identifiable {
     if case .withdraw = kind { return true }
     return false
   }
-
-  package var hasUnverifiedAccount: Bool {
-    requiresKeychainAccount && account == nil && keychainAccount == nil
-  }
-
-  /// Old creations with no account provenance may only be restored after
-  /// explicit review. Their host reassignment/deletion steps are not replayed.
-  package var canRestoreAfterAccountReview: Bool {
-    hasUnverifiedAccount && kind != .deleteSecret
-  }
-
-  package var requiresDeletionReview: Bool {
-    hasUnverifiedAccount && kind == .deleteSecret
-  }
-}
-
-/// Resumable version-1 label migration state (§9).
-public struct LegacyMigrationState: Hashable, Sendable, Codable {
-  /// One stable UUID per distinct label, persisted before any Keychain
-  /// write so a rerun reuses it.
-  public var labelMap: [String: UUID] = [:]
-  /// Legacy items to delete after their replacements are committed.
-  public var pendingCleanup: [String] = []
-  /// Labels whose legacy item was absent: hosts keep `.legacyKey`.
-  public var unresolved: [String] = []
-  /// Every referenced label has been processed (or recorded unresolved).
-  public var completed = true
-
-  package init() {}
 }
 
 /// Opt-in synchronization choices (§4.3). Both off by default.
@@ -283,7 +252,7 @@ public struct AccountPartition: Hashable, Sendable, Codable {
   public var retryAt: Date?
   public var attempts = 0
   /// Records displaced from the working set by another account's same-name
-  /// record. Optional for migration from the version-2 snapshot.
+  /// record. Absent until a record is displaced.
   package var cachedRecords: [String: CachedConnectionRecord]?
   /// Account-local profile order, retained while records are displaced.
   package var hostOrder: [UUID]?
@@ -315,7 +284,6 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
   /// local trust store afterwards so a failed write is retried, not lost.
   public var trustInbox: [String: KnownHostRecord] = [:]
   public var intents: [IdentityIntent] = []
-  public var migration = LegacyMigrationState()
   public var settings = SyncSettings()
   public var accounts: [String: AccountPartition] = [:]
   /// The CloudKit account local data is currently bound to, if any.
@@ -323,12 +291,9 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
   /// Last verified Keychain account, independent of metadata upload consent.
   /// Cleared on an account-change notification and refreshed before recovery.
   public var verifiedKeychainAccount: String?
-  /// Older local iCloud metadata whose owning account was never saved.
-  /// Explicit fingerprint/account review is required before use or upload.
-  package var unverifiedKeychainIdentities: Set<UUID>?
   /// Record name → owning account. iCloud identities acquire ownership when
   /// created, independently of metadata sync; other records acquire it when
-  /// published or received. Absent means local-only or awaiting account review.
+  /// published or received. Absent means local-only.
   public var scopes: [String: String] = [:]
 
   public init() {}
@@ -362,7 +327,6 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
     if recordName.hasPrefix("identity-"),
       let id = UUID(uuidString: String(recordName.dropFirst(9)))
     {
-      if unverifiedKeychainIdentities?.contains(id) == true { return false }
       if identity(id)?.storage == .iCloudKeychain,
         let scope = scopes[recordName]
       {
@@ -452,7 +416,7 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
     enqueue(Self.hostRecord(id), revision: revision)
   }
 
-  /// Replaces the visible host list, as a version-1 style save does.
+  /// Replaces the visible host list, keeping hidden hosts after it.
   public mutating func replaceVisibleHosts(_ next: [HostProfile]) {
     let keep = Set(next.map(\.id))
     for host in visibleHosts where !keep.contains(host.id) {
@@ -543,12 +507,8 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
 
 /// Atomic file storage for `ConnectionSnapshot` (§5): one file, written
 /// with a retained previous copy. Holds no secrets; still written with
-/// complete file protection where the platform provides it.
-///
-/// Version 1 (`{"version":1,"hosts":[…]}`) is read for migration only and
-/// its original bytes are kept as `hosts.v1.json` before the first upgraded
-/// write. Version 2 upgrades without changing its records. Version 3 keeps
-/// colliding account records; older builds reject it when loading.
+/// complete file protection where the platform provides it. Only the
+/// current snapshot version is read; any other version is rejected.
 public struct ConnectionStore: Sendable {
   public enum StoreError: Error, Hashable, Sendable {
     case tooLarge
@@ -587,11 +547,6 @@ public struct ConnectionStore: Sendable {
     fileURL.deletingPathExtension().appendingPathExtension("previous.json")
   }
 
-  /// The original version-1 file, kept after migration.
-  public var legacyURL: URL {
-    fileURL.deletingPathExtension().appendingPathExtension("v1.json")
-  }
-
   /// The committed snapshot. A missing file is an empty store; an
   /// unreadable one is an error, never defaults.
   public func loadSnapshot() throws(StoreError) -> ConnectionSnapshot {
@@ -613,7 +568,7 @@ public struct ConnectionStore: Sendable {
   }
 
   /// Validates and atomically writes `snapshot`, keeping the replaced file
-  /// as the previous copy and, once, the original version-1 bytes.
+  /// as the previous copy.
   public func commit(_ snapshot: ConnectionSnapshot) throws(StoreError) {
     let data = try Self.encode(snapshot)
     do {
@@ -624,11 +579,6 @@ public struct ConnectionStore: Sendable {
       )
       if let existing = try read(fileURL) {
         _ = try Self.decode(existing)
-        if Self.version(of: existing) == 1,
-          !manager.fileExists(atPath: legacyURL.path)
-        {
-          try write(existing, to: legacyURL)
-        }
         try write(existing, to: previousURL)
       }
       try write(data, to: fileURL)
@@ -720,67 +670,29 @@ public struct ConnectionStore: Sendable {
   package static func decode(_ data: Data) throws(StoreError) -> ConnectionSnapshot {
     guard data.count <= maxFileBytes else { throw .tooLarge }
     guard let version = version(of: data) else { throw .malformed }
-    switch version {
-    case 1: return migrated(try HostProfileStore.decode(data))
-    case 2, 3, ConnectionSnapshot.version:
-      let decoder = JSONDecoder()
-      decoder.dateDecodingStrategy = .iso8601
-      guard
-        let snapshot = try? decoder.decode(ConnectionSnapshot.self, from: data)
-      else { throw .malformed }
-      try validateCounts(snapshot)
-      // Hand-edited duplicates or invalid entries are skipped, as in v1;
-      // everything else must be valid.
-      var ids: Set<UUID> = []
-      var clean = snapshot
-      clean.version = ConnectionSnapshot.version
-      if version < 4 {
-        let unverified = snapshot.identities
-          .filter {
-            $0.storage == .iCloudKeychain && !$0.isDeleted
-              && snapshot.scopes[ConnectionSnapshot.identityRecord($0.id)]
-                == nil
-          }
-          .map(\.id)
-        if !unverified.isEmpty {
-          clean.unverifiedKeychainIdentities = Set(unverified)
-        }
-      }
-      if version == 2 {
-        for index in clean.intents.indices {
-          clean.intents[index].account =
-            snapshot.scopes[
-              ConnectionSnapshot.identityRecord(clean.intents[index].identityID)
-            ] ?? snapshot.boundAccount
-        }
-      }
-      clean.hosts = snapshot.hosts.filter {
-        $0.isValid && ids.insert($0.id).inserted
-      }
-      guard
-        (snapshot.identities + snapshot.cachedIdentities).allSatisfy(\.isValid),
-        snapshot.cachedHosts.allSatisfy(\.isValid),
-        snapshot.accounts.values.allSatisfy({ partition in
-          partition.cachedRecords?.allSatisfy { $0.value.matches(name: $0.key) }
-            ?? true
-        })
-      else { throw .malformed }
-      return clean
-    default: throw .unsupportedVersion(version)
+    guard version == ConnectionSnapshot.version else {
+      throw .unsupportedVersion(version)
     }
-  }
-
-  /// A version-1 host list as a snapshot awaiting label migration. Host
-  /// UUIDs, endpoints, names and password selection are preserved.
-  package static func migrated(_ hosts: [HostProfile]) -> ConnectionSnapshot {
-    var snapshot = ConnectionSnapshot()
-    snapshot.hosts = hosts
-    for host in hosts { snapshot.hostRevisions[host.id] = snapshot.tick() }
-    let labels = hosts.compactMap {
-      if case .legacyKey(let label) = $0.auth { return label }
-      return nil
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    guard
+      var snapshot = try? decoder.decode(ConnectionSnapshot.self, from: data)
+    else { throw .malformed }
+    try validateCounts(snapshot)
+    // Hand-edited duplicates or invalid hosts are skipped; everything else
+    // must be valid.
+    var ids: Set<UUID> = []
+    snapshot.hosts = snapshot.hosts.filter {
+      $0.isValid && ids.insert($0.id).inserted
     }
-    snapshot.migration.completed = labels.isEmpty
+    guard
+      (snapshot.identities + snapshot.cachedIdentities).allSatisfy(\.isValid),
+      snapshot.cachedHosts.allSatisfy(\.isValid),
+      snapshot.accounts.values.allSatisfy({ partition in
+        partition.cachedRecords?.allSatisfy { $0.value.matches(name: $0.key) }
+          ?? true
+      })
+    else { throw .malformed }
     return snapshot
   }
 }

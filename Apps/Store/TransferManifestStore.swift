@@ -4,14 +4,15 @@ import Foundation
 import SessionCore
 import Synchronization
 
-/// Non-secret transfer checkpoints, one bounded JSON file per manifest.
+/// Non-secret transfer checkpoints, one bounded owned JSON envelope per
+/// manifest.
 package struct TransferManifestStore: Sendable {
   package let directory: URL
-  package var owner: HostDataOwner?
+  package var owner: HostDataOwner
 
   package init(
     directory: URL,
-    owner: HostDataOwner? = nil
+    owner: HostDataOwner
   ) {
     self.directory = directory
     self.owner = owner
@@ -75,19 +76,14 @@ package struct TransferManifestStore: Sendable {
 
   private func write(_ manifest: TransferManifest) throws {
     // Check progress and the complete encoded envelope before touching disk.
-    let data: Data
-    if let owner {
-      let encoder = JSONEncoder()
-      encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-      data = try encoder.encode(
-        Envelope(version: 1, owner: owner, manifest: manifest)
-      )
-      guard manifest.hasValidProgress,
-        data.count <= TransferManifest.maxEncodedBytes
-      else { throw StoreError.invalidCheckpoint }
-    } else {
-      data = try manifest.encoded()
-    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let data = try encoder.encode(
+      Envelope(version: 1, owner: owner, manifest: manifest)
+    )
+    guard manifest.hasValidProgress,
+      data.count <= TransferManifest.maxEncodedBytes
+    else { throw StoreError.invalidCheckpoint }
     try FileManager.default.createDirectory(
       at: directory,
       withIntermediateDirectories: true
@@ -102,15 +98,13 @@ package struct TransferManifestStore: Sendable {
     try? FileManager.default.removeItem(at: url(for: id))
   }
 
-  /// Unbound callers inspect all records (including legacy store tests). The
-  /// browser always supplies an owner and receives only that owner's transfers.
+  /// This owner's transfers only.
   package func loadAll() -> [TransferManifest] {
-    checkpoints().filter { owner == nil || $0.owner == owner }.map(\.manifest)
+    checkpoints().filter { $0.owner == owner }.map(\.manifest)
   }
 
   package func recoverable() -> [SavedTransfer] {
-    guard let owner else { return [] }
-    return checkpoints().filter { $0.canRecover(for: owner) }
+    checkpoints().filter { $0.canRecover(for: owner) }
   }
 
   /// Claim only the exact checkpoint the user reviewed. A second browser cannot
@@ -120,7 +114,7 @@ package struct TransferManifestStore: Sendable {
     Self.mutations.lock()
     defer { Self.mutations.unlock() }
     guard !Self.active.withLock({ $0.contains(useKey(reviewed.id)) }),
-      let owner, reviewed.canRecover(for: owner), manifest.id == reviewed.id,
+      reviewed.canRecover(for: owner), manifest.id == reviewed.id,
       checkpoint(at: url(for: reviewed.id)) == reviewed
     else { throw StoreError.changedOwner }
     try write(manifest)
@@ -137,23 +131,11 @@ package struct TransferManifestStore: Sendable {
   }
 
   private func checkpoint(at file: URL) -> SavedTransfer? {
-    guard let data = read(file) else { return nil }
-    if let envelope = try? JSONDecoder().decode(Envelope.self, from: data) {
-      guard envelope.version == 1, envelope.manifest.hasValidProgress else {
-        return nil
-      }
-      return SavedTransfer(owner: envelope.owner, manifest: envelope.manifest)
-    }
-    // A corrupt/newer owned envelope must never downgrade to an unowned record.
-    if let object = try? JSONSerialization.jsonObject(with: data)
-      as? [String: Any],
-      object["version"] != nil || object["owner"] != nil
-        || object["manifest"] != nil
-    {
-      return nil
-    }
-    guard let manifest = try? TransferManifest.decode(data) else { return nil }
-    return SavedTransfer(owner: nil, manifest: manifest)
+    guard let data = read(file),
+      let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+      envelope.version == 1, envelope.manifest.hasValidProgress
+    else { return nil }
+    return SavedTransfer(owner: envelope.owner, manifest: envelope.manifest)
   }
 
   /// Metadata and reads use one descriptor, including regular-file aliases.

@@ -87,14 +87,9 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     await server.shutdown()
   }
 
-  @Test(
-    arguments: ["legacy", "localBinding"],
-    ["upload", "download", "completedDownload"]
-  )
-  func oldTransfersRequireReviewBeforeRecovery(
-    origin: String,
-    direction: String
-  ) async throws {
+  @Test(arguments: ["upload", "download", "completedDownload"])
+  func localTransfersRequireReviewBeforeRecovery(direction: String) async throws
+  {
     defer { try? FileManager.default.removeItem(at: directory) }
     let model = app(secrets: InMemoryIdentitySecretStore())
     let server = try await TestSSHServer.start()
@@ -147,7 +142,7 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     }
     let store = TransferManifestStore(
       directory: root.appendingPathComponent("manifests"),
-      owner: origin == "legacy" ? nil : localOwner
+      owner: localOwner
     )
     try store.save(manifest)
     await select("account-a", in: model)

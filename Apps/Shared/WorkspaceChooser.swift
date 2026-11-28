@@ -114,8 +114,6 @@ final class WorkspaceChooserModel {
     }
     if let service { return service }
     let navigationHost = NavigationHost(id: host.id, name: host.nickname)
-    // A successful legacy migration reconciles context. A later connection
-    // must use that selection rather than the initial legacy description.
     let connector =
       connector
       ?? RoamingAttentionConnector(
@@ -133,7 +131,7 @@ final class WorkspaceChooserModel {
         )
       )
     }
-    guard !closed, !Task.isCancelled, checkSelection(afterAuthentication: true)
+    guard !closed, !Task.isCancelled, checkSelection()
     else {
       await metadata.close()
       throw .other(String(localized: "Cancelled.", bundle: #bundle))
@@ -250,14 +248,7 @@ final class WorkspaceChooserModel {
 
   /// A chooser never reinterprets a retained UUID as a new account's host.
   /// Invalid selections require reopening; close only this metadata service.
-  private func checkSelection(afterAuthentication: Bool = false) -> Bool {
-    if afterAuthentication, context.original == host,
-      let migrated = model.hostAfterLegacyMigration(context),
-      migrated.auth != host.auth
-    {
-      host = migrated
-      context = model.hostMutationContext(for: migrated)
-    }
+  private func checkSelection() -> Bool {
     guard context.original == host, model.hostMutationIsCurrent(context) else {
       close()
       rows = []

@@ -100,61 +100,6 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     model.close()
   }
 
-  @Test(arguments: ["unchanged", "superseded", "cancelled", "account"])
-  func delayedTerminalShellActionKeepsItsScreenAndMigration(
-    change: String
-  ) async throws {
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let secrets = SuspendedIdentitySecrets()
-    let key = IdentitySecret(.init())
-    let model = app(
-      secrets: secrets,
-      legacy: InMemoryLegacyKeySource(keys: ["phone": key.ed25519PrivateKey!])
-    )
-    await select("account-a", in: model)
-    let host = HostProfile(
-      nickname: "A",
-      host: "a.local",
-      username: "me",
-      auth: .legacyKey(label: "phone")
-    )
-    #expect(try model.save(host))
-    #expect(model.commitConnections { $0.migration.completed = false })
-    model.open(host)
-    let original = try #require(model.activeSession)
-    await secrets.suspendNextRead()
-    let action = Task { await model.openOrdinarySSH(from: original) }
-    await secrets.waitForRead()
-    switch change {
-    case "superseded":
-      model.open(
-        HostProfile(nickname: "New", host: "new.local", username: "me")
-      )
-    case "cancelled": action.cancel()
-    case "account": await select("account-b", in: model)
-    default: break
-    }
-    let active = model.activeSession
-    await secrets.resumeRead()
-    await action.value
-    if change == "unchanged" {
-      #expect(model.activeSession !== original)
-      #expect(model.activeSession?.kind == .ordinarySSH)
-      #expect(model.activeSession?.host.auth.identityID != nil)
-      #expect(
-        model.activeSession?.host.auth.identityID
-          == model.hosts.first?.auth.identityID
-      )
-    } else {
-      #expect(model.activeSession === active)
-      #expect(active?.isClosed == false)
-      if change == "account" { #expect(original.actionError != nil) }
-    }
-    #expect(model.pendingTrust == nil)
-    #expect(model.pendingPassword == nil)
-    model.close()
-  }
-
   #if os(macOS)
   @Test(arguments: ["unchanged", "account", "key"])
   func retainedTerminalFallbackDoesNotAdoptAReplacementIdentity(

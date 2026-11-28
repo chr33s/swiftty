@@ -96,12 +96,6 @@ extension ConnectionSnapshot {
   /// Call before applying an account's record. Never compare its revision,
   /// tombstone or conflict against a different account's same-name record.
   package mutating func activateRecord(_ name: String, for account: String) {
-    if name.hasPrefix("identity-"),
-      let id = UUID(uuidString: String(name.dropFirst(9))),
-      unverifiedKeychainIdentities?.contains(id) == true
-    {
-      return
-    }
     if let previous = scopes[name], previous != account {
       if let record = takeRecord(name) {
         var partition = accounts[previous] ?? AccountPartition()

@@ -216,11 +216,14 @@ extension MainActorIntegrationTests {
       defer { defaults.removePersistentDomain(forName: suite) }
       let store = SessionResumeStore(defaults: defaults)
       let id = SessionID.random()
-      store.set(id, for: host.id)
-      #expect(store.sessionID(for: host.id) == id)
-      #expect(store.all() == [host.id: id])
-      store.set(nil, for: host.id)
-      #expect(store.sessionID(for: host.id) == nil)
+      let owner = HostDataOwner(host: host, account: nil)
+      store.set(id, for: owner)
+      #expect(store.sessionID(for: owner) == id)
+      #expect(
+        store.sessionID(for: HostDataOwner(host: host, account: "a")) == nil
+      )
+      store.set(nil, for: owner)
+      #expect(store.sessionID(for: owner) == nil)
     }
 
     @Test

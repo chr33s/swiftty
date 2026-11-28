@@ -218,11 +218,10 @@ final class SFTPBrowserModel {
       var prepared: TransferManifest?
       do {
         guard let app else { throw SSHAccessError.cancelled }
-        let current = try await app.ssh.prepare(selection)
-        guard ownsPreparation(lifetime), HostDataOwner(current) == owner else {
+        try app.ssh.checkCurrent(selection)
+        guard ownsPreparation(lifetime), HostDataOwner(selection) == owner else {
           throw SSHAccessError.cancelled
         }
-        selection = current
         let manifest = try await TransferRecovery.prepare(
           reviewed.manifest,
           staging: staging,
@@ -323,13 +322,8 @@ final class SFTPBrowserModel {
     }
     do {
       guard let app else { throw SSHAccessError.cancelled }
-      let prepared = try await app.ssh.prepare(selection)
-      guard generation == self.generation, !isClosed, !Task.isCancelled else {
-        return
-      }
-      // Retain migration before sign-in suspends, and never let an obsolete
-      // connection attempt overwrite a newer presentation's selection.
-      selection = prepared
+      let prepared = selection
+      try app.ssh.checkCurrent(prepared)
       let connection: SSHConnection
       if let connectSSH {
         connection = try await connectSSH()

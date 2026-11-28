@@ -167,43 +167,4 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     #expect(try await secrets.storedIdentities(policy: .iCloudKeychain) == [id])
   }
 
-  @Test(arguments: [false, true])
-  func legacyUnboundCreationsNeedExplicitAccountReview(
-    withdrawal: Bool
-  ) async throws {
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let secrets = InMemoryIdentitySecretStore()
-    let cloud = FakeCloud()
-    let model = app(secrets: secrets, cloud: cloud)
-    let key = IdentitySecret(.init())
-    let id = UUID()
-    let policy: IdentityStoragePolicy =
-      withdrawal ? .deviceOnly : .iCloudKeychain
-    try await secrets.add(key, id: id, policy: policy)
-    let intent = IdentityIntent(
-      id: UUID(),
-      identityID: id,
-      kind: withdrawal ? .withdraw(source: UUID()) : .generate,
-      policy: policy,
-      name: "Legacy pending",
-      publicKey: key.publicKeyLine,
-      reassign: [],
-      stage: .secretWritten,
-      createdAt: .now
-    )
-    #expect(model.commitConnections { $0.intents.append(intent) })
-    await model.identityStore.recover()
-    #expect(model.identities.isEmpty)
-    #expect(model.connections.intents == [intent])
-    #expect(await model.identityStore.orphans().map(\.id) == [id])
-    try await model.identityStore.adoptOrphan(
-      id,
-      policy: policy,
-      name: "Reviewed"
-    )
-    #expect(model.identities.map(\.id) == [id])
-    #expect(model.connections.intents.isEmpty)
-    #expect(!model.connections.settings.metadataSync)
-  }
-
 }

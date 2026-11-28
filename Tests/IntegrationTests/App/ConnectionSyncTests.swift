@@ -131,7 +131,6 @@ extension MainActorIntegrationTests {
             .appendingPathComponent("hosts.json")
         ),
         secrets: InMemoryIdentitySecretStore(),
-        legacyKeys: InMemoryLegacyKeySource(),
         cloud: cloud
       )
       model.load()

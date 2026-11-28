@@ -78,26 +78,19 @@ struct ConnectionAccountCacheTests {
   }
 
   @Test
-  func versionTwoLoadsAndNextWritePreservesAccountCaches() throws {
+  func reloadAndNextWritePreservesAccountCaches() throws {
     var original = ConnectionSnapshot()
     original.upsertHost(host())
     original.settings.metadataSync = true
     ConnectionSyncCoordinator.bind(&original, to: "account-a")
-    var json = try #require(
-      JSONSerialization.jsonObject(with: ConnectionStore.encode(original))
-        as? [String: Any]
-    )
-    json["version"] = 2
-    var migrated = try ConnectionStore.decode(
-      JSONSerialization.data(withJSONObject: json)
-    )
-    #expect(migrated.version == ConnectionSnapshot.version)
-    #expect(migrated.hosts == original.hosts)
-    #expect(migrated.accounts == original.accounts)
+    var reloaded = try ConnectionStore.decode(ConnectionStore.encode(original))
+    #expect(reloaded.version == ConnectionSnapshot.version)
+    #expect(reloaded.hosts == original.hosts)
+    #expect(reloaded.accounts == original.accounts)
     let name = ConnectionSnapshot.hostRecord(original.hosts[0].id)
-    migrated.activateRecord(name, for: "account-b")
-    #expect(migrated.hosts.isEmpty)
-    let encoded = try ConnectionStore.encode(migrated)
+    reloaded.activateRecord(name, for: "account-b")
+    #expect(reloaded.hosts.isEmpty)
+    let encoded = try ConnectionStore.encode(reloaded)
     #expect(ConnectionStore.version(of: encoded) == ConnectionSnapshot.version)
     var restored = try ConnectionStore.decode(encoded)
     restored.selectAccount("account-a")

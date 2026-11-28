@@ -3,18 +3,14 @@ import Foundation
 /// How a saved host authenticates. A *reference* only: secrets live in
 /// the Keychain or are prompted for, never in a `HostProfile`.
 ///
-/// Version 2 encodes `{"type": …}` explicitly (spec.ssh-identity.md §5).
-/// The version-1 synthesized shape is read for migration only, and an
-/// unknown variant written by a newer build is preserved verbatim.
+/// Encoded as `{"type": …}` (spec.ssh-identity.md §5). An unknown variant
+/// written by a newer build is preserved verbatim.
 public enum AuthMethodReference: Hashable, Sendable, Codable {
   /// Prompt for a password at connect time; nothing is stored here.
   case password
   /// A reusable SSH identity, by stable UUID. Renaming the identity never
   /// changes this reference.
   case key(identityID: UUID)
-  /// A version-1 label awaiting migration or explicit repair. Never
-  /// resolves to a credential and never creates a key.
-  case legacyKey(label: String)
   /// A variant this build does not understand, kept for round-tripping.
   case unsupported(JSONValue)
 
@@ -24,38 +20,19 @@ public enum AuthMethodReference: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case type, identity, label
-    // Version-1 synthesized enum keys.
-    case password, keychainKey
+    case type, identity
   }
 
   public init(from decoder: any Decoder) throws {
     let raw = try JSONValue(from: decoder)
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    if let type = try? container.decode(String.self, forKey: .type) {
-      switch type {
-      case "password": self = .password
-      case "key":
-        self = .key(
-          identityID: try container.decode(UUID.self, forKey: .identity)
-        )
-      case "legacyKey":
-        self = .legacyKey(
-          label: try container.decode(String.self, forKey: .label)
-        )
-      default: self = .unsupported(raw)
-      }
-      return
-    }
-    if container.contains(.password) {
-      self = .password
-    } else if let legacy = try? container.nestedContainer(
-      keyedBy: CodingKeys.self,
-      forKey: .keychainKey
-    ), let label = try? legacy.decode(String.self, forKey: .label) {
-      self = .legacyKey(label: label)
-    } else {
-      self = .unsupported(raw)
+    switch try? container.decode(String.self, forKey: .type) {
+    case "password": self = .password
+    case "key":
+      self = .key(
+        identityID: try container.decode(UUID.self, forKey: .identity)
+      )
+    default: self = .unsupported(raw)
     }
   }
 
@@ -70,9 +47,6 @@ public enum AuthMethodReference: Hashable, Sendable, Codable {
     case .key(let id):
       try container.encode("key", forKey: .type)
       try container.encode(id, forKey: .identity)
-    case .legacyKey(let label):
-      try container.encode("legacyKey", forKey: .type)
-      try container.encode(label, forKey: .label)
     case .unsupported: break
     }
   }
@@ -126,13 +100,11 @@ public struct HostProfile: Hashable, Sendable, Codable, Identifiable {
     case invalidHost
     case invalidPort
     case invalidUsername
-    case invalidKeyLabel
   }
 
   public static let maxNicknameLength = 64
   public static let maxHostLength = 253
   public static let maxUsernameLength = 64
-  public static let maxKeyLabelLength = 64
 
   public var id: UUID
   public var nickname: String
@@ -172,11 +144,6 @@ public struct HostProfile: Hashable, Sendable, Codable, Identifiable {
     guard !username.isEmpty, username.utf8.count <= Self.maxUsernameLength,
       Self.isPrintable(username, allowSpaces: false), !username.hasPrefix("-")
     else { throw .invalidUsername }
-    if case .legacyKey(let label) = auth {
-      guard !label.isEmpty, label.count <= Self.maxKeyLabelLength,
-        Self.isPrintable(label, allowSpaces: true)
-      else { throw .invalidKeyLabel }
-    }
   }
 
   public var isValid: Bool { (try? validate()) != nil }

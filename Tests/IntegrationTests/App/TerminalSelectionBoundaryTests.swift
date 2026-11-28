@@ -10,7 +10,7 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     arguments: [false, true],
     [
       "screenAccount", "controllerAccount", "screenKey", "controllerKey",
-      "unchanged", "rename", "unsaved", "legacy", "backgroundMigration",
+      "unchanged", "rename", "unsaved",
     ]
   )
   func terminalSignInKeepsItsOriginalSelection(
@@ -19,13 +19,7 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
   ) async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
     let secrets = InMemoryIdentitySecretStore()
-    let legacyKey = IdentitySecret(.init())
-    let model = app(
-      secrets: secrets,
-      legacy: InMemoryLegacyKeySource(keys: [
-        "phone": legacyKey.ed25519PrivateKey!
-      ])
-    )
+    let model = app(secrets: secrets)
     await select("account-a", in: model)
     let identity = try await model.identityStore.generate(
       name: "A",
@@ -36,20 +30,15 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     let server = try await TestSSHServer.start(authorizedKeys: [
       NIOSSHPrivateKey(ed25519Key: original.ed25519PrivateKey!).publicKey,
       NIOSSHPrivateKey(ed25519Key: replacement.ed25519PrivateKey!).publicKey,
-      NIOSSHPrivateKey(ed25519Key: legacyKey.ed25519PrivateKey!).publicKey,
     ])
-    let legacy = change == "legacy" || change == "backgroundMigration"
     let host = HostProfile(
       nickname: "A",
       host: "127.0.0.1",
       port: server.port,
       username: TestSSHServer.username,
-      auth: legacy ? .legacyKey(label: "phone") : .key(identityID: identity.id)
+      auth: .key(identityID: identity.id)
     )
     if change != "unsaved" { #expect(try model.save(host)) }
-    if legacy {
-      #expect(model.commitConnections { $0.migration.completed = false })
-    }
     if shell {
       model.open(host, kind: .ordinarySSH)
     } else {
@@ -70,7 +59,6 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
         server.hostKeyLine,
         for: server.identity
       )
-      if change == "backgroundMigration" { await model.identityStore.recover() }
       if change.hasPrefix("controller") { createController() }
       if change.hasSuffix("Account") { await select("account-b", in: model) }
       if change.hasSuffix("Account") || change.hasSuffix("Key") {
