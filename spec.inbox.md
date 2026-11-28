@@ -441,44 +441,44 @@ never keyed by program name or message.
 Enabling an inbox subscription commits only after its initial page succeeds.
 Disabling a subscription is idempotent and does not require a page budget.
 
-### 3.5 Native macOS UI
+### 3.5 Native macOS UI: one inbox
 
-- **Toolbar:** the SwiftMux window's toolbar shows the Needs-you badge.
-  This inbox shows only this Mac's attention; other Macs' attention is in
-  the Remote Hosts window's roaming inbox (§3.6).
-- **Popover:** lists items as sanitized plain text, never markup or links.
-  Showing an item marks it seen.
-- **Open in Pane:**
-  - For a pane in the window's own workspace, it focuses that pane.
-  - For another workspace, it uses `switchWorkspace`.
-  - If that workspace's lease is held elsewhere, it asks first and then uses
-    `takeover`.
-- **Mark Reviewed:** offered for failures and results only.
-- **Snooze:** a waiting request has a Snooze menu: 15 minutes, 1 hour or
-  tomorrow at 9:00 (local time), calculated when the choice is activated and
-  sent as `snooze(ref, until:)`. A snoozed
-  row shows "Snoozed until …", sorts after unsnoozed items and offers
-  **Unsnooze** (`until: nil`). The badge already excludes snoozed requests
-  (§3.2).
-- **Paging:** the window reads the first page (100 rows) of `needsYou` and
-  `results`. **Load More** follows each section's `nextCursor`. A reload
-  (subscribe, `resync`, stale item) starts again from the first page.
-- **Failures are always shown.** `markSeen`, `snooze`, `markReviewed`,
-  `inbox` paging, `locateAttention`, `switchWorkspace` and `takeover`
-  report failures. A failure appears as a line in the popover while it is
-  open. Once it has closed, a user-initiated command shows an alert, and a
-  background one (subscribe, reload, mark seen on display) waits for the
-  next time the popover opens.
-  - A reply of `stale` or `missing` drops the item and rereads the inbox:
-    "The program has already moved on from this request." /
-    "This item is no longer available."
-  - `leaseHeld` from `switchWorkspace` means another frontend attached in
-    the meantime, so the takeover prompt is shown.
-  - `staleRevision` from `takeover` means the lease moved while the user
-    was deciding. Nothing is taken over, and the prompt is shown again for
-    the new generation ("Control of workspace … changed while you were
-    deciding").
-  - The pane is focused only after the switch or takeover succeeded.
+The native app has one attention inbox, `AppInbox`: one model
+(`RoamingInboxModel`) and one view (`AttentionInboxView`), shared with the
+roaming clients (§3.6). It lists this Mac's workspaces beside every saved
+remote host, keyed by `(host, service epoch, occurrence)`.
+
+- **This Mac** is a `LocalAttentionSource`: the host "This Mac" (the
+  per-install host ID, §4.4) read through the durable gateway's attention
+  requests (§3.7, `GatewayAttentionService`). It never prompts, so every
+  refresh reads it. Its items come from several workers on one page, each
+  naming its own service epoch.
+- **Remote hosts** join once the saved-hosts model exists: it is created on
+  first use (the Remote Hosts window, or showing the inbox), so a launch
+  that never looks at the inbox touches neither the Keychain nor CloudKit.
+  Showing the inbox reads every host again without prompting for a
+  password.
+- **Where it is shown.** Every workspace window's toolbar (or sidebar)
+  inbox button shows the shared needs-you badge and opens the shared view
+  in a popover. The Remote Hosts window's toolbar shows the same view and
+  model. There is no other inbox UI.
+- **Updates.** Each window keeps a lease-free `subscribeInbox` on its
+  worker; an `inbox` update only prompts a coalesced (100 ms) reread of
+  this Mac's inbox. Workspaces without a window are reread whenever the
+  inbox is shown. Remote hosts have no push delivery.
+- **Rows** show untrusted text as plain text, never markup or links. The
+  context menu offers Snooze, Unsnooze and Mark Reviewed (failures and
+  results only), sent to the entry's own host. A host whose read fails
+  shows its own reason (an older gateway: "Update required…"); the others
+  still list.
+- **Opening an entry follows its link.** One of this Mac's opens through
+  `AttentionLinkRouter`, the same navigator as a `swiftty://` link naming
+  this Mac, with intent `reveal`: the exact occurrence is checked through
+  the gateway, then `WorkspaceCoordinator.reveal` shows the pane in the
+  window holding its workspace (or attaches a new one). A workspace held
+  elsewhere is taken over only after the user confirms, tied to the lease
+  generation they saw, and asked again if it moved. A remote entry opens
+  in the Remote Hosts window's navigator (§3.6).
 - **Never an approval channel.** Opening an item never types into the pane;
   OSC 7501 is status only.
 
@@ -511,7 +511,8 @@ so reading never needs an attachment or a writer lease.
   `RoamingTarget.reveal(session, target)`. Replacing this device's own
   attachment is not treated as a takeover.
 - **Multi-host inbox (`RoamingInboxModel`).** It fetches the needs-you and
-  results sections from every configured Mac and keys entries by
+  results sections from every configured Mac (and, in the native Mac app,
+  this Mac's own, §3.5) and keys entries by
   `(host, service epoch, occurrence)`. A host that fails shows its own
   error; the others still load. It refreshes when a scene becomes active
   and on pull-to-refresh. The background refresh skips password hosts so
@@ -522,6 +523,39 @@ so reading never needs an attachment or a writer lease.
   occurrence is checked and a held workspace asks for takeover. The
   context menu offers Snooze 1 Hour, Unsnooze, and Mark Reviewed (failures
   and results only).
+
+### 3.7 Gateway attention requests (native control)
+
+The durable gateway answers attention metadata for native control
+(`GatewayControlCommand.attention(GatewayAttentionRequest)`), without a
+lease, across every workspace's worker:
+
+| Request | Reply |
+|---|---|
+| `inbox(InboxQuery)` | `inbox(InboxPage)`: one page merged across workers, newest first, no next cursor |
+| `locate(ref)` | `location(AttentionLocation)`; `missing` when no worker holds the reference's epoch |
+| `markSeen(ref)`, `snooze(ref, until:)`, `markReviewed(ref)` | `acknowledged`; `notFound` when no worker holds the epoch |
+
+- **Routing.** Each worker has its own service epoch (kept across a live
+  migration). The gateway sends a reference only to the worker whose epoch
+  it names, over that worker's lease-free control client
+  (`GatewayWorkerControls`: local transport, observer role, dropped when
+  the worker is replaced or its workspace ends). The roaming host uses the
+  same clients.
+- **Epoch check.** `AttentionService.serviceEpoch(for:)` is the instance
+  that would answer a reference. A one-instance service answers
+  `serviceEpoch()`; `GatewayAttentionService` answers the reference's own
+  epoch, because the gateway's routing is that check.
+- **Live-upgrade compatibility.** The gateway advertises
+  `GatewayControlFeatures` in `welcome(version:gateway:features:)`. An older
+  gateway's welcome has no `features` field, which decodes as none, and
+  older clients ignore the field. A client sends `attention` only to a
+  gateway advertising `.attention`; otherwise it fails
+  `incompatibleVersion` with "Update required: …" and sends nothing (an
+  older gateway would refuse the unknown request by closing the control
+  connection). The navigator shows that as `unavailable`.
+- **`swmux inbox`** lists this Mac's items and resolves each one the same
+  way.
 
 ## 4. Deep links and navigation
 
@@ -596,7 +630,8 @@ A link never supplies an endpoint to connect to.
    so a late result is dropped.
 
 `MuxNavigationSMX.SMXAttentionService` maps the navigator onto `MuxConnection`
-commands.
+commands; `GatewayAttentionService` maps it onto the gateway's attention
+requests (§3.7).
 
 ### 4.4 Platform routing
 
@@ -644,8 +679,9 @@ every piece is generated from configuration and can be checked locally.
   - `AttentionLinkRouter` shows each state as an `NSAlert`.
   - `MuxWorkspaceController.reveal(pane:tab:)` focuses the pane.
   - A per-install "This Mac" host ID is kept in UserDefaults. A link whose
-    locator names that host ID is still declined ("not available yet"):
-    the gateway does not resolve attention references.
+    locator names that host ID resolves through the durable gateway
+    (§3.7) in `AttentionLinkRouter`; local inbox entries open the same way
+    (§3.5).
   - Every other link opens **Window › Remote Hosts** (⌘⇧R), the native
     app's roaming client (`RemoteHostsWindow.swift`), and resolves through
     its saved remote hosts (or asks for one) with the same shared
@@ -714,14 +750,21 @@ These suites all pass with `mise exec -- swift test`:
   - lease held elsewhere;
   - final drain;
   - slow-subscriber resync.
-- **`MuxInboxUITests`:**
-  - badge, open marks seen, review clears results;
-  - snooze hides a request from the badge and unsnooze restores it;
-  - stale and missing items are reported and dropped;
-  - Load More reads past the first page;
-  - a takeover refused with `staleRevision` asks again, then focuses the
-    pane;
-  - snooze choices, error wording and paging cursors.
+- **`MuxInboxUITests`:** the workspace window shows the app's one inbox
+  and its badge; revealing through the navigator in a detached window
+  offers a takeover (never silently) or reattaches once the lease is free.
+- **One inbox and gateway attention:**
+  - `RoamingInboxTests.localAndRemoteEntriesShareOneInbox`: this Mac's
+    entries (several epochs) beside a remote host's, one count, actions
+    sent to the entry's host, a local failure kept to this Mac;
+  - `GatewayControlTests`: a real worker's request is listed, located
+    (workspace, pane, lease held elsewhere) and marked seen through native
+    control; another epoch is missing;
+  - `GatewayControlConnectionTests`: an older gateway (no features) is sent
+    no attention request and fails "update required"; a mismatched reply
+    is rejected;
+  - `GatewayAdapterTests` (MuxNavigationTests): a local link resolves and
+    opens through the gateway; an older gateway shows "update required".
 - **`RemoteAttentionTests`:**
   - the inbox is read, marked seen and snoozed over bootstrap with no
     lease taken; a request cannot be reviewed away;
@@ -743,12 +786,10 @@ These suites all pass with `mise exec -- swift test`:
     re-requests the grid after another client resized;
   - `CompanionBridgeTests`: re-enabling sharing accepts the active session's
     observation;
-  - `MuxInboxUITests`: a page read before a removal never resurrects the
-    item; a late layout event for the previous workspace is ignored; a
-    refused attach keeps the current window and closes its connection; a
-    window detached by a takeover does not own its workspace, and revealing
-    there offers a takeover (never silently) or reattaches once the lease is
-    free.
+  - `MuxInboxUITests`: a late layout event for the previous workspace is
+    ignored; a refused attach keeps the current window and closes its
+    connection; a window detached by a takeover does not own its
+    workspace.
 - **Third review regressions:**
   - `RemoteAttentionTests`: reattaching mid-input never delivers an
     operation twice. It fails 5 of 5 runs without the fix.
@@ -760,8 +801,6 @@ These suites all pass with `mise exec -- swift test`:
     and back-to-back pastes.
   - `TerminalFrontendTests`: switching to the current workspace keeps panes
     live.
-  - `MuxInboxUITests`: inbox Open in a detached window reattaches after
-    confirmation.
 - **Second review regressions:**
   - `LedgerTests`: reserved operations count against the limit; an empty
     ledger admits a maximal paste; unsent operations are abandoned for a new
@@ -796,6 +835,9 @@ These suites all pass with `mise exec -- swift test`:
 
 **Manual smoke test:** with the durable helpers installed and a roaming
 configuration, `swifttyd status` succeeds through the gateway's control socket.
+With a signed private gateway (`Scripts/durable-fixture.py`), two workspaces
+reporting OSC 7501 status are listed by `swmux inbox`, each resolved to its
+own workspace and pane.
 
 `Scripts/build-platforms.sh` builds every app target and records the
 associated domains each one was given. `Scripts/make-aasa.sh --check`

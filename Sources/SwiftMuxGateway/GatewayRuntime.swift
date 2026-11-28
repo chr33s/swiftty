@@ -17,6 +17,8 @@ package actor GatewayRuntime {
   /// Told when a workspace's processes moved to another worker, so direct
   /// worker clients (the roaming host's) reconnect to it.
   private var migrationHandler: (@Sendable (WorkspaceID) async -> Void)?
+  /// Lease-free worker control clients for workspace-wide requests.
+  private let workers = GatewayWorkerControls()
   private var monitor: Task<Void, Never>?
   private var closed = false
   package private(set) var failure: MuxError?
@@ -290,6 +292,66 @@ package actor GatewayRuntime {
     }
   }
 
+  // MARK: Worker control (no lease)
+
+  /// Runs `command` on `workspace`'s worker over its lease-free control
+  /// client (local transport, observer role).
+  package func workerControl(
+    _ command: MuxCommand,
+    in workspace: WorkspaceID
+  ) async -> MuxResult {
+    await workers.execute(command, in: workspace, open: openControl)
+  }
+
+  /// `inbox`, `locateAttention`, `markSeen`, `snooze` and `markReviewed`
+  /// across every known workspace's worker (spec.inbox.md §3.7).
+  package func attentionControl(_ command: MuxCommand) async -> MuxResult {
+    let workspaces = await summaries.map(\.id)
+    return await workers.attention(
+      command,
+      workspaces: workspaces,
+      open: openControl
+    )
+  }
+
+  /// Native control's attention request (`GatewayControlCommand.attention`).
+  package func attention(
+    _ request: GatewayAttentionRequest
+  ) async throws -> GatewayAttentionReply {
+    try checkOpen()
+    let command: MuxCommand =
+      switch request {
+      case let .inbox(query): .inbox(query)
+      case let .locate(reference): .locateAttention(reference)
+      case let .markSeen(reference): .markSeen(reference)
+      case let .snooze(reference, until): .snooze(reference, until: until)
+      case let .markReviewed(reference): .markReviewed(reference)
+      }
+    switch (request, await attentionControl(command)) {
+    case let (_, .failure(error)): throw error
+    case let (.inbox, .success(.inbox(page))): return .inbox(page)
+    case let (.locate, .success(.attention(location))):
+      return .location(location)
+    case (.markSeen, .success), (.snooze, .success), (.markReviewed, .success):
+      return .acknowledged
+    default: throw MuxError(.invalidRequest, "unexpected worker reply")
+    }
+  }
+
+  private nonisolated var openControl: GatewayWorkerControls.Open {
+    { [weak self] workspace in
+      guard let self else {
+        throw MuxError(.connectionLost, "gateway runtime closed")
+      }
+      return try await self.connectWorker(
+        for: workspace,
+        role: .observer,
+        frontend: .control,
+        transport: .local
+      )
+    }
+  }
+
   package func createWorkspace(
     _ id: WorkspaceID,
     request: NewWorkspaceRequest,
@@ -324,6 +386,7 @@ package actor GatewayRuntime {
     let id = record.inventory.authority.workspace
     await saved?.markEnding(id, disposition: disposition)
     try await supervisor.endAndForget(record.inventory.authority)
+    await workers.drop(id)
     await saved?.didEnd(id, disposition: disposition)
     // The monitor reconciles inventory and routes; no uncertain mutation replay.
   }
@@ -364,6 +427,7 @@ package actor GatewayRuntime {
         from: record.inventory.authority,
         to: next
       )
+      await workers.drop(workspace)
       await migrationHandler?(workspace)
     case let (.resumed?, next?) where next != record.inventory.authority:
       // The same worker carries on under a fresh authority: re-pin the
@@ -585,6 +649,7 @@ package actor GatewayRuntime {
 
   package func close() async {
     closed = true
+    await workers.closeAll()
     await saved?.shutdown()
     monitor?.cancel()
     await routes.close()

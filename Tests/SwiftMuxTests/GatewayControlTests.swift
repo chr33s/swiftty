@@ -92,7 +92,7 @@ struct GatewayControlTests {
         channel: .connect(endpoint: publicEndpoint, queue: clientQueue),
         peerRequirement: nil,
         expectedPID: getpid(),
-        ready: { _ in clientReady.withLock { $0 = true } },
+        ready: { _, _ in clientReady.withLock { $0 = true } },
         closed: { _ in }
       )
     }
@@ -203,6 +203,13 @@ struct GatewayControlTests {
     _ = try await client.frame(of: pane) {
       $0.lines.contains("control-route-input")
     }
+    try await checkAttention(
+      publicEndpoint,
+      client: client,
+      workspace: workspace,
+      pane: pane,
+      server: descriptor.server
+    )
     let shell = try #require(guardian.inventory().first?.panes.first?.pid)
     await server.close()
     #expect(kill(shell, 0) == 0)
@@ -379,6 +386,80 @@ struct GatewayControlTests {
     }
   }
 
+  /// Native control resolves an attention reference through the worker
+  /// that recorded it (spec.inbox.md §3.7), lease-free, and answers a
+  /// reference no worker holds as missing.
+  private func checkAttention(
+    _ endpoint: SMXEndpoint,
+    client: MuxConnection,
+    workspace: WorkspaceID,
+    pane: PaneID,
+    server: ServerInstanceID
+  ) async throws {
+    let gateway = try await MuxGatewayConnection.connect(
+      peerRequirement: nil,
+      expectedPID: getpid(),
+      channel: { .connect(endpoint: endpoint, queue: $0) }
+    )
+    #expect(await gateway.features.contains(.attention))
+    try await client.send(
+      .text(
+        "printf '\\033]7501;state=blocked:kind=question:app=tool:msg=T2s/\\007'\r"
+      ),
+      to: pane
+    )
+    let found = Mutex<AttentionItem?>(nil)
+    try await waitUntil {
+      guard
+        case let .inbox(page)? = try? await gateway.attention(
+          .inbox(InboxQuery(section: .needsYou))
+        ), let item = page.items.first
+      else { return false }
+      found.withLock { $0 = item }
+      return page.counts.needsYou == 1 && page.nextCursor == nil
+    }
+    let item = try #require(found.withLock { $0 })
+    #expect(item.source.serviceEpoch == server)
+    let reference = AttentionReference(
+      source: item.source,
+      occurrence: item.occurrence
+    )
+    guard
+      case let .location(location) = try await gateway.attention(
+        .locate(reference)
+      )
+    else { throw MuxError(.invalidRequest, "missing location") }
+    #expect(location.availability == .available)
+    #expect(location.workspace == workspace && location.pane == pane)
+    #expect(location.item?.occurrence == item.occurrence)
+    // The test's own attachment holds the lease; the gateway's control
+    // client never does.
+    #expect(location.leaseHeldElsewhere)
+    #expect(try await gateway.attention(.markSeen(reference)) == .acknowledged)
+    guard
+      case let .inbox(seen) = try await gateway.attention(
+        .inbox(InboxQuery(section: .needsYou))
+      )
+    else { throw MuxError(.invalidRequest, "missing inbox") }
+    #expect(seen.items.first?.seen == true)
+    // Another epoch is no worker's: missing, and acknowledgements refused.
+    var other = item.source
+    other.serviceEpoch = ServerInstanceID()
+    let stranger = AttentionReference(
+      source: other,
+      occurrence: item.occurrence
+    )
+    #expect(
+      try await gateway.attention(.locate(stranger))
+        == .location(AttentionLocation(availability: .missing))
+    )
+    await #expect(throws: MuxError.self) {
+      try await gateway.attention(.markSeen(stranger))
+    }
+    #expect(try await gateway.listWorkspaces().count == 1)
+    await gateway.close()
+  }
+
   private func waitUntil(_ condition: @Sendable () async -> Bool) async throws {
     let deadline = ContinuousClock.now + .seconds(5)
     while !(await condition()) {
@@ -420,7 +501,7 @@ struct GatewayControlTests {
     }
     func handshake() async throws -> ServerInstanceID {
       try send(.hello(version: GatewayControl.version))
-      guard case let .welcome(version, identity) = try await next().0,
+      guard case let .welcome(version, identity, _) = try await next().0,
         version == GatewayControl.version
       else { throw MuxError(.incompatibleVersion) }
       return identity

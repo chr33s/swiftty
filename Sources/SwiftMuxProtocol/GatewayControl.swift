@@ -11,6 +11,25 @@ public enum GatewayControl {
   public static let maxWorkspaces = 4096
 }
 
+/// Optional gateway control requests, advertised in `welcome`. A gateway
+/// that predates a feature advertises nothing for it (an absent field
+/// decodes as none), so a client checks before sending: an older running
+/// gateway would refuse the unknown request and close the connection.
+public struct GatewayControlFeatures: OptionSet, Codable, Sendable, Hashable {
+  public var rawValue: UInt32
+  public init(rawValue: UInt32) { self.rawValue = rawValue }
+
+  /// `GatewayControlCommand.attention` (spec.inbox.md §3.7).
+  public static let attention = GatewayControlFeatures(rawValue: 1 << 0)
+  /// Everything this build's gateway serves.
+  public static let supported: GatewayControlFeatures = [.attention]
+
+  /// Why an `attention` request was not sent to an older gateway.
+  public static let attentionUpdateRequired =
+    "Update required: the running SwiftMux gateway is too old to resolve "
+    + "attention items. Update SwiftMux, then try again."
+}
+
 public enum GatewayControlRequest: Codable, Sendable, Equatable {
   case hello(version: Int)
   case command(
@@ -46,6 +65,30 @@ public enum GatewayControlCommand: Codable, Sendable, Equatable {
   /// Installer maintenance (spec.durability.md §9): while on, this gateway
   /// refuses new and reopened workspaces, so an empty-state check holds.
   case setMaintenance(Bool)
+  /// Lease-free attention metadata across every workspace's worker
+  /// (spec.inbox.md §3.7). Gated on `GatewayControlFeatures.attention`.
+  case attention(GatewayAttentionRequest)
+}
+
+/// One lease-free attention request. The gateway routes a reference to the
+/// worker whose service epoch it names, and merges inbox pages across
+/// workers; it never takes a lease or grants input authority.
+public enum GatewayAttentionRequest: Codable, Sendable, Equatable {
+  /// One merged page, newest first. Paging across workers is not
+  /// supported: the merged page has no next cursor.
+  case inbox(InboxQuery)
+  case locate(AttentionReference)
+  case markSeen(AttentionReference)
+  /// Nil `until` clears the snooze.
+  case snooze(AttentionReference, until: Date?)
+  case markReviewed(AttentionReference)
+}
+
+public enum GatewayAttentionReply: Codable, Sendable, Equatable {
+  case inbox(InboxPage)
+  /// `missing` when no worker holds the reference's service epoch.
+  case location(AttentionLocation)
+  case acknowledged
 }
 
 public struct GatewayUpdateRequest: Codable, Sendable, Equatable {
@@ -89,7 +132,12 @@ public struct GatewayInstallationStatus: Codable, Sendable, Equatable {
 }
 
 public enum GatewayControlEvent: Codable, Sendable {
-  case welcome(version: Int, gateway: ServerInstanceID)
+  /// `features` is absent from gateways that predate it: none.
+  case welcome(
+    version: Int,
+    gateway: ServerInstanceID,
+    features: GatewayControlFeatures? = nil
+  )
   case result(sequence: UInt64, value: GatewayControlResult)
   case refused(MuxError)
 }
@@ -113,6 +161,7 @@ public enum GatewayControlReply: Codable, Sendable {
   case installation(GatewayInstallationStatus)
   case update(GatewayUpdateResult)
   case maintenance(Bool)
+  case attention(GatewayAttentionReply)
 }
 
 public struct GatewayRouteDescriptor: Codable, Sendable, Equatable {

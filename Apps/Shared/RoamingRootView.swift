@@ -14,7 +14,12 @@ public struct RoamingRootView: View {
   @State
   private var scene = UUID()
 
-  public init(model: RoamingAppModel) { self.model = model }
+  /// `inbox` is an app-wide inbox to show instead of this view's own (the
+  /// native Mac app's, which also lists this Mac).
+  public init(model: RoamingAppModel, inbox: RoamingInboxModel? = nil) {
+    self.model = model
+    _inbox = State(initialValue: inbox)
+  }
 
   public var body: some View {
     NavigationStack {
@@ -23,7 +28,7 @@ public struct RoamingRootView: View {
           if let inbox {
             ToolbarItem(placement: .automatic) {
               NavigationLink {
-                AttentionInboxView(inbox: inbox, model: model)
+                AttentionInboxView(inbox: inbox)
               } label: {
                 Label(
                   inbox.needsYouCount > 0

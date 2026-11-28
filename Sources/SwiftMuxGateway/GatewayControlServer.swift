@@ -131,7 +131,11 @@ package final class GatewayControlServer: @unchecked Sendable {
         disarm(peer)
         peer.channel.send(
           try encode(
-            .welcome(version: GatewayControl.version, gateway: identity)
+            .welcome(
+              version: GatewayControl.version,
+              gateway: identity,
+              features: .supported
+            )
           )
         )
         return
@@ -283,6 +287,8 @@ package final class GatewayControlServer: @unchecked Sendable {
     case let .setMaintenance(on):
       await runtime.setMaintenance(on)
       return (.maintenance(on), nil)
+    case let .attention(request):
+      return (.attention(try await runtime.attention(request)), nil)
     }
   }
 

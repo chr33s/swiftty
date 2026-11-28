@@ -33,6 +33,8 @@ public actor MuxGatewayConnection {
   private var waiting: [Request] = []
   private var failure: MuxError?
   package private(set) var identity: ServerInstanceID?
+  /// Optional requests the gateway advertised (`GatewayControlFeatures`).
+  public private(set) var features: GatewayControlFeatures = []
   package var pendingCommandCount: Int {
     waiting.count + (active == nil ? 0 : 1)
   }
@@ -77,10 +79,11 @@ public actor MuxGatewayConnection {
             channel: channel(queue),
             peerRequirement: peerRequirement,
             expectedPID: expectedPID,
-            ready: { [weak self] identity in
+            ready: { [weak self] identity, features in
               self?
                 .assumeIsolated {
                   $0.identity = identity
+                  $0.features = features
                   let waiter = $0.handshake
                   $0.handshake = nil
                   waiter?.resume()
@@ -165,6 +168,27 @@ public actor MuxGatewayConnection {
     guard case .ended = try await request(.end(selector)) else {
       throw MuxError(.invalidRequest, "unexpected End response")
     }
+  }
+
+  // MARK: Attention (spec.inbox.md §3.7)
+
+  /// One lease-free attention request across every workspace's worker.
+  /// A gateway that predates it fails `incompatibleVersion` ("update
+  /// required") without anything being sent.
+  public func attention(
+    _ request: GatewayAttentionRequest
+  ) async throws -> GatewayAttentionReply {
+    try checkOpen()
+    guard features.contains(.attention) else {
+      throw MuxError(
+        .incompatibleVersion,
+        GatewayControlFeatures.attentionUpdateRequired
+      )
+    }
+    guard
+      case let .attention(reply) = try await self.request(.attention(request))
+    else { throw MuxError(.invalidRequest, "unexpected attention response") }
+    return reply
   }
 
   // MARK: Saved layouts (spec.durability.md §12.2)
@@ -311,7 +335,7 @@ public actor MuxGatewayConnection {
       ) + request.runCommandSlots.count * 8
     case .listWorkspaces, .savedWorkspaces, .setSavedPolicy, .deleteSaved,
       .previousOutput, .discardPreviousOutput, .installationStatus,
-      .prepareUpdate, .setMaintenance:
+      .prepareUpdate, .setMaintenance, .attention:
       return 256
     }
   }

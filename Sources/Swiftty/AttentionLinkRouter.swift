@@ -1,15 +1,16 @@
 import AppKit
 import MuxNavigation
 import MuxNavigationSMX
+import SwiftMuxClient
 import SwiftMuxProtocol
 import SwifttyCore
 
 /// Routes `swiftty://attention/open?ref=…` (and configured Universal
 /// Links) into the attention navigator and renders its states as alerts
 /// (spec.inbox.md §4). The native app has one host, this Mac; the
-/// navigator's connector reaches its SwiftMux service. The durable gateway
-/// does not resolve attention references yet, so the app declines links
-/// (AppDelegate) and only tests drive this router.
+/// navigator's connector resolves references through the durable
+/// gateway (`GatewayAttentionService`), which routes each to the worker
+/// that recorded it. Local inbox entries open through this router too.
 @MainActor
 final class AttentionLinkRouter {
   /// This Mac as a navigation host. Its ID is per-install, so links made
@@ -26,6 +27,28 @@ final class AttentionLinkRouter {
   private var requestID = UUID()
   private var startTask: Task<Void, Never>?
 
+  /// Resolves through `gateway`'s attention requests. `reveal` opens the
+  /// workspace window (explicitly taking over when given a lease
+  /// generation) and activates the pane.
+  convenience init(
+    gateway: @escaping @Sendable () async throws -> MuxGatewayConnection,
+    ownsWorkspace: @escaping @MainActor (WorkspaceID) -> Bool,
+    reveal:
+      @escaping @MainActor @Sendable (PaneTarget, UInt64?) async throws -> Void
+  ) {
+    let navigator = AttentionNavigator(
+      configuration: AttentionLinkConfiguration(
+        infoDictionary: Bundle.main.infoDictionary
+      ),
+      hosts: StaticHostDirectory([Self.thisMac]),
+      connector: GatewayAttentionConnector(
+        opener: Opener(reveal: reveal),
+        connect: gateway
+      )
+    )
+    self.init(navigator: navigator, ownsWorkspace: ownsWorkspace)
+  }
+
   init(
     navigator: AttentionNavigator,
     ownsWorkspace: @escaping @MainActor (WorkspaceID) -> Bool,
@@ -40,15 +63,25 @@ final class AttentionLinkRouter {
     navigator.onStateChange = { [weak self] state in self?.schedule(state) }
   }
 
-  func handle(_ url: URL) {
+  func handle(_ url: URL) { start { await $0.open(url) } }
+
+  /// Opens an inbox entry of this Mac. Only the newest request is followed.
+  func open(_ destination: AttentionDestination) {
+    start { await $0.open(destination) }
+  }
+
+  private func start(
+    _ begin: @escaping @MainActor (AttentionNavigator) async -> Void
+  ) {
     let id = UUID()
     requestID = id
     shown = nil
     startTask?.cancel()
     navigator.cancel()
+    let navigator = navigator
     startTask = Task {
       guard id == requestID, !Task.isCancelled else { return }
-      await navigator.open(url)
+      await begin(navigator)
     }
   }
 

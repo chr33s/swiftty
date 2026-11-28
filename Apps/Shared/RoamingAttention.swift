@@ -211,12 +211,28 @@ final class RoamingAttentionService: RoamingAttentionMetadataService, Sendable {
 
 // MARK: Inbox across configured hosts
 
-/// The attention inbox of every configured Mac, keyed by
-/// `(host, service epoch, occurrence)` (spec.inbox.md §4 multi-host
-/// aggregation). Fetched on demand over SSH; there is no push delivery.
+/// A host whose inbox is listed beside the saved remote hosts: the native
+/// Mac app's own SwiftMux gateway (spec.inbox.md §3.5). Its connector must
+/// yield an `AttentionInboxService`; it never prompts, so every refresh
+/// reads it.
+public struct LocalAttentionSource: Sendable {
+  public let host: NavigationHost
+  public let connector: any AttentionServiceConnector
+
+  public init(host: NavigationHost, connector: any AttentionServiceConnector) {
+    self.host = host
+    self.connector = connector
+  }
+}
+
+/// The one attention inbox: every configured Mac's, plus this Mac's own
+/// in the native app (`LocalAttentionSource`), keyed by `(host, service
+/// epoch, occurrence)` (spec.inbox.md §3.5, §3.6). Remote hosts are
+/// fetched on demand over SSH; the local source is reread whenever the
+/// app learns its inbox changed.
 @MainActor
 @Observable
-final class RoamingInboxModel {
+public final class RoamingInboxModel {
   /// Per-instance observations for diagnosing asynchronous refresh boundaries.
   /// Contains identities and phases only, never host credentials or item text.
   nonisolated enum RefreshPhase: String, Sendable {
@@ -261,13 +277,13 @@ final class RoamingInboxModel {
 
   nonisolated private static let maxEntriesPerHost = 10_000
   nonisolated private static let maxPagesPerSection = 100
-  nonisolated struct Entry: Identifiable, Hashable, Sendable {
-    let host: NavigationHost
-    let item: AttentionItem
+  public nonisolated struct Entry: Identifiable, Hashable, Sendable {
+    public let host: NavigationHost
+    public let item: AttentionItem
     /// Sanitized once here rather than on every inbox redraw.
     let title: String?
     let appName: String?
-    var id: String {
+    public var id: String {
       "\(host.id)/\(item.source.serviceEpoch)/\(item.occurrence)"
     }
 
@@ -281,26 +297,47 @@ final class RoamingInboxModel {
     }
   }
 
-  enum HostState: Equatable {
+  public enum HostState: Equatable, Sendable {
     case loading
     case loaded(InboxCounts)
     case failed(String)
   }
 
-  private(set) var entries: [Entry] = [] {
+  /// Every host's entries, newest first.
+  public private(set) var entries: [Entry] = [] {
     didSet {
       needsYouEntries = entries.filter { $0.item.category != .result }
       resultEntries = entries.filter { $0.item.category == .result }
     }
   }
+  /// The saved remote hosts' entries.
+  @ObservationIgnored
+  private var remoteEntries: [Entry] = [] { didSet { mergeEntries() } }
+  /// The local source's entries.
+  @ObservationIgnored
+  private var localEntries: [Entry] = [] { didSet { mergeEntries() } }
   /// `entries` split by section, cached so the inbox does not filter up
   /// to 10,000 entries per host on every redraw.
   private(set) var needsYouEntries: [Entry] = []
   private(set) var resultEntries: [Entry] = []
-  private(set) var hostStates: [UUID: HostState] = [:]
-  private(set) var refreshedAt: Date?
+  public private(set) var hostStates: [UUID: HostState] = [:]
+  public private(set) var refreshedAt: Date?
+  /// The saved hosts' app model; nil until the app first needs remote
+  /// hosts (the native Mac app reads only this Mac until then).
   @ObservationIgnored
-  private let model: RoamingAppModel
+  private var model: RoamingAppModel?
+  /// This Mac's own inbox, in the native app.
+  @ObservationIgnored
+  public let local: LocalAttentionSource?
+  /// Opens an entry instead of this scene's link navigator: the native Mac
+  /// app sends local entries to its workspace windows and remote ones to
+  /// its Remote Hosts window.
+  @ObservationIgnored
+  public var openDestination: (@MainActor (AttentionDestination) -> Void)?
+  @ObservationIgnored
+  private var localRefresh: Task<Void, Never>?
+  @ObservationIgnored
+  private var localGeneration = UUID()
   @ObservationIgnored
   private var refreshing: Task<Void, Never>?
   @ObservationIgnored
@@ -310,42 +347,100 @@ final class RoamingInboxModel {
   @ObservationIgnored
   private var fetchedProfiles: [UUID: HostProfile] = [:]
   @ObservationIgnored
-  private let connectorFactory:
-    @MainActor (Bool) -> any AttentionServiceConnector
+  private let customConnectorFactory:
+    (@MainActor (Bool) -> any AttentionServiceConnector)?
   @ObservationIgnored
   private let observeRefresh: (@Sendable (UUID, UUID?, RefreshPhase) -> Void)?
 
   init(
-    model: RoamingAppModel,
+    model: RoamingAppModel?,
+    local: LocalAttentionSource? = nil,
     connectorFactory: (@MainActor (Bool) -> any AttentionServiceConnector)? =
       nil,
     observeRefresh: (@Sendable (UUID, UUID?, RefreshPhase) -> Void)? = nil
   ) {
     self.model = model
+    self.local = local
     self.observeRefresh = observeRefresh
-    self.connectorFactory =
-      connectorFactory ?? {
-        RoamingAttentionConnector(model: model, interactive: $0)
-      }
+    customConnectorFactory = connectorFactory
   }
 
-  var needsYouCount: Int {
+  /// The native Mac app's inbox: this Mac first, remote hosts once
+  /// `attach` supplies their model.
+  public convenience init(local: LocalAttentionSource) {
+    self.init(model: nil, local: local)
+  }
+
+  /// Adds the saved remote hosts (once; a later model is ignored).
+  public func attach(_ model: RoamingAppModel) {
+    guard self.model == nil else { return }
+    self.model = model
+  }
+
+  private func connectorFactory(
+    _ interactive: Bool
+  ) -> any AttentionServiceConnector {
+    if let customConnectorFactory { return customConnectorFactory(interactive) }
+    guard let model else {
+      return UnavailableAttentionConnector(reason: "No saved hosts.")
+    }
+    return RoamingAttentionConnector(model: model, interactive: interactive)
+  }
+
+  private func mergeEntries() {
+    entries = (localEntries + remoteEntries)
+      .sorted { $0.item.updatedAt > $1.item.updatedAt }
+  }
+
+  public var needsYouCount: Int { total(\.needsYou) }
+  public var resultsCount: Int { total(\.results) }
+
+  private func total(_ count: KeyPath<InboxCounts, Int>) -> Int {
     hostStates.values.reduce(0) { total, state in
       if case let .loaded(counts) = state {
-        total + counts.needsYou
+        total + counts[keyPath: count]
       } else {
         total
       }
     }
   }
 
+  /// Hosts whose last read failed, this Mac first, with their reason.
+  public var hostProblems: [(id: UUID, name: String, reason: String)] {
+    var hosts = model?.hosts.map { (id: $0.id, name: $0.nickname) } ?? []
+    if let local { hosts.insert((local.host.id, local.host.name), at: 0) }
+    return hosts.compactMap { host in
+      guard case let .failed(reason) = hostStates[host.id] else { return nil }
+      return (host.id, host.name, reason)
+    }
+  }
+
+  private func isLocal(_ id: UUID) -> Bool { local?.host.id == id }
+
   /// Fetches the needs-you and results sections from every host. Hosts
   /// that fail keep their own error; others still load. A background
   /// (non-interactive) refresh skips password hosts so it never prompts.
   @discardableResult
-  func refresh(
+  public func refresh(
     interactive: Bool = true,
     hostIDs: Set<UUID>? = nil
+  ) -> Task<Void, Never> {
+    let wantsLocal = local.map { hostIDs?.contains($0.host.id) ?? true } ?? false
+    let localTask = wantsLocal ? refreshLocal() : nil
+    let wantsRemote = hostIDs.map { $0.contains { !isLocal($0) } } ?? true
+    guard let model, wantsRemote else { return localTask ?? Task {} }
+    let remote = refreshRemote(model, interactive: interactive, hostIDs: hostIDs)
+    guard let localTask else { return remote }
+    return Task {
+      await remote.value
+      await localTask.value
+    }
+  }
+
+  private func refreshRemote(
+    _ model: RoamingAppModel,
+    interactive: Bool,
+    hostIDs: Set<UUID>?
   ) -> Task<Void, Never> {
     refreshing?.cancel()
     let generation = UUID()
@@ -364,12 +459,14 @@ final class RoamingInboxModel {
       uniqueKeysWithValues: model.hosts.map { ($0.id, $0) }
     )
     // Discard deleted or edited host snapshots before retaining skipped hosts.
-    entries = entries.filter {
+    remoteEntries = remoteEntries.filter {
       configured[$0.host.id] != nil
         && fetchedProfiles[$0.host.id] == configured[$0.host.id]
     }
     hostStates = hostStates.filter {
-      configured[$0.key] != nil && fetchedProfiles[$0.key] == configured[$0.key]
+      isLocal($0.key)
+        || (configured[$0.key] != nil
+          && fetchedProfiles[$0.key] == configured[$0.key])
     }
     fetchedProfiles = configured
     let profiles = model.hosts.filter {
@@ -377,7 +474,7 @@ final class RoamingInboxModel {
         && (hostIDs?.contains($0.id) ?? true)
     }
     let selected = Set(profiles.map(\.id))
-    let retained = entries.filter { !selected.contains($0.host.id) }
+    let retained = remoteEntries.filter { !selected.contains($0.host.id) }
     for profile in profiles { hostStates[profile.id] = .loading }
     let connector = connectorFactory(interactive)
     let observe = observeRefresh
@@ -494,32 +591,34 @@ final class RoamingInboxModel {
     let publishLoaded = loaded
     await MainActor.run {
       guard self.ownsRefresh(generation) else { return }
+      let hosts = self.model?.hosts ?? []
       let current = Dictionary(
-        uniqueKeysWithValues: self.model.hosts.map { ($0.id, $0) }
+        uniqueKeysWithValues: hosts.map { ($0.id, $0) }
       )
       for (profile, host, message) in publishFailures
-      where self.model.hosts.contains(profile) {
+      where hosts.contains(profile) {
         self.hostStates[host.id] = .failed(message)
       }
       for (profile, host, _, counts) in publishLoaded
-      where self.model.hosts.contains(profile) {
+      where hosts.contains(profile) {
         self.hostStates[host.id] = .loaded(counts)
         observe?(generation, host.id, .hostLoaded)
       }
       var seen = Set<String>()
-      self.entries =
+      self.remoteEntries =
         publishEntries.filter {
           configured[$0.host.id] == current[$0.host.id]
             && current[$0.host.id] != nil && seen.insert($0.id).inserted
         }
         .sorted { $0.item.updatedAt > $1.item.updatedAt }
       self.hostStates = self.hostStates.filter {
-        configured[$0.key] == current[$0.key] && current[$0.key] != nil
+        self.isLocal($0.key)
+          || (configured[$0.key] == current[$0.key] && current[$0.key] != nil)
       }
       self.refreshedAt = .now
       self.refreshing = nil
       observe?(generation, nil, .published)
-      self.model.onAttentionSummaries?(self.summaries)
+      self.model?.onAttentionSummaries?(self.summaries)
     }
   }
 
@@ -636,13 +735,25 @@ final class RoamingInboxModel {
   }
 
   /// The typed destination for an entry, for the link navigator.
-  func destination(for entry: Entry) -> AttentionDestination {
+  public func destination(for entry: Entry) -> AttentionDestination {
     AttentionDestination(hostProfileID: entry.host.id, item: entry.item)
+  }
+
+  /// Opens `entry` through `openDestination`, or else `router`.
+  func open(_ entry: Entry, router: AttentionRouter?) {
+    let destination = destination(for: entry)
+    if let openDestination {
+      openDestination(destination)
+    } else {
+      router?.open(destination)
+    }
   }
 
   /// Snoozes or reviews exactly this occurrence, then refreshes.
   func perform(_ request: AttentionRequest, on entry: Entry) {
-    guard let profile = model.hosts.first(where: { $0.id == entry.host.id })
+    if isLocal(entry.host.id) { return performLocal(request) }
+    guard let model,
+      let profile = model.hosts.first(where: { $0.id == entry.host.id })
     else { return }
     let connector = connectorFactory(true)
     let generation = self.generation
@@ -668,6 +779,128 @@ final class RoamingInboxModel {
         if self.generation == generation, model.hosts.contains(profile) {
           hostStates[entry.host.id] = .failed(Self.describe(error))
         }
+      }
+    }
+  }
+
+  // MARK: Local source
+
+  /// Rereads the local source's needs-you and results sections. A newer
+  /// read supersedes this one; a failure drops the entries it listed and
+  /// keeps the reason.
+  @discardableResult
+  public func refreshLocal() -> Task<Void, Never>? {
+    guard let local else { return nil }
+    localRefresh?.cancel()
+    let generation = UUID()
+    localGeneration = generation
+    if hostStates[local.host.id] == nil {
+      hostStates[local.host.id] = .loading
+    }
+    let task = Task { [weak self] in
+      let result: Result<(entries: [Entry], counts: InboxCounts), AttentionServiceError>
+      do throws(AttentionServiceError) {
+        let service = try await local.connector.connect(to: local.host)
+        do throws(AttentionServiceError) {
+          guard let inbox = service as? any AttentionInboxService else {
+            throw .unsupported("This Mac cannot serve inbox metadata.")
+          }
+          result = .success(try await Self.readLocal(inbox, host: local.host))
+        } catch {
+          await service.close()
+          throw error
+        }
+        await service.close()
+      } catch { result = .failure(error) }
+      guard let self, self.localGeneration == generation, !Task.isCancelled
+      else { return }
+      switch result {
+      case let .success(read):
+        self.localEntries = read.entries
+        self.hostStates[local.host.id] = .loaded(read.counts)
+      case let .failure(error):
+        self.localEntries = []
+        self.hostStates[local.host.id] = .failed(Self.describe(error))
+      }
+      self.refreshedAt = .now
+      self.localRefresh = nil
+    }
+    localRefresh = task
+    return task
+  }
+
+  /// Both sections with the same bounds as a remote host's. Items may name
+  /// several service instances (one per workspace worker).
+  nonisolated private static func readLocal(
+    _ service: any AttentionInboxService,
+    host: NavigationHost
+  ) async throws(AttentionServiceError) -> (
+    entries: [Entry], counts: InboxCounts
+  ) {
+    var entries: [Entry] = []
+    var counts = InboxCounts()
+    for section in [InboxQuery.Section.needsYou, .results] {
+      var cursor: String?
+      var visited: Set<String> = []
+      var pages = 0
+      repeat {
+        guard !Task.isCancelled else { throw .other("Refresh cancelled.") }
+        guard pages < maxPagesPerSection else {
+          throw .other("This Mac's inbox exceeded the download limit.")
+        }
+        let page = try await service.inbox(
+          InboxQuery(section: section, cursor: cursor)
+        )
+        guard page.items.count <= MuxLimits.standard.inboxPageSize,
+          page.items.count <= maxEntriesPerHost - entries.count,
+          (0 ... maxEntriesPerHost).contains(page.counts.needsYou),
+          (0 ... maxEntriesPerHost).contains(page.counts.results)
+        else { throw .other("This Mac returned an invalid inbox page.") }
+        entries += page.items.map { Entry(host: host, item: $0) }
+        if section == .needsYou {
+          counts.needsYou = page.counts.needsYou
+        } else {
+          counts.results = page.counts.results
+        }
+        pages += 1
+        cursor = page.nextCursor
+        if let cursor {
+          guard !cursor.isEmpty, cursor.utf8.count <= 256,
+            visited.insert(cursor).inserted
+          else { throw .other("This Mac returned an invalid inbox cursor.") }
+        }
+      } while cursor != nil
+    }
+    var seen = Set<String>()
+    return (entries.filter { seen.insert($0.id).inserted }, counts)
+  }
+
+  /// Snoozes or reviews a local occurrence, then rereads the local inbox.
+  private func performLocal(_ request: AttentionRequest) {
+    guard let local else { return }
+    Task {
+      do throws(AttentionServiceError) {
+        let service = try await local.connector.connect(to: local.host)
+        do throws(AttentionServiceError) {
+          guard let inbox = service as? any AttentionInboxService else {
+            throw .unsupported("This Mac cannot serve inbox metadata.")
+          }
+          switch request {
+          case let .snooze(reference, until):
+            try await inbox.snooze(reference, until: until)
+          case let .markReviewed(reference):
+            try await inbox.markReviewed(reference)
+          case let .markSeen(reference): try await inbox.markSeen(reference)
+          case .workspaces, .inbox, .locate: break
+          }
+        } catch {
+          await service.close()
+          throw error
+        }
+        await service.close()
+        refreshLocal()
+      } catch {
+        hostStates[local.host.id] = .failed(Self.describe(error))
       }
     }
   }

@@ -5,8 +5,9 @@ import SwiftUI
 /// Window › Remote Hosts: the direct client shared with the iPhone and
 /// iPad apps (spec.roaming.md), on the AppKit terminal surface. Saved
 /// hosts, QUIC roaming (RST/1) and ordinary SSH shells to other Macs,
-/// SSH keys, SFTP, pairing, the remote hosts' attention inbox and the
-/// client's own settings. Needs no local gateway.
+/// SSH keys, SFTP, pairing, the app's one attention inbox (`AppInbox`,
+/// this Mac's and the remote hosts') and the client's own settings.
+/// Needs no local gateway.
 ///
 /// One window over the app's one `RoamingAppModel`, which owns the single
 /// active remote terminal. Closing the window detaches that terminal, as
@@ -16,9 +17,9 @@ import SwiftUI
 final class RemoteHostsWindowController: NSWindowController, NSWindowDelegate {
   let model: RoamingAppModel
 
-  init(model: RoamingAppModel) {
+  init(model: RoamingAppModel, inbox: RoamingInboxModel? = nil) {
     self.model = model
-    let root = RoamingRootView(model: model)
+    let root = RoamingRootView(model: model, inbox: inbox)
       .environment(
         \.terminalSurfaceFactory,
         LiveTerminalSurfaceFactory(app: model)

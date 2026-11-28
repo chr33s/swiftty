@@ -267,7 +267,7 @@ public final class AttentionNavigator {
     }
     service = connected
     do {
-      let epoch = try await connected.serviceEpoch()
+      let epoch = try await connected.serviceEpoch(for: destination.reference)
       guard gen == generation else { return }
       guard epoch == destination.serviceEpoch else {
         state = .missing(.serviceRestarted)

@@ -166,12 +166,13 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   }
   private(set) var searchBar: SearchBar?
   private var appearanceObservation: NSKeyValueObservation?
-  /// Attention inbox mirror, fed by its own subscription (not frames).
-  var inbox = MuxInboxModel()
+  /// The app's one attention inbox, shown in this window's popover.
+  weak var appInbox: AppInbox?
+  /// The newest inbox revision this window's worker reported; the update
+  /// itself only prompts `appInbox` to reread.
+  private(set) var inboxRevision: UInt64 = 0
   lazy var workspaceToolbar = MuxWorkspaceToolbar(tabs: tabStrip)
   var inboxPopover: NSPopover?
-  var inboxView: MuxInboxViewController?
-  var inboxReadID = UUID()
 
   private init(
     connection: MuxConnection,
@@ -550,8 +551,8 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
       }
       refreshChrome()
     case let .inbox(update):
-      if inbox.apply(update) { Task { await reloadInbox() } }
-      refreshInbox()
+      inboxRevision = max(inboxRevision, update.revision)
+      appInbox?.localChanged()
     case let .clipboardRead(request): handleClipboardRead(request)
     case let .clipboardWrite(request): handleClipboardWrite(request)
     case let .workspaces(list): controlHolderChanged(list)
@@ -1603,7 +1604,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     gatewayRecovery?.cancel()
     gatewayRecovery = nil
     connectionAttempts.cancel()
-    inboxReadID = UUID()
     detached = true
     for view in views.values { view.cancelComposition() }
     stopPipelines()
@@ -1783,14 +1783,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
       focusActivePane(overText: true)
     }
   }
-
-  // MARK: Attention inbox
-
-  /// Rows requested per inbox page (the service caps it at 100).
-  var inboxPageLimit = 100
-  /// The last failed inbox command: shown inline while the popover is
-  /// open, otherwise kept for the next time it opens.
-  var inboxMessage: String?
 
   // The window controls come and go with full screen, and the top-left
   // pane changes with the window's size: the sidebar controls follow.

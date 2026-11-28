@@ -30,6 +30,7 @@ package final class GatewayControlConnection: @unchecked Sendable {
     case installation(GatewayInstallationStatus)
     case update(GatewayUpdateResult)
     case maintenance(Bool)
+    case attention(GatewayAttentionReply)
   }
 
   private struct Pending {
@@ -40,10 +41,13 @@ package final class GatewayControlConnection: @unchecked Sendable {
   private let channel: SMXChannel
   private let expectedPID: Int32?
   private let timeout: TimeInterval
-  private let onReady: @Sendable (ServerInstanceID) -> Void
+  private let onReady:
+    @Sendable (ServerInstanceID, GatewayControlFeatures) -> Void
   private let onClosed: @Sendable (MuxError) -> Void
   private var identity: ServerInstanceID?
   private var gatewayPID: Int32?
+  /// What the gateway advertised in `welcome`; empty before it.
+  package private(set) var features: GatewayControlFeatures = []
   private var sequence: UInt64 = 1
   private var pending: Pending?
   private var timer: DispatchSourceTimer?
@@ -55,7 +59,8 @@ package final class GatewayControlConnection: @unchecked Sendable {
     peerRequirement: String?,
     expectedPID: Int32? = nil,
     timeout: TimeInterval = 30,
-    ready: @escaping @Sendable (ServerInstanceID) -> Void,
+    ready:
+      @escaping @Sendable (ServerInstanceID, GatewayControlFeatures) -> Void,
     closed: @escaping @Sendable (MuxError) -> Void
   ) throws {
     self.channel = channel
@@ -119,6 +124,15 @@ package final class GatewayControlConnection: @unchecked Sendable {
         _ = try MuxConnection.commandPayloadBytes(
           .newWorkspace(NewWorkspaceRequest(launch: request.launch))
         )
+      case .attention:
+        // An older gateway refuses an unknown request by closing the
+        // connection: never send one it did not advertise.
+        guard features.contains(.attention) else {
+          throw MuxError(
+            .incompatibleVersion,
+            GatewayControlFeatures.attentionUpdateRequired
+          )
+        }
       case .listWorkspaces, .savedWorkspaces, .setSavedPolicy, .deleteSaved,
         .previousOutput, .discardPreviousOutput, .installationStatus,
         .prepareUpdate, .setMaintenance:
@@ -168,7 +182,7 @@ package final class GatewayControlConnection: @unchecked Sendable {
       return
     }
     switch event {
-    case let .welcome(version, gateway):
+    case let .welcome(version, gateway, features):
       guard identity == nil, endpoint == nil else {
         invalidResponse();
         return
@@ -182,7 +196,8 @@ package final class GatewayControlConnection: @unchecked Sendable {
       disarmDeadline()
       identity = gateway
       gatewayPID = channel.peerPID
-      onReady(gateway)
+      self.features = features ?? []
+      onReady(gateway, self.features)
     case let .refused(error):
       guard endpoint == nil else {
         invalidResponse();
@@ -278,6 +293,13 @@ package final class GatewayControlConnection: @unchecked Sendable {
     case let (.prepareUpdate, .update(result)): return .update(result)
     case let (.setMaintenance(expected), .maintenance(on)) where expected == on:
       return .maintenance(on)
+    case let (.attention(request), .attention(reply)):
+      switch (request, reply) {
+      case (.inbox, .inbox), (.locate, .location), (.markSeen, .acknowledged),
+        (.snooze, .acknowledged), (.markReviewed, .acknowledged):
+        return .attention(reply)
+      default: return nil
+      }
     default: return nil
     }
   }
