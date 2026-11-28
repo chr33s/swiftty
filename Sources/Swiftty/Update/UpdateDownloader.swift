@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SwiftMuxClient
+import Synchronization
 
 struct UpdateError: Error, CustomStringConvertible, Equatable {
   let description: String
@@ -49,25 +50,7 @@ extension UpdateTransport {
     let session = URLSession(configuration: configuration)
     return UpdateTransport(
       fetch: { request, limit in
-        let guardDelegate = TransferGuard(limit: limit)
-        let (bytes, response) = try await session.bytes(
-          for: request,
-          delegate: guardDelegate
-        )
-        guard let http = response as? HTTPURLResponse else {
-          throw UpdateError("The update server sent an invalid response.")
-        }
-        if http.expectedContentLength > Int64(limit) {
-          throw UpdateError("The update server's response is too large.")
-        }
-        var data = Data()
-        for try await byte in bytes {
-          data.append(byte)
-          if data.count > limit {
-            throw UpdateError("The update server's response is too large.")
-          }
-        }
-        return (data, http)
+        try await boundedFetch(request, limit: limit, session: session)
       },
       download: { url, limit, destination in
         let guardDelegate = TransferGuard(limit: limit)
@@ -91,9 +74,139 @@ extension UpdateTransport {
   }
 }
 
+extension UpdateTransport {
+  /// A GET of at most `limit` bytes, collected chunk by chunk as the
+  /// session delivers them. A declared length over the limit is refused
+  /// before the body; an undeclared one is cancelled once it passes it.
+  static func boundedFetch(
+    _ request: URLRequest,
+    limit: Int,
+    session: URLSession
+  ) async throws -> (Data, HTTPURLResponse) {
+    let collector = BoundedFetch(limit: limit)
+    let task = session.dataTask(with: request)
+    task.delegate = collector
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        collector.start(continuation)
+        task.resume()
+      }
+    } onCancel: {
+      task.cancel()
+    }
+  }
+}
+
+/// Redirects only to GitHub's API and release-asset hosts over HTTPS.
+private func trustedRedirect(_ request: URLRequest) -> URLRequest? {
+  guard let url = request.url,
+    GitHubReleaseFeed.isTrustedDownload(url)
+      || (url.scheme == "https" && url.host == "api.github.com")
+  else { return nil }
+  return request
+}
+
+/// Per-task delegate for `boundedFetch`: restricts redirects and collects
+/// the body, cancelling it once it passes the limit.
+private final class BoundedFetch: NSObject, URLSessionDataDelegate, Sendable {
+  typealias Continuation = CheckedContinuation<
+    (Data, HTTPURLResponse), any Error
+  >
+  private struct State {
+    var continuation: Continuation?
+    var response: HTTPURLResponse?
+    var data = Data()
+    var failure: UpdateError?
+  }
+  let limit: Int
+  private let state = Mutex(State())
+  init(limit: Int) { self.limit = limit }
+
+  func start(_ continuation: Continuation) {
+    state.withLock { $0.continuation = continuation }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest
+  ) async -> URLRequest? { trustedRedirect(request) }
+
+  func urlSession(
+    _ session: URLSession,
+    dataTask: URLSessionDataTask,
+    didReceive response: URLResponse
+  ) async -> URLSession.ResponseDisposition {
+    let limit = limit
+    return state.withLock { state in
+      guard let http = response as? HTTPURLResponse else {
+        state.failure = UpdateError(
+          "The update server sent an invalid response."
+        )
+        return .cancel
+      }
+      if http.expectedContentLength > Int64(limit) {
+        state.failure = UpdateError(
+          "The update server's response is too large."
+        )
+        return .cancel
+      }
+      state.response = http
+      if http.expectedContentLength > 0 {
+        state.data.reserveCapacity(Int(http.expectedContentLength))
+      }
+      return .allow
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    dataTask: URLSessionDataTask,
+    didReceive data: Data
+  ) {
+    let limit = limit
+    let oversized = state.withLock { state in
+      guard state.failure == nil else { return false }
+      guard state.data.count + data.count <= limit else {
+        state.failure = UpdateError(
+          "The update server's response is too large."
+        )
+        state.data = Data()
+        return true
+      }
+      state.data.append(data)
+      return false
+    }
+    if oversized { dataTask.cancel() }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    didCompleteWithError error: (any Error)?
+  ) {
+    let (continuation, result) = state.withLock {
+      state -> (Continuation?, Result<(Data, HTTPURLResponse), any Error>) in
+      let continuation = state.continuation
+      state.continuation = nil
+      if let failure = state.failure {
+        return (continuation, .failure(failure))
+      }
+      if let error { return (continuation, .failure(error)) }
+      guard let response = state.response else {
+        let invalid = UpdateError("The update server sent an invalid response.")
+        return (continuation, .failure(invalid))
+      }
+      return (continuation, .success((state.data, response)))
+    }
+    continuation?.resume(with: result)
+  }
+}
+
 /// Per-task delegate: restricts redirects and stops oversized downloads.
 private final class TransferGuard: NSObject, URLSessionDownloadDelegate,
-  URLSessionDataDelegate, Sendable
+  Sendable
 {
   let limit: Int
   init(limit: Int) { self.limit = limit }
@@ -103,13 +216,7 @@ private final class TransferGuard: NSObject, URLSessionDownloadDelegate,
     task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest
-  ) async -> URLRequest? {
-    guard let url = request.url,
-      GitHubReleaseFeed.isTrustedDownload(url)
-        || (url.scheme == "https" && url.host == "api.github.com")
-    else { return nil }
-    return request
-  }
+  ) async -> URLRequest? { trustedRedirect(request) }
 
   func urlSession(
     _ session: URLSession,

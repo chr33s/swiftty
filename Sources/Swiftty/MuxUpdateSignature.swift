@@ -16,6 +16,15 @@ extension MuxUpdateBundle {
   /// `<identifier>.<name>` (Scripts/package-swiftmux.sh).
   static let nestedExecutables = ["swmux-launcher", "swmux", "swsh"]
 
+  /// The full check for a downloaded release about to replace `current`:
+  /// the structural preflight, then the running app's signer with a
+  /// notarization ticket. Every updater path (fresh download, a download
+  /// restored from Caches, the copy about to be swapped in) uses this.
+  static func validateUpdate(_ staged: URL, replacing current: URL) throws {
+    try validate(staged, replacing: current)
+    try validateSignature(staged, notarized: true)
+  }
+
   /// Checks `staged` against the running app's own signer. `notarized`
   /// also requires a notarization ticket (downloaded releases; stapled, so
   /// this works offline), in the same pass over the bundle.

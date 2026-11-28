@@ -54,9 +54,20 @@ elif name == 'swiftty':
         if os.environ.get('FIXTURE_STATUS_ERROR'): sys.exit(43)
         print(os.environ.get('FIXTURE_DURABLE', 'running(guardian: fixture)'))
     else:
-        assert args[1:] == ['uninstall', '--confirm'], args
+        assert args[1:] == ['uninstall', '--confirm', '--force'], args
         if os.environ.get('FIXTURE_UNINSTALL_ERROR'): sys.exit(44)
         print(os.environ.get('FIXTURE_UNINSTALL_RESULT', 'uninstalled'))
+elif name in {'swiftmux-gateway', 'swiftmux-guardian'}:
+    assert args == ['unregister'], args
+    sys.exit(int(os.environ.get('FIXTURE_HELPER_UNREGISTER_STATUS', '0')))
+elif name == 'launchctl':
+    # Never the real launchctl: only gui/<uid>/<SwiftMux label> is accepted.
+    assert args[0] in {'bootout', 'print'} and len(args) == 2, args
+    assert args[1].startswith('gui/') and args[1].split('/')[2] in {
+        'com.chr33s.swiftty.swiftmux-gateway', 'com.chr33s.swiftty.swiftmux-guardian'}, args
+    if args[0] == 'bootout':
+        sys.exit(int(os.environ.get('FIXTURE_BOOTOUT_STATUS', '0')))
+    sys.exit(0 if os.environ.get('FIXTURE_STILL_LOADED') else 113)
 elif name == 'sudo':
     assert args[0]=='rm', args
     sys.exit(subprocess.run([str(root/'bin/rm'), *args[1:]]).returncode)
@@ -96,7 +107,7 @@ class UninstallTests(unittest.TestCase):
         self.state.mkdir(parents=True)
         self.settings.mkdir(parents=True)
         for path in [self.app_binary, *(self.bin / name for name in
-                                      ["pgrep", "osascript", "rm", "sudo"])]:
+                                      ["pgrep", "osascript", "rm", "sudo", "launchctl"])]:
             path.write_text(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1))
             path.chmod(0o755)
         self.environment = {**os.environ, "FIXTURE_ROOT": str(self.root),
@@ -251,6 +262,91 @@ class UninstallTests(unittest.TestCase):
                        if name == "swiftty" and args[1] == "uninstall")
         self.assertTrue(all(index > removal for index, (name, args) in enumerate(calls)
                             if name in {"rm", "sudo"}))
+
+    def install_helpers(self):
+        record = self.state / "durable-install.json"
+        record.write_text("{}")
+        helpers = []
+        for app, executable in [("SwiftMuxGateway.app", "swiftmux-gateway"),
+                                ("SwiftMuxGuardian.app", "swiftmux-guardian")]:
+            path = self.state / "Helpers" / app / "Contents/MacOS" / executable
+            path.parent.mkdir(parents=True)
+            path.write_text(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1))
+            path.chmod(0o755)
+            helpers.append(path)
+        return record
+
+    def launchctl(self):
+        return [args for name, args in self.calls() if name == "launchctl"]
+
+    def test_unreachable_gateway_is_forced_through_the_app(self):
+        result = self.invoke(("--yes",), FIXTURE_DURABLE="unavailable")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gateway is unreachable", result.stderr)
+        self.assertIn("sessions the guardian still runs end", result.stderr)
+        self.assertIn(["swiftty", ["--durable-sessions", "uninstall", "--confirm", "--force"]],
+                      self.calls())
+        self.assertEqual(self.launchctl(), [])
+        self.assertFalse(self.app.exists())
+
+    def test_unreachable_gateway_falls_back_to_unregistering_helpers_directly(self):
+        record = self.install_helpers()
+        result = self.invoke(("--yes",), FIXTURE_DURABLE="unavailable",
+                             FIXTURE_UNINSTALL_ERROR="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("using launchctl", result.stderr)
+        self.assertIn("removed the SwiftMux helpers", result.stdout)
+        names = [name for name, args in self.calls()
+                 if name in {"swiftmux-gateway", "swiftmux-guardian", "launchctl"}]
+        self.assertEqual(names, ["swiftmux-gateway", "launchctl", "launchctl",
+                                 "swiftmux-guardian", "launchctl", "launchctl"])
+        uid = str(os.getuid())
+        self.assertEqual(self.launchctl(), [
+            ["bootout", f"gui/{uid}/com.chr33s.swiftty.swiftmux-gateway"],
+            ["print", f"gui/{uid}/com.chr33s.swiftty.swiftmux-gateway"],
+            ["bootout", f"gui/{uid}/com.chr33s.swiftty.swiftmux-guardian"],
+            ["print", f"gui/{uid}/com.chr33s.swiftty.swiftmux-guardian"],
+        ])
+        self.assertFalse(record.exists())
+        self.assertFalse(self.app.exists())
+
+    def test_helper_unregister_failure_still_boots_out_and_verifies(self):
+        self.install_helpers()
+        result = self.invoke(("--yes",), FIXTURE_DURABLE="unavailable",
+                             FIXTURE_UNINSTALL_ERROR="1",
+                             FIXTURE_HELPER_UNREGISTER_STATUS="75",
+                             FIXTURE_BOOTOUT_STATUS="3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.launchctl()), 4)
+
+    def test_direct_removal_that_cannot_be_verified_preserves_files(self):
+        for settings in [{"FIXTURE_STILL_LOADED": "1"}, {"FIXTURE_STALL": "launchctl"}]:
+            with self.subTest(settings=settings):
+                (self.root / "calls.jsonl").unlink(missing_ok=True)
+                runner = (ROOT / "Scripts/uninstall-command.py").read_text()
+                (self.root / "uninstall-command.py").write_text(
+                    runner.replace("TIMEOUT = 10", "TIMEOUT = 1"))
+                result = self.invoke(FIXTURE_DURABLE="unavailable",
+                                     FIXTURE_UNINSTALL_ERROR="1", **settings)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertNotIn("removed the SwiftMux helpers", result.stdout)
+                self.assert_preserved()
+
+    def test_reachable_gateway_failure_never_falls_back_to_launchctl(self):
+        self.install_helpers()
+        result = self.invoke(FIXTURE_UNINSTALL_ERROR="1")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.launchctl(), [])
+        self.assert_preserved()
+
+    def test_missing_app_with_registered_helpers_unregisters_them_directly(self):
+        record = self.install_helpers()
+        shutil.rmtree(self.app)
+        result = self.invoke(("--yes",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("is missing", result.stderr)
+        self.assertEqual(len(self.launchctl()), 4)
+        self.assertFalse(record.exists())
 
     def test_not_installed_helpers_are_left_alone(self):
         result = self.invoke(FIXTURE_DURABLE="notInstalled")

@@ -28,7 +28,11 @@ with (root/'calls.jsonl').open('a') as stream:
 if name == 'package-swiftmux.sh': pass
 elif name == 'swift': print(root/'repo/products')
 elif name == 'launchctl':
-    if args[0] != 'kickstart': sys.exit(113)
+    if args[0] == 'getenv':
+        # launchd's own environment, not this process's.
+        value = os.environ.get('INSTALL_FIXTURE_LAUNCHD_' + args[1])
+        if value is not None: print(value)
+    elif args[0] != 'kickstart': sys.exit(113)
 elif name == 'pgrep': sys.exit(0)
 elif name == 'codesign':
     if '-dv' in args:
@@ -145,7 +149,7 @@ class InstallTests(unittest.TestCase):
         self.home.mkdir()
         self.environment.update(INSTALL_FIXTURE_ROOT=str(self.root), HOME=str(self.home),
                                 PATH=str(self.tools) + os.pathsep + self.environment["PATH"])
-        for name in ["NOTARY_PROFILE", "NOTARY_KEY_ID"]:
+        for name in ["NOTARY_PROFILE", "NOTARY_KEY_ID", "SWIFTTY_CONFIG", "XDG_CONFIG_HOME"]:
             self.environment.pop(name, None)
 
     def create_app(self, path, marker):
@@ -436,6 +440,46 @@ class InstallTests(unittest.TestCase):
         configure = [args for name, args in self.calls()
                      if name == "swiftty" and args[:1] == ["--configure-roaming"]]
         self.assertEqual(configure[-1], ["--configure-roaming"])
+
+    def test_roaming_refuses_a_config_environment_launchd_does_not_share(self):
+        # The gateway is started by launchd and reads the file its own
+        # environment selects; a mismatch is refused before any work.
+        cases = [
+            ({"SWIFTTY_CONFIG": "/tmp/other.jsonc"}, "launchctl setenv SWIFTTY_CONFIG"),
+            ({"SWIFTTY_CONFIG": "/tmp/other.jsonc",
+              "INSTALL_FIXTURE_LAUNCHD_SWIFTTY_CONFIG": "/tmp/launchd.jsonc"},
+             'but "/tmp/launchd.jsonc" for launchd'),
+            ({"INSTALL_FIXTURE_LAUNCHD_SWIFTTY_CONFIG": "/tmp/launchd.jsonc"},
+             "launchctl unsetenv SWIFTTY_CONFIG"),
+            ({"XDG_CONFIG_HOME": "/tmp/xdg"}, "launchctl setenv XDG_CONFIG_HOME"),
+            ({"INSTALL_FIXTURE_LAUNCHD_XDG_CONFIG_HOME": "/tmp/xdg"},
+             "launchctl unsetenv XDG_CONFIG_HOME"),
+        ]
+        for environment, message in cases:
+            with self.subTest(environment=environment):
+                (self.root / "calls.jsonl").unlink(missing_ok=True)
+                result = self.install("--roaming", **environment)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertNotIn("installed", result.stdout)
+                self.assertEqual([name for name, _ in self.calls()],
+                                 ["launchctl", "launchctl"])
+                self.assert_prior_app()
+
+    def test_roaming_accepts_a_config_environment_launchd_shares(self):
+        result = self.install("--roaming", SWIFTTY_CONFIG="/tmp/shared.jsonc",
+                              INSTALL_FIXTURE_LAUNCHD_SWIFTTY_CONFIG="/tmp/shared.jsonc",
+                              XDG_CONFIG_HOME="/tmp/xdg",
+                              INSTALL_FIXTURE_LAUNCHD_XDG_CONFIG_HOME="/tmp/xdg")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(any(name == "swiftty" and args[:1] == ["--configure-roaming"]
+                            for name, args in self.calls()))
+
+    def test_config_environment_is_not_checked_without_roaming(self):
+        result = self.install(SWIFTTY_CONFIG="/tmp/other.jsonc")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(name == "launchctl" and args[:1] == ["getenv"]
+                             for name, args in self.calls()))
 
     def test_roaming_setup_failure_stops_installation(self):
         result = self.install("--roaming", INSTALL_FIXTURE_ROAMING_CODE="1")

@@ -282,8 +282,7 @@ final class AppUpdater {
       transport: userInitiated ? transport : backgroundTransport,
       root: cache,
       validate: { app in
-        try MuxUpdateBundle.validate(app, replacing: currentBundle)
-        try MuxUpdateBundle.validateSignature(app, notarized: true)
+        try MuxUpdateBundle.validateUpdate(app, replacing: currentBundle)
       }
     )
     Task {
@@ -397,8 +396,10 @@ final class AppUpdater {
       let verified =
         await Task.detached {
           do {
-            try MuxUpdateBundle.validate(prepared.app, replacing: currentBundle)
-            try MuxUpdateBundle.validateSignature(prepared.app, notarized: true)
+            try MuxUpdateBundle.validateUpdate(
+              prepared.app,
+              replacing: currentBundle
+            )
             return true
           } catch { return false }
         }

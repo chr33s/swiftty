@@ -243,26 +243,53 @@ enum DurableSessions {
     )
   }
 
-  /// `swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]`.
-  /// Headless: without `--confirm`, live sessions are never ended. `update`
-  /// exits `notUpdatedStatus` when the gateway was deferred or rolled back,
-  /// so callers never mistake that for success.
+  /// `swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]`
+  /// and `uninstall --confirm --force`. Headless: without `--confirm`, live
+  /// sessions are never ended. `--force` (uninstall only, with `--confirm`)
+  /// unregisters the helpers even when the gateway is unreachable, ending
+  /// whatever sessions the guardian still holds. `update` exits
+  /// `notUpdatedStatus` when the gateway was deferred or rolled back, so
+  /// callers never mistake that for success.
   static let notUpdatedStatus: Int32 = 3
 
-  static func command(_ arguments: [String]) async -> Int32 {
+  struct Invocation: Equatable {
+    var action: String
+    var confirmed: Bool
+    var force: Bool
+  }
+
+  static func parse(_ arguments: [String]) -> Invocation? {
     guard let action = arguments.first,
-      ["install", "maintain", "uninstall", "status", "update"].contains(action),
-      arguments.count <= 2, arguments.count == 1 || arguments[1] == "--confirm"
-    else {
+      ["install", "maintain", "uninstall", "status", "update"].contains(action)
+    else { return nil }
+    let flags = arguments.dropFirst()
+    guard Set(flags).count == flags.count,
+      flags.allSatisfy({ $0 == "--confirm" || $0 == "--force" })
+    else { return nil }
+    let invocation = Invocation(
+      action: action,
+      confirmed: flags.contains("--confirm"),
+      force: flags.contains("--force")
+    )
+    // Forcing ends sessions nobody can count, so it is never implicit.
+    if invocation.force, action != "uninstall" || !invocation.confirmed {
+      return nil
+    }
+    return invocation
+  }
+
+  static func command(_ arguments: [String]) async -> Int32 {
+    guard let invocation = parse(arguments) else {
       FileHandle.standardError.write(
         Data(
-          "usage: swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]\n"
+          "usage: swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]\n       swiftty --durable-sessions uninstall --confirm --force\n"
             .utf8
         )
       )
       return 64
     }
-    let confirmed = arguments.count == 2
+    let action = invocation.action
+    let confirmed = invocation.confirmed
     let confirm: DurableInstallation.Confirm = { _ in confirmed }
     do {
       let installer = try installer()
@@ -280,7 +307,13 @@ enum DurableSessions {
             try prepare()
           }
         )
-      case "uninstall": print(try await installer.uninstall(confirm: confirm))
+      case "uninstall":
+        print(
+          try await installer.uninstall(
+            confirm: confirm,
+            force: invocation.force
+          )
+        )
       case "update":
         let result = try await update(installer)
         print(result)

@@ -99,6 +99,35 @@ if [ -n "$port" ]; then
   fi
 fi
 
+# --roaming writes the config file this shell's environment selects
+# ($SWIFTTY_CONFIG, else ${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc),
+# but launchd starts the gateway with its own environment. Refuse when the
+# two disagree, before anything is built or changed: the gateway would never
+# read the roaming section written here.
+if [ "$roaming" -eq 1 ]; then
+  mismatch=0
+  for variable in SWIFTTY_CONFIG XDG_CONFIG_HOME; do
+    eval "shell_value=\${$variable:-}"
+    launchd_value=$(launchctl getenv "$variable" 2>/dev/null) || launchd_value=""
+    [ "$shell_value" = "$launchd_value" ] && continue
+    mismatch=1
+    if [ -n "$shell_value" ]; then
+      launchd_shown=unset
+      [ -z "$launchd_value" ] || launchd_shown="\"$launchd_value\""
+      echo "install.sh: $variable is \"$shell_value\" here but $launchd_shown for launchd," >&2
+      echo "  so the gateway would not read the roaming settings written here. Either:" >&2
+      echo "    launchctl setenv $variable \"$shell_value\"" >&2
+      echo "  or unset $variable in this shell and re-run." >&2
+    else
+      echo "install.sh: $variable is unset here but \"$launchd_value\" for launchd," >&2
+      echo "  so the gateway would not read the roaming settings written here. Either:" >&2
+      echo "    launchctl unsetenv $variable" >&2
+      echo "  or export $variable=\"$launchd_value\" and re-run." >&2
+    fi
+  done
+  [ "$mismatch" -eq 0 ] || exit 1
+fi
+
 gateway_label=com.chr33s.swiftty.swiftmux-gateway
 bundle_id=com.chr33s.swiftty
 app="$dest/Swiftty.app"
@@ -219,12 +248,8 @@ if [ "$roaming" -eq 1 ]; then
   [ -z "$host" ] || set -- "$@" --host "$host"
   [ -z "$bind" ] || set -- "$@" --bind "$bind"
   [ -z "$port" ] || set -- "$@" --port "$port"
+  # The file the gateway reads (checked against launchd's environment above).
   "$swiftty" --configure-roaming "$@"
-  # launchd starts the gateway without the shell's environment.
-  if [ -n "${XDG_CONFIG_HOME:-}" ] && [ "$(launchctl getenv XDG_CONFIG_HOME 2>/dev/null)" != "$XDG_CONFIG_HOME" ]; then
-    echo "note: XDG_CONFIG_HOME is not set for launchd; the gateway reads ~/.config/swiftty/config.jsonc"
-    echo "  (run: launchctl setenv XDG_CONFIG_HOME \"$XDG_CONFIG_HOME\")"
-  fi
 
   # The gateway reads the configuration at launch. Restarting it keeps
   # every session (the guardian owns them); roaming clients reconnect.

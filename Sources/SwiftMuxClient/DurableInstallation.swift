@@ -169,8 +169,18 @@ public actor DurableInstallation {
     }
   }
 
-  /// Removes the durable agents behind the same barrier.
-  public func uninstall(confirm: Confirm) async throws -> Outcome {
+  /// Removes the durable agents behind the same barrier. With `force`, an
+  /// unreachable gateway does not block removal: there is no barrier to
+  /// take, so both agents are unregistered directly and any sessions the
+  /// guardian still holds end with it. A reachable gateway always goes
+  /// through the barrier, `force` or not.
+  public func uninstall(
+    confirm: Confirm,
+    force: Bool = false
+  ) async throws -> Outcome {
+    if force, (try? await status.installation()) == nil {
+      return try await forceUninstall()
+    }
     guard let current = try await barrier(confirm: confirm) else {
       return .declined(workspaces: try await liveCount())
     }
@@ -182,6 +192,23 @@ public actor DurableInstallation {
       throw error
     }
     try await guardian.unregister()
+    remove()
+    return .uninstalled
+  }
+
+  /// Unregisters both agents without the barrier. Each is attempted even
+  /// when the other fails; the record is removed only once both are gone.
+  private func forceUninstall() async throws -> Outcome {
+    try save(
+      .init(
+        phase: .maintaining,
+        guardianIncarnation: try load()?.guardianIncarnation
+      )
+    )
+    var failure: (any Error)?
+    do { try await gateway.unregister() } catch { failure = error }
+    do { try await guardian.unregister() } catch { failure = failure ?? error }
+    if let failure { throw failure }
     remove()
     return .uninstalled
   }

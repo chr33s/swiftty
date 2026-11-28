@@ -73,6 +73,10 @@ struct DurableInstallationTests {
       world.state.withLock { $0.durableWorkspaces = 0 }
     }
     func setMaintenance(_ on: Bool) async throws {
+      // Like the real gateway: maintenance needs a reachable gateway.
+      guard world.state.withLock({ $0.gatewayUp }) else {
+        throw MuxError(.notAttached, "the gateway is unreachable")
+      }
       world.note("maintenance(\(on))")
       world.state.withLock { $0.maintenance = on }
     }
@@ -293,6 +297,98 @@ struct DurableInstallationTests {
       ]
     )
     #expect(try await install.startup() == .notInstalled)
+  }
+
+  /// An unreachable gateway blocks the ordinary uninstall (there is no
+  /// barrier to take); `force` unregisters both agents directly.
+  @Test
+  func forcedUninstallRemovesBothAgentsWhenTheGatewayIsUnreachable()
+    async throws
+  {
+    let world = World()
+    let dir = root()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let install = installer(world, dir)
+    _ = try await install.install()
+    world.state.withLock { $0.gatewayUp = false }
+    #expect(try await install.startup() == .unavailable)
+    world.log.withLock { $0.removeAll() }
+    await #expect(throws: MuxError.self) {
+      _ = try await install.uninstall(confirm: confirming(world, true))
+    }
+    #expect(!world.entries.contains { $0.hasSuffix(".unregister") })
+    world.log.withLock { $0.removeAll() }
+    #expect(
+      try await install.uninstall(confirm: confirming(world, true), force: true)
+        == .uninstalled
+    )
+    // No barrier, no confirmation count: nothing can be asked of the gateway.
+    #expect(world.entries == ["gateway.unregister", "guardian.unregister"])
+    #expect(world.state.withLock { !$0.guardianUp && !$0.gatewayUp })
+    #expect(try await install.startup() == .notInstalled)
+  }
+
+  /// `force` never bypasses a reachable gateway's barrier.
+  @Test
+  func forcedUninstallStillUsesTheBarrierWhenTheGatewayIsReachable()
+    async throws
+  {
+    let world = World()
+    let dir = root()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let install = installer(world, dir)
+    _ = try await install.install()
+    world.state.withLock { $0.durableWorkspaces = 1 }
+    world.log.withLock { $0.removeAll() }
+    #expect(
+      try await install.uninstall(
+        confirm: confirming(world, false),
+        force: true
+      ) == .declined(workspaces: 1)
+    )
+    #expect(
+      world.entries == [
+        "maintenance(true)", "confirm(1)", "maintenance(false)",
+      ]
+    )
+    #expect(world.state.withLock { $0.guardianUp && $0.gatewayUp })
+  }
+
+  /// A failed forced unregistration still attempts the other agent and
+  /// keeps the record, so the uninstaller can report and retry.
+  @Test
+  func aFailedForcedUninstallKeepsTheRecord() async throws {
+    let world = World()
+    let dir = root()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let failing = DurableInstallation(
+      guardian: Agent(world: world, name: "guardian"),
+      gateway: FailingAgent(world: world),
+      status: Status(world: world),
+      record: dir.appendingPathComponent("install.json"),
+      settle: .seconds(2),
+      poll: .milliseconds(5)
+    )
+    _ = try await installer(world, dir).install()
+    world.state.withLock { $0.gatewayUp = false }
+    world.log.withLock { $0.removeAll() }
+    await #expect(throws: MuxError.self) {
+      _ = try await failing.uninstall(
+        confirm: confirming(world, true),
+        force: true
+      )
+    }
+    #expect(world.entries == ["gateway.unregister", "guardian.unregister"])
+    #expect(try await failing.startup() == .interrupted(.maintaining))
+  }
+
+  struct FailingAgent: DurableAgent {
+    let world: World
+    func register() async throws {}
+    func unregister() async throws {
+      world.note("gateway.unregister")
+      throw MuxError(.launchFailed, "unregister failed")
+    }
   }
 
   /// Maintenance that fails after the agents came down restores them.

@@ -24,8 +24,7 @@ struct AppBundleInstaller: Sendable {
   init(current: URL) {
     self.current = current
     validate = { app in
-      try MuxUpdateBundle.validate(app, replacing: current)
-      try MuxUpdateBundle.validateSignature(app, notarized: true)
+      try MuxUpdateBundle.validateUpdate(app, replacing: current)
     }
   }
 
