@@ -33,14 +33,18 @@ struct ClipboardDropTests {
     _ script: String
   ) async throws -> PaneID {
     var launch = shellLaunch()
-    launch.command = ["/bin/sh", "-c", script]
+    // The program waits for one byte, sent once attached: a request made
+    // before any controller holds the pane is refused at once (no event).
+    launch.command = ["/bin/sh", "-c", "head -c 1 >/dev/null; " + script]
     guard
       case let .created(ws) = try await c.execute(
         .newWorkspace(NewWorkspaceRequest(launch: launch))
       )
     else { throw MuxError(.invalidRequest, "create") }
     try await c.attachAndShow(.id(ws.id), columns: 200)
-    return ws.tabs[0].activePane
+    let pane = ws.tabs[0].activePane
+    try await c.send(.text("\r"), to: pane)
+    return pane
   }
 
   /// Requests text/plain, then echoes the reply it reads.
