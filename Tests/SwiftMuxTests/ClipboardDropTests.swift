@@ -11,8 +11,14 @@ struct ClipboardDropTests {
   private func nextClipboardEvent(_ c: MuxConnection) async throws -> MuxEvent {
     let deadline = ContinuousClock.now + .seconds(10)
     while ContinuousClock.now < deadline {
-      guard let event = try await c.nextEvent(timeout: .seconds(1)) else {
-        continue
+      // A quiet second throws `timedOut` (keep waiting until the deadline);
+      // nil means the connection closed.
+      let event: MuxEvent?
+      do {
+        event = try await c.nextEvent(timeout: .seconds(1))
+      } catch is MuxConnection.EventWaitError { continue }
+      guard let event else {
+        throw MuxError(.connectionLost, "connection closed")
       }
       switch event {
       case .clipboardRead, .clipboardWrite: return event
