@@ -622,7 +622,10 @@ public final class TerminalView: MTKView, MTKViewDelegate {
 
   private func binding(for event: NSEvent) -> Keybindings.Binding? {
     Self.trigger(for: event).flatMap { config.keybindings.binding(for: $0) }
-      .flatMap { $0.applies(to: workspaceActions) ? $0 : nil }
+      // No JavaScript here: a `js:` key reaches the terminal.
+      .flatMap {
+        $0.applies(to: workspaceActions, javaScript: false) ? $0 : nil
+      }
   }
 
   private func performBinding(_ binding: Keybindings.Binding) -> Bool {

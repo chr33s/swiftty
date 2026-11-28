@@ -25,7 +25,7 @@ public struct ShellLaunchProfile: Codable, Equatable, Sendable {
     self.workingDirectory = workingDirectory
   }
 
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case executable, arguments, environment
     case workingDirectory = "working_directory"
   }

@@ -10,8 +10,16 @@ import SwifttyMac
 /// on.
 extension MuxPaneView {
   func binding(for event: NSEvent) -> Keybindings.Binding? {
+    // The window performs every workspace action; a `js:` key without
+    // control or a worker that runs it reaches the terminal unbound.
     TerminalView.trigger(for: event)
       .flatMap { config.keybindings.binding(for: $0) }
+      .flatMap {
+        $0.applies(
+          to: WorkspaceActionHandler { _ in false },
+          javaScript: controller?.performsJavaScriptActions == true
+        ) ? $0 : nil
+      }
   }
 
   /// Key bindings run before the menu's key equivalents.

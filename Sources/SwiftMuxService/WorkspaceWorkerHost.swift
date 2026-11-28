@@ -23,7 +23,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
   /// `config.js` and its editor files (spec.javascript.md §1); nil runs
   /// the workspace without automation.
   private let javaScriptDirectory: URL?
-  private let preferredShell: @Sendable () -> PreferredShellLaunch?
+  private let preferredShell: PreferredShellSource
   private let onReady: @Sendable (ServerInstanceID) -> Void
   private let onUnavailable: @Sendable (MuxError) -> Void
   private var broker: GuardianWorkspaceTransport?
@@ -50,7 +50,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     candidate: UUID? = nil,
     limits: MuxLimits = .standard,
     javaScriptDirectory: URL? = nil,
-    preferredShell: @escaping @Sendable () -> PreferredShellLaunch? = { nil },
+    preferredShell: @escaping PreferredShellSource = { _ in nil },
     retired: @escaping @Sendable () -> Void = {}
   ) throws {
     self.limits = limits

@@ -132,11 +132,18 @@ public enum KeyActionPerformer {
 }
 
 extension Keybindings.Binding {
-  /// Whether a surface whose host performs `handler`'s workspace actions
-  /// takes this binding; a workspace binding it cannot perform is left to
-  /// the menu or the terminal.
-  public func applies(to handler: WorkspaceActionHandler?) -> Bool {
-    guard case let .workspace(action) = action else { return true }
-    return handler?.actions.contains(action) == true
+  /// Whether a surface whose host performs `handler`'s workspace actions,
+  /// and runs `js:` handlers when `javaScript`, takes this binding; one it
+  /// cannot perform is left to the menu or the terminal, as if unbound.
+  public func applies(
+    to handler: WorkspaceActionHandler?,
+    javaScript: Bool
+  ) -> Bool {
+    switch action {
+    case let .workspace(action):
+      return handler?.actions.contains(action) == true
+    case .javaScript: return javaScript
+    default: return true
+    }
   }
 }

@@ -71,9 +71,13 @@ private struct MuxCommandPayload {
     case let .newWorkspace(request):
       try text(request.name)
       try launch(request.launch)
+      try launch(request.baseLaunch)
+      try text(request.configPath)
     case let .newWorkspaceFromTemplate(template):
       try text(template.name)
       try launch(template.launch)
+      try launch(template.baseLaunch)
+      try text(template.configPath)
       for pane in template.panes { try launch(pane) }
       try add(
         count: template.tabs.count,

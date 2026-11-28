@@ -15,7 +15,11 @@ import SwifttyCore
 ///
 /// Only a new workspace carries a spec. New tabs and splits send none: the
 /// service applies the preferred shell and the inherited directory for
-/// every entry point (`WorkspaceAction`, `Workspace.defaultLaunch`).
+/// every entry point (`WorkspaceAction`, `Workspace.defaultLaunch`). The
+/// request also carries the spec without the preferred shell (`baseLaunch`,
+/// what the workspace keeps for new tabs) and this app's settings file
+/// (`configPath`, where the service reads the preference), so a changed or
+/// cleared preference reaches every later tab and split.
 /// `scrollback-limit` is not carried: the service applies its own history
 /// limits to every pane, whichever frontend created it.
 enum WorkspaceLaunch {
@@ -42,10 +46,27 @@ enum WorkspaceLaunch {
     )
   }
 
-  static func request(
+  /// `spec` without `terminal.preferred_shell`: the configured command
+  /// and this frontend's environment, no profile.
+  static func baseSpec(
     _ configuration: Configuration,
     environment: [String: String] = ProcessInfo.processInfo.environment,
     currentDirectory: String = FileManager.default.currentDirectoryPath
+  ) -> LaunchSpec {
+    var base = configuration
+    base.preferredShell = nil
+    return spec(
+      base,
+      environment: environment,
+      currentDirectory: currentDirectory
+    )
+  }
+
+  static func request(
+    _ configuration: Configuration,
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    currentDirectory: String = FileManager.default.currentDirectoryPath,
+    configPath: String = Configuration.activeURL.path
   ) -> NewWorkspaceRequest {
     NewWorkspaceRequest(
       columns: columns,
@@ -54,7 +75,13 @@ enum WorkspaceLaunch {
         configuration,
         environment: environment,
         currentDirectory: currentDirectory
-      )
+      ),
+      baseLaunch: baseSpec(
+        configuration,
+        environment: environment,
+        currentDirectory: currentDirectory
+      ),
+      configPath: configPath
     )
   }
 }

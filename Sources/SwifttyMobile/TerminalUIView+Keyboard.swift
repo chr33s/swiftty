@@ -102,7 +102,7 @@ extension TerminalUIView {
       base: base,
       characters: characters
     ), let binding = configuration.keybindings.binding(for: identity),
-      binding.applies(to: workspaceActions)
+      binding.applies(to: workspaceActions, javaScript: false)
     {
       let performed = performBinding(binding)
       if binding.consumesInput, !binding.requiresPerformable || performed {
@@ -265,7 +265,7 @@ extension TerminalUIView {
       // pressesBegan so the terminal receives the original key too.
       guard let binding = configuration.keybindings.binding(for: trigger),
         binding.consumesInput, !binding.requiresPerformable,
-        binding.applies(to: workspaceActions),
+        binding.applies(to: workspaceActions, javaScript: false),
         // Unavailable actions are left out of the discoverability HUD.
         effectiveCapabilities.allows(
           action,

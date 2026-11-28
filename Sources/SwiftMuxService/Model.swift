@@ -30,16 +30,23 @@ extension MuxLimits {
 
 extension MuxServiceConfiguration {
   /// The user's `terminal.preferred_shell`, read from the settings file
-  /// each time (Settings writes it while workspaces run).
-  public static let userPreferredShell: @Sendable () -> PreferredShellLaunch? =
-    {
-      let url =
-        ((try? ConfigDiscovery.resolve(arguments: [])) ?? nil)
-        ?? ConfigDiscovery.defaultURL()
-      return (try? ConfigLoader.load(from: url, unknownKeys: .ignore))
-        .flatMap { PreferredShellLaunch($0.terminal) }
-    }
+  /// each time (Settings writes it while workspaces run): the file the
+  /// creating frontend named (`NewWorkspaceRequest.configPath`), else this
+  /// process's discovery.
+  public static let userPreferredShell: PreferredShellSource = { path in
+    let url =
+      path.map { URL(fileURLWithPath: $0) }
+      ?? ((try? ConfigDiscovery.resolve(arguments: [])) ?? nil)
+      ?? ConfigDiscovery.defaultURL()
+    return (try? ConfigLoader.load(from: url, unknownKeys: .ignore))
+      .flatMap { PreferredShellLaunch($0.terminal) }
+  }
 }
+
+/// Reads `terminal.preferred_shell` from the settings file at a path (nil:
+/// the process's discovery).
+public typealias PreferredShellSource =
+  @Sendable (String?) -> PreferredShellLaunch?
 
 extension Workspace {
   /// What a new pane runs when its command names no launch (spec.md,
@@ -89,9 +96,10 @@ public struct MuxServiceConfiguration: Sendable {
   /// budgets, `MuxLimits` and SMX messages are unchanged.
   public var scrollbackCompression = true
   /// The shell a new tab, split or layer runs when its command names no
-  /// launch, read as the pane starts. Nil (tests) keeps the workspace's
-  /// own launch: its command for a tab, the login shell for a split.
-  public var preferredShell: @Sendable () -> PreferredShellLaunch? = { nil }
+  /// launch, read as the pane starts from the workspace's settings file.
+  /// Nil (tests) keeps the workspace's own launch: its command for a tab,
+  /// the login shell for a split.
+  public var preferredShell: PreferredShellSource = { _ in nil }
   /// Runs on the pane queue before each launch (tests hold a launch open).
   package var beforeLaunch: (@Sendable () -> Void)?
   /// Internal process adapter selected by the workspace host. Nil keeps the
@@ -217,8 +225,12 @@ struct Workspace {
   /// Local use survives detach; remote reservation expiry must not end
   /// a workspace that another frontend has already used.
   var wasAttachedLocally = false
-  /// Environment snapshot taken at creation; new panes reuse it.
+  /// Environment snapshot taken at creation; new panes reuse it. Without
+  /// the frontend's preferred shell (`NewWorkspaceRequest.baseLaunch`), so
+  /// a cleared preference gives the plain default.
   var launch: LaunchSpec
+  /// The settings file `terminal.preferred_shell` is read from.
+  var configPath: String? = nil
   var layoutRevision: UInt64 = 1
   /// Workspace › Don't Save Output (spec.durability.md §12.2.2).
   var outputOptOut = false

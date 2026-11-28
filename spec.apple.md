@@ -55,7 +55,10 @@ no silent overwriting of unrelated advanced options.
   validation and serialization follow [the configuration contract](spec.md#configuration).
 - JSONC edits update the typed model, validate it and atomically save canonical
   pretty-printed, sorted JSON. Supported unrelated settings and keybindings
-  survive; comments and formatting are replaced. Invalid input is reported
+  survive; comments and formatting are replaced. A save names only the keys
+  the file already named and values that differ from an omitted key's
+  default, so it never adds default-valued sections an older build (a worker
+  still running after an update) would reject. Invalid input is reported
   rather than silently overwritten. Writes resolve symlink targets so linked
   dotfiles keep their links. Edit Configuration File creates a commented
   template on demand when no file exists.
