@@ -37,11 +37,11 @@ struct PaneLauncherTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     let name = "pane-command-" + UUID().uuidString
     let executable = searchDirectory.appendingPathComponent(name)
-    try "#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$1\" > \"$2\"\n"
-      .write(to: executable, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o700],
-      ofItemAtPath: executable.path
+    // A link to one cached script: lookup still finds `name` per case, but
+    // the exec gate scans the target once (TestExecutable).
+    try TestExecutable.link(
+      "#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$1\" > \"$2\"\n",
+      at: executable
     )
     let output = directory.appendingPathComponent("output")
     let argument = "one argument with spaces and '$'"

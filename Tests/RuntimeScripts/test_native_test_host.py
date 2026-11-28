@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+import cached_executable
+
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = r'''
@@ -314,8 +316,8 @@ class NativeTestCommandTests(unittest.TestCase):
             bundle = self.bin / f"{name}.xctest/Contents/MacOS/{name}"
             bundle.parent.mkdir(parents=True)
             bundle.touch()
-        fake = self.path / "swift"
-        fake.write_text("""#!/usr/bin/env python3
+        # Links to cached tools: the exec gate scans each once per machine.
+        cached_executable.link("""#!/usr/bin/env python3
 import json
 import os
 from pathlib import Path
@@ -328,21 +330,19 @@ elif sys.argv[1:3] == ['package', 'dump-package']:
     print(json.dumps({'targets': [
       {'name': 'Production', 'type': 'regular'},
       {'name': 'OneTests', 'type': 'test'}, {'name': 'TwoTests', 'type': 'test'}]}))
-""")
-        fake.chmod(0o755)
-        compiler = self.path / "swiftc"
-        compiler.write_text("""#!/usr/bin/env python3
+""", self.path / "swift")
+        # The compiled host is a cached link too, so each run execs one file.
+        cached_executable.link("""#!/usr/bin/env python3
 import json
 from pathlib import Path
 import sys
 if '-print-target-info' in sys.argv:
     print(json.dumps({'paths': {'runtimeLibraryPaths': []}}))
 else:
-    output = Path(sys.argv[sys.argv.index('-o') + 1])
-    output.write_text(""" + repr(FAKE_HOST) + """ )
-    output.chmod(0o755)
-""")
-        compiler.chmod(0o755)
+    sys.path.insert(0, """ + repr(str(Path(__file__).resolve().parent)) + """)
+    import cached_executable
+    cached_executable.link(""" + repr(FAKE_HOST) + """, sys.argv[sys.argv.index('-o') + 1])
+""", self.path / "swiftc")
 
     def run_command(self, arguments=(), failure=False, scenario="", selected="OneTests", launcher=None):
         environment = dict(os.environ)

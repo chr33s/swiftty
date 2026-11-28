@@ -14,6 +14,8 @@ import tempfile
 import time
 import unittest
 
+import cached_executable
+
 
 ROOT = Path(__file__).resolve().parents[2]
 IDENTITY = "Developer ID Application: Fixture (TEAMID1234)"
@@ -129,11 +131,11 @@ class InstallTests(unittest.TestCase):
             shutil.copyfile(helper, scripts / helper.name)
         self.tools = self.root / "bin"
         self.tools.mkdir()
+        # Links to one cached tool: the exec gate scans it once per machine.
         for path in [scripts / "package-swiftmux.sh", *(self.tools / name for name in
                      ["swift", "codesign", "launchctl", "pgrep", "ditto", "open", "sudo",
                       "socketfilterfw", "nc"])]:
-            path.write_text(TOOL.replace("/PYTHON", sys.executable))
-            path.chmod(0o700)
+            cached_executable.link(TOOL.replace("/PYTHON", sys.executable), path)
         self.built = self.repo / ".build/package/Swiftty.app"
         self.create_app(self.built, "new")
         products = self.repo / "products"
@@ -155,6 +157,8 @@ class InstallTests(unittest.TestCase):
     def create_app(self, path, marker):
         executables = path / "Contents/MacOS"
         executables.mkdir(parents=True)
+        # Regular files: the installer rightly rejects bundles whose
+        # executables are symbolic links, so these cannot be cached links.
         for name in ["swiftty", "swmux-launcher", "swmux", "swsh"]:
             file = executables / name
             file.write_text(APP.replace("/PYTHON", sys.executable))

@@ -181,16 +181,14 @@ struct PaneLaunchFailureEvidenceTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     let pidFile = directory.appendingPathComponent("pid")
     let executable = directory.appendingPathComponent("launcher")
-    // Only fixed fixture bytes and a private UUID path enter this script.
+    // Only fixed fixture bytes enter this script, so it is one cached file
+    // the exec gate scans once (TestExecutable). `$0` is the link it was
+    // executed by, inside this private directory, which names the pid file.
     let escaped = report.utf8.map { String(format: "\\%03o", $0) }.joined()
     let source =
-      "#!/bin/sh\nprintf '%s' $$ > '\(pidFile.path)'\n"
+      "#!/bin/sh\nprintf '%s' $$ > \"${0%/*}/pid\"\n"
       + "printf '\(escaped)' >&4\n" + tail
-    try source.write(to: executable, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o700],
-      ofItemAtPath: executable.path
-    )
+    try TestExecutable.link(source, at: executable)
     var launcher = PaneLauncher(
       launcherPath: executable.path,
       innerTerm: "xterm-256color"

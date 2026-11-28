@@ -13,6 +13,8 @@ import sys
 import tempfile
 import time
 import unittest
+
+import cached_executable
 from unittest import mock
 
 
@@ -31,25 +33,23 @@ class ReadinessTests(unittest.TestCase):
         self.ready = self.root / "ready"
 
     def helper(self, body):
-        path = self.root / "status"
-        path.write_text("#!" + sys.executable + "\n" + body)
-        path.chmod(0o755)
-        return path
+        # A link to one cached script per body (cached_executable).
+        return cached_executable.link("#!" + sys.executable + "\n" + body, self.root / "status")
 
     def test_successful_status_receives_isolated_configuration(self):
         config = self.root / "config.jsonc"
         observed = self.root / "observed"
-        helper = self.helper("import os\nfrom pathlib import Path\n"
-                             f"Path({str(observed)!r}).write_text(os.environ['SWIFTTY_CONFIG'])\n")
+        helper = self.helper("import os, sys\nfrom pathlib import Path\n"
+                             "(Path(sys.argv[0]).parent / 'observed')"
+                             ".write_text(os.environ['SWIFTTY_CONFIG'])\n")
         MODULE.wait_host(os.getpid(), helper, config, timeout=1)
         self.assertEqual(observed.read_text(), str(config))
 
     def test_hung_status_is_killed_and_reaped_at_overall_deadline(self):
         record = self.root / "probe.pid"
-        helper = self.root / "status"
-        helper.write_text("#!/bin/sh\nprintf '%s' \"$$\" > " + shlex.quote(str(record))
-                          + "\nexec /bin/sleep 10\n")
-        helper.chmod(0o755)
+        helper = cached_executable.link(
+            "#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/probe.pid\"\nexec /bin/sleep 10\n",
+            self.root / "status")
         created = []
         original_popen = subprocess.Popen
         def spawn(*args, **kwargs):
@@ -137,10 +137,8 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(MODULE.positive_pid("2"), 2)
 
     def container_tool(self, inspect, check="exit 0"):
-        tool = self.root / "container"
-        tool.write_text("#!/bin/sh\ncase \"$1\" in\ninspect)\n" + inspect
-                        + ";;\nexec)\n" + check + ";;\nesac\n")
-        tool.chmod(0o755)
+        cached_executable.link("#!/bin/sh\ncase \"$1\" in\ninspect)\n" + inspect
+                               + ";;\nexec)\n" + check + ";;\nesac\n", self.root / "container")
         return {"PATH": str(self.root) + os.pathsep + os.environ["PATH"]}
 
     def test_container_ready_requires_successful_inspect_and_file_check(self):
@@ -185,10 +183,9 @@ class ReadinessTests(unittest.TestCase):
 
     def test_probe_flood_is_capped_and_reaped(self):
         record = self.root / "probe.pid"
-        tool = self.root / "flood"
-        tool.write_text("#!/bin/sh\nprintf '%s' \"$$\" > " + shlex.quote(str(record))
-                        + "\nexec /usr/bin/yes x\n")
-        tool.chmod(0o755)
+        tool = cached_executable.link(
+            "#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/probe.pid\"\nexec /usr/bin/yes x\n",
+            self.root / "flood")
         with self.assertRaisesRegex(MODULE.ReadinessError, "exceeds limit"):
             MODULE.capture_probe([str(tool)], 1, limit=128)
         with self.assertRaises(ProcessLookupError):
@@ -198,8 +195,7 @@ class ReadinessTests(unittest.TestCase):
         tool = self.root / "probe"
         for body in ["exec 1>&-\nexec /bin/sleep 10\n",
                      "printf valid\nexit 77\n"]:
-            tool.write_text("#!/bin/sh\n" + body)
-            tool.chmod(0o755)
+            cached_executable.link("#!/bin/sh\n" + body, tool)
             with self.subTest(body=body):
                 self.assertIsNone(MODULE.capture_probe([str(tool)], 0.5))
         for timeout in [0, -1, float("inf"), float("nan")]:

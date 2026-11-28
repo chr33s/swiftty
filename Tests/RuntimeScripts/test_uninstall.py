@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+import cached_executable
+
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = r'''#!/PYTHON
@@ -106,10 +108,10 @@ class UninstallTests(unittest.TestCase):
         self.settings = self.user_home / ".config/swmux"
         self.state.mkdir(parents=True)
         self.settings.mkdir(parents=True)
+        # Links to one cached tool: the exec gate scans it once per machine.
         for path in [self.app_binary, *(self.bin / name for name in
                                       ["pgrep", "osascript", "rm", "sudo", "launchctl"])]:
-            path.write_text(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1))
-            path.chmod(0o755)
+            cached_executable.link(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1), path)
         self.environment = {**os.environ, "FIXTURE_ROOT": str(self.root),
                             "FIXTURE_USER_HOME": str(self.user_home),
                             "FIXTURE_HELPER": str(self.helper),

@@ -9,6 +9,8 @@ import sys
 import time
 import unittest
 
+import cached_executable
+
 from real_ssh_test_fixture import ROOT, RealSSHFixture
 
 
@@ -318,7 +320,7 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
         self.state.mkdir()
         environment = self.state / "env"
         environment.write_text("export RST_REAL_SSH_USER=rst\n")
-        self.script.write_text(
+        cached_executable.link(
             "#!" + sys.executable + "\n"
             "import os,sys\nfrom pathlib import Path\n"
             "root=Path(os.environ['FIXTURE_DIRECTORY'])\n"
@@ -327,9 +329,8 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
             "if sys.argv[1]=='start': print(root/'state/env')\n"
             "else:\n"
             " with (root/'stop.calls').open('a') as f: f.write('stop\\n')\n"
-            " sys.exit(int(os.environ.get('FIXTURE_STOP_CODE','0')))\n"
-        )
-        self.script.chmod(0o755)
+            " sys.exit(int(os.environ.get('FIXTURE_STOP_CODE','0')))\n",
+            self.script)
     def test_real_ssh_caller_cleans_once_and_preserves_primary_failure(self):
         caller = self.root / "Scripts/test-real-ssh.sh"
         shutil.copyfile(ROOT / "Scripts/test-real-ssh.sh", caller)
@@ -439,9 +440,7 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
         self.install_stub_environment()
         # Stop before signing, installation, or any physical-device operation.
         for name in ["xcodegen", "xcodebuild"]:
-            tool = self.bin / name
-            tool.write_text("#!/bin/sh\nexit 74\n")
-            tool.chmod(0o755)
+            cached_executable.link("#!/bin/sh\nexit 74\n", self.bin / name)
         for stop_code in [0, 42]:
             with self.subTest(stop_code=stop_code):
                 (self.directory / "stop.calls").unlink(missing_ok=True)

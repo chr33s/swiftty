@@ -145,6 +145,9 @@ class RealSSHFixture:
         body = TOOL.replace("def idle(role):\n",
                             "def idle(role):\n    name = role\n" +
                             textwrap.indent(TOOL_LEASE, "    "), 1)
+        # Regular files, not cached links (cached_executable): with links the
+        # host-exit readiness case no longer saw the fake host exit; the cause
+        # was not investigated, and this fixture launches few tools.
         for name in ["container", "mise", "swifttyd",
                      "openssl", "uuidgen", "xcrun", "ssh-keygen", "nc", "python3"]:
             file = self.bin / name

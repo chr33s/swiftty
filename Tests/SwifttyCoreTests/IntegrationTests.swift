@@ -222,10 +222,10 @@ struct IntegrationTests {
       withIntermediateDirectories: true
     )
     let executable = bin.appendingPathComponent("swiftty-review-command")
-    try Data("#!/bin/sh\nprintf 'startup-ok\\n'\n".utf8).write(to: executable)
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755],
-      ofItemAtPath: executable.path
+    // A link to one cached script, so the exec gate scans it once.
+    try TestExecutable.link(
+      "#!/bin/sh\nprintf 'startup-ok\\n'\n",
+      at: executable
     )
     let h = try Harness(
       [executable.lastPathComponent],
@@ -251,11 +251,9 @@ struct IntegrationTests {
       withIntermediateDirectories: true
     )
     let executable = bin.appendingPathComponent("swiftty-review-command")
-    try Data("#!/bin/sh\nprintf 'unicode-startup-ok\\n'\n".utf8)
-      .write(to: executable)
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o755],
-      ofItemAtPath: executable.path
+    try TestExecutable.link(
+      "#!/bin/sh\nprintf 'unicode-startup-ok\\n'\n",
+      at: executable
     )
     let command =
       explicitPath
