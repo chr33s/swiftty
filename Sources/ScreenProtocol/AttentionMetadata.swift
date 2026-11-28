@@ -22,18 +22,28 @@ public enum AttentionRequest: Hashable, Sendable, Codable {
 /// first so a client can detect a restarted service before trusting any
 /// other field.
 public struct HostMetadata: Hashable, Sendable, Codable {
+  /// The host's grant epoch. On a durable host this is the guardian
+  /// incarnation, which no attention item names (`referenceEpochs`).
   public var serviceEpoch: SwiftMuxProtocol.ServerInstanceID
+  /// True when each attention item and reference names its own service
+  /// epoch (a durable host's workers, spec.inbox.md §3.6): the host sends a
+  /// reference only to the worker of that epoch and reports `missing` when
+  /// none holds it. Absent from older hosts, whose items all name
+  /// `serviceEpoch`.
+  public var referenceEpochs: Bool?
   public var workspaces: [WorkspaceSummary]?
   public var inbox: InboxPage?
   public var location: AttentionLocation?
 
   public init(
     serviceEpoch: SwiftMuxProtocol.ServerInstanceID,
+    referenceEpochs: Bool? = nil,
     workspaces: [WorkspaceSummary]? = nil,
     inbox: InboxPage? = nil,
     location: AttentionLocation? = nil
   ) {
     self.serviceEpoch = serviceEpoch
+    self.referenceEpochs = referenceEpochs
     self.workspaces = workspaces
     self.inbox = inbox
     self.location = location

@@ -551,17 +551,39 @@ public final class SessionRegistry: @unchecked Sendable {
         return .terminated(id)
       case .attention:
         guard let attention = request.attention else { throw .malformed }
-        return .metadata(try await metadata(attention))
+        return .metadata(
+          try await metadata(
+            attention,
+            referenceEpochs: request.referenceEpochs ?? false
+          )
+        )
       }
     } catch { return .failure(error) }
   }
 
   /// Answers lease-free metadata through the control client, which never
   /// holds a lease, so `leaseHeldElsewhere` reports any holder.
+  ///
+  /// A host whose attention items name their own workers' epochs refuses
+  /// inbox and locate requests of a client that checks one host-wide
+  /// epoch (`referenceEpochs` false: an older client) as
+  /// `unsupportedVersion`, which that client reports as unsupported,
+  /// instead of answering with items it would reject as invalid.
   public func metadata(
-    _ request: AttentionRequest
+    _ request: AttentionRequest,
+    referenceEpochs client: Bool = true
   ) async throws(BootstrapErrorCode) -> HostMetadata {
-    var metadata = HostMetadata(serviceEpoch: backend.instance)
+    let perReference = backend.attentionEpochsPerReference
+    var metadata = HostMetadata(
+      serviceEpoch: backend.instance,
+      referenceEpochs: perReference ? true : nil
+    )
+    if perReference, !client {
+      switch request {
+      case .inbox, .locate: throw .unsupportedVersion
+      case .workspaces, .markSeen, .snooze, .markReviewed: break
+      }
+    }
     switch request {
     case .workspaces: metadata.workspaces = try await workspaces()
     case let .inbox(query): metadata.inbox = try await inboxPage(query)
@@ -606,7 +628,11 @@ public final class SessionRegistry: @unchecked Sendable {
         case let .success(.inbox(page)) = await backend.control(.inbox(query))
       else { throw .internalError }
       let response = BootstrapResponse.metadata(
-        HostMetadata(serviceEpoch: backend.instance, inbox: page)
+        HostMetadata(
+          serviceEpoch: backend.instance,
+          referenceEpochs: backend.attentionEpochsPerReference ? true : nil,
+          inbox: page
+        )
       )
       if (try? BootstrapEnvelope.encode(response)) != nil { return page }
       guard query.limit > 1 else { throw .internalError }

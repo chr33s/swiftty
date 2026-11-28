@@ -497,6 +497,27 @@ so reading never needs an attachment or a writer lease.
   an inbox page or a location. The registry answers through its control
   client, which never holds a lease, so `leaseHeldElsewhere` reports any
   holder; the client clears it when the holder is its own attachment.
+- **Per-reference epochs.** On a durable host `serviceEpoch` is the
+  guardian incarnation (the grant epoch), which no item names: each item
+  names its own worker's epoch, and the host routes every reference
+  through the gateway's worker controls (§3.7: an inbox merged across
+  workers, a reference sent only to the worker of its epoch, `missing` or
+  `notFound` when none holds it). The host says so with
+  `HostMetadata.referenceEpochs = true`; a client that checks per item says
+  so with `BootstrapRequest.referenceEpochs = true`. Such a client keeps
+  `serviceEpoch` constant across one refresh's pages, accepts items of any
+  epoch, and answers `serviceEpoch(for:)` with the reference's own epoch
+  (as `GatewayAttentionService` does), so the host's routing is the epoch
+  check.
+- **Mismatched builds.** Both fields are optional and ignored by older
+  peers. An older client (no `referenceEpochs`) is refused `inbox` and
+  `locate` by a durable host as `unsupportedVersion`, which it shows as
+  unsupported, rather than sent items it would reject; `workspaces` and
+  acknowledgements (already routed by epoch) still work. A newer client
+  keeps the host-wide check for a host without `referenceEpochs`; an inbox
+  item naming another epoch there (an older durable host) shows "Update
+  SwiftMux on this Mac to list its inbox.", and a link to it stays
+  `missing(serviceRestarted)`, never another item.
 - **Envelope bound.** An inbox page is re-queried with half the row limit
   until the encoded response fits the 64 KiB bootstrap envelope, so the
   cursor stays exact.
@@ -772,6 +793,12 @@ These suites all pass with `mise exec -- swift test`:
     missing payload is refused;
   - a reveal focuses the linked pane, and takes over only the confirmed
     lease generation (a stale one leaves the Mac in control).
+- **`RemoteDurableAttentionTests`** (over SSH to a registry on a durable
+  backend): items from two workers list, resolve through their own epochs
+  and are acknowledged by their worker, and another epoch is missing; an
+  older client is refused inbox and locate as `unsupportedVersion`; an
+  older durable host shows "update required" and its links stay
+  `missing(serviceRestarted)`.
 - **Review regressions:**
   - `LedgerTests`: discarded operations are retired, never retried, and free
     the writer;

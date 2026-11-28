@@ -106,7 +106,11 @@ final class RoamingAttentionService: RoamingAttentionMetadataService, Sendable {
     do {
       response = try await connection.runBootstrap(
         helperPath: helperPath,
-        request: BootstrapRequest(operation: .attention, attention: request)
+        request: BootstrapRequest(
+          operation: .attention,
+          attention: request,
+          referenceEpochs: true
+        )
       )
     } catch { throw .offline("The Mac's SwiftMux service did not answer.") }
     switch response {
@@ -126,13 +130,26 @@ final class RoamingAttentionService: RoamingAttentionMetadataService, Sendable {
     -> SwiftMuxProtocol.ServerInstanceID
   { try await metadata(.workspaces).serviceEpoch }
 
+  /// A durable host (`referenceEpochs`) sends a reference only to the
+  /// worker of its epoch, so that epoch answers; an older host has one.
+  func serviceEpoch(
+    for reference: AttentionReference
+  ) async throws(AttentionServiceError) -> SwiftMuxProtocol.ServerInstanceID {
+    let metadata = try await metadata(.workspaces)
+    return metadata.referenceEpochs == true
+      ? reference.source.serviceEpoch : metadata.serviceEpoch
+  }
+
   func locate(
     _ reference: AttentionReference
   ) async throws(AttentionServiceError) -> AttentionLocation {
     let metadata = try await metadata(.locate(reference))
-    guard metadata.serviceEpoch == reference.source.serviceEpoch else {
-      throw .serviceRestarted
-    }
+    // A durable host's routing is the epoch check: no worker of the
+    // reference's epoch answers `missing`.
+    guard
+      metadata.referenceEpochs == true
+        || metadata.serviceEpoch == reference.source.serviceEpoch
+    else { throw .serviceRestarted }
     guard var location = metadata.location else { throw .notFound }
     // The service reports any holder; this app's own attachment to the
     // workspace is not "elsewhere".
@@ -276,6 +293,8 @@ public final class RoamingInboxModel {
   }
 
   nonisolated private static let maxEntriesPerHost = 10_000
+  nonisolated static let hostUpdateRequired =
+    "Update SwiftMux on this Mac to list its inbox."
   nonisolated private static let maxPagesPerSection = 100
   public nonisolated struct Entry: Identifiable, Hashable, Sendable {
     public let host: NavigationHost
@@ -680,11 +699,18 @@ public final class RoamingInboxModel {
         epoch = metadata.serviceEpoch
         guard let page = metadata.inbox,
           page.items.count <= MuxLimits.standard.inboxPageSize,
-          page.items.allSatisfy({
-            $0.source.serviceEpoch == metadata.serviceEpoch
-          }), (0 ... Self.maxEntriesPerHost).contains(page.counts.needsYou),
+          (0 ... Self.maxEntriesPerHost).contains(page.counts.needsYou),
           (0 ... Self.maxEntriesPerHost).contains(page.counts.results)
         else { throw .other("The Mac returned an invalid inbox page.") }
+        // Each item of a durable host names its own worker's epoch. A host
+        // without `referenceEpochs` has one, and an older durable host
+        // whose items name others cannot route this client's references.
+        guard
+          metadata.referenceEpochs == true
+            || page.items.allSatisfy({
+              $0.source.serviceEpoch == metadata.serviceEpoch
+            })
+        else { throw .unsupported(Self.hostUpdateRequired) }
         guard page.items.count <= Self.maxEntriesPerHost - entries.count else {
           throw .other("The Mac's inbox exceeded the download limit.")
         }

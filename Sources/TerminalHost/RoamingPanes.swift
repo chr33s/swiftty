@@ -136,6 +136,10 @@ package protocol RoamingWorkspaces: RoamingPanes {
   /// and revisions. A host whose sessions outlive it (a durable gateway)
   /// starts above anything a client of its previous run saw.
   var initialFloor: RoamingSession.Floor { get }
+  /// True when attention items name their own workers' service epochs,
+  /// not `instance`, and `control` sends a reference only to the worker of
+  /// its epoch (`HostMetadata.referenceEpochs`).
+  var attentionEpochsPerReference: Bool { get }
   /// Never holds a lease, so `leaseHeldElsewhere` reports any holder.
   func control(_ command: MuxCommand) async -> MuxResult
   /// Starts a workspace; `resourceLimit` when no more may start.
@@ -167,6 +171,9 @@ final class LocalRoamingWorkspaces: RoamingWorkspaces {
   }
 
   var instance: SwiftMuxProtocol.ServerInstanceID { service.instance }
+
+  /// One service: every item names `instance`.
+  var attentionEpochsPerReference: Bool { false }
 
   /// The service's sessions end with it: start from zero.
   var initialFloor: RoamingSession.Floor { RoamingSession.Floor() }

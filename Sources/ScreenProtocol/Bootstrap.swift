@@ -41,6 +41,11 @@ public struct BootstrapRequest: Hashable, Sendable, Codable {
   public var target: ResumeTarget?
   /// For `attention`.
   public var attention: AttentionRequest?
+  /// For `attention`: the client checks each item's and reference's own
+  /// service epoch (`HostMetadata.referenceEpochs`). Absent from older
+  /// clients, which a durable host refuses inbox and locate requests as
+  /// `unsupportedVersion` rather than answer with epochs they reject.
+  public var referenceEpochs: Bool?
 
   public init(
     operation: Operation,
@@ -50,7 +55,8 @@ public struct BootstrapRequest: Hashable, Sendable, Codable {
     initialGrid: GridSize? = nil,
     takeover: Bool? = nil,
     target: ResumeTarget? = nil,
-    attention: AttentionRequest? = nil
+    attention: AttentionRequest? = nil,
+    referenceEpochs: Bool? = nil
   ) {
     self.operation = operation
     self.protocols = protocols
@@ -60,6 +66,7 @@ public struct BootstrapRequest: Hashable, Sendable, Codable {
     self.takeover = takeover
     self.target = target
     self.attention = attention
+    self.referenceEpochs = referenceEpochs
   }
 
   public enum ValidationError: Error, Equatable {

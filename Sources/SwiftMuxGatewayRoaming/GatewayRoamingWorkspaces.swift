@@ -65,6 +65,10 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
 
   package var pendingControlRequestCount: Int { 0 }
 
+  /// Items name their workers' epochs, not the guardian incarnation, and
+  /// `GatewayWorkerControls` routes a reference by its epoch.
+  package var attentionEpochsPerReference: Bool { true }
+
   /// The runtime owns the worker control clients and closes them.
   package func close() {}
 
