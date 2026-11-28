@@ -115,6 +115,64 @@ struct ScriptedSettingsTests {
       try ScriptedSettings.load(from: directory.settings).scriptError?
         .contains("from_a_newer_build") == true
     )
+    // The app rejects these settings and uses the JSONC file, so edits to
+    // it are allowed.
+    #expect(!ScriptedSettings.isScripted(directory.settings))
+  }
+
+  /// The cache is keyed by both files' contents: other files the script
+  /// reads count only once one of them changes.
+  @Test
+  func cachedLoadsRerunTheScriptOnlyWhenEitherFileChanges() throws {
+    let directory = try Directory()
+    defer { directory.remove() }
+    let other = directory.url.appendingPathComponent("other.jsonc")
+    try directory.write(#"{"size": 12}"#, to: other)
+    try directory.write(
+      "swiftty.configure({font: {size: swiftty.jsonc.read('other.jsonc').size}});",
+      to: directory.script
+    )
+    let load = { try ScriptedSettings.cachedLoad(from: directory.settings) }
+    #expect(try load().config.font.size == 12)
+    try directory.write(#"{"size": 13}"#, to: other)
+    #expect(try load().config.font.size == 12)
+    #expect(
+      try ScriptedSettings.load(from: directory.settings).config.font.size == 13
+    )
+    try directory.write(#"{}"#, to: directory.settings)
+    #expect(try load().config.font.size == 13)
+    try directory.write(
+      "swiftty.configure({font: {size: 14}});",
+      to: directory.script
+    )
+    #expect(try load().config.font.size == 14)
+  }
+
+  /// Workers run automation from the settings file's directory.
+  @Test
+  func automationRunsBesideTheSelectedSettings() {
+    let home = URL(fileURLWithPath: "/home/someone", isDirectory: true)
+    #expect(
+      JavaScriptConfiguration.directory(environment: [:], home: home).path
+        == "/home/someone/.config/swiftty"
+    )
+    #expect(
+      JavaScriptConfiguration.directory(
+        environment: ["XDG_CONFIG_HOME": "/dots"],
+        home: home
+      )
+      .path == "/dots/swiftty"
+    )
+    #expect(
+      JavaScriptConfiguration.directory(
+        environment: [
+          ConfigDiscovery.environmentKey: "/elsewhere/settings.jsonc",
+          "XDG_CONFIG_HOME": "/dots",
+        ],
+        home: home
+      )
+      .path == "/elsewhere"
+    )
   }
 
   @Test

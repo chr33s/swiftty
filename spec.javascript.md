@@ -14,7 +14,10 @@ specification.
 
 A SwiftMux service (`MuxService`) given a JavaScript directory owns one
 JavaScriptCore runtime. In the durable topology each workspace worker hosts one
-service for its workspace and is given `~/.config/swiftty`, so every
+service for its workspace and is given the settings directory
+(`$SWIFTTY_CONFIG`'s, else `${XDG_CONFIG_HOME:-~/.config}/swiftty`), so the
+script it runs is the one whose `swiftty.configure` supplies the settings
+(§2.3), and every
 workspace runs its own copy of `config.js` and its scripts see that
 workspace's tabs, panes and clients. A worker build carries the SwifttyJS
 resources (`Worker.app/Contents/Resources`); a build without them runs its
@@ -154,6 +157,9 @@ execution time limit, and keeps only what it configures; pane, event and UI
 calls do nothing there. Settings should therefore be computed at the top
 level and not depend on `swiftty.env`, whose values differ between those
 processes. `swiftty.configure` does nothing in the workspace runtime.
+Readers on hot paths (each new pane's preferred shell) reuse the last
+result while `config.js` and the JSONC file are unchanged, so other files
+the script reads count once either changes.
 
 The script's settings replace the JSONC file's entirely. The file is used
 instead when the script does not call `swiftty.configure`, throws, exceeds

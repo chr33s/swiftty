@@ -51,11 +51,27 @@ public enum JSONCParser {
     guard flags >= 0, fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) == 0 else {
       throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
-    // One byte past the limit detects a file that grew after fstat
-    // without reading the enlarged file. Short reads and EINTR continue.
-    var bytes = [UInt8](repeating: 0, count: maxFileBytes + 1)
+    // Sized from fstat, one byte over, so a file that grew since is
+    // noticed; the buffer then grows, but never past one byte over the
+    // limit, which detects an oversized file without reading all of it.
+    // Background readers poll, so reads stay proportional to the file.
+    // Short reads and EINTR continue.
+    let limit = maxFileBytes + 1
+    var bytes = [UInt8](
+      repeating: 0,
+      count: min(limit, max(0, Int(info.st_size)) + 1)
+    )
     var count = 0
-    while count < bytes.count {
+    while true {
+      if count == bytes.count {
+        guard bytes.count < limit else { break }
+        bytes.append(
+          contentsOf: repeatElement(
+            0,
+            count: min(limit, bytes.count * 2) - bytes.count
+          )
+        )
+      }
       let n = bytes.withUnsafeMutableBytes {
         Darwin.read(fd, $0.baseAddress! + count, $0.count - count)
       }

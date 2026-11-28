@@ -1,12 +1,28 @@
 import Foundation
+import SwifttyConfig
 
 /// Editor support is bundled with the application; no package manager is needed.
 public enum JavaScriptConfiguration {
-  public static var defaultDirectory: URL {
-    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-      ".config/swiftty",
-      isDirectory: true
-    )
+  /// The directory of the settings file processes without options select
+  /// (`$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty`), so
+  /// the `config.js` workers run for automation is the one whose
+  /// `swiftty.configure` supplies the settings.
+  public static var defaultDirectory: URL { directory() }
+
+  static func directory(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+  ) -> URL {
+    let selected =
+      (try? ConfigDiscovery.resolve(
+        arguments: [],
+        environment: environment,
+        home: home
+      )) ?? nil
+    return
+      (selected
+      ?? ConfigDiscovery.defaultURL(environment: environment, home: home))
+      .deletingLastPathComponent()
   }
 
   /// Refresh host-owned declarations, preserving both user-editable files.

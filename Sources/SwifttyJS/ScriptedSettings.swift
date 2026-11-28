@@ -1,5 +1,7 @@
+import CryptoKit
 import Foundation
 import SwifttyConfig
+import Synchronization
 
 /// Settings from `config.js`, with `config.jsonc` as the fallback
 /// (spec.javascript.md §2.3). Every reader of the settings file uses this,
@@ -83,9 +85,11 @@ public enum ScriptedSettings {
   }
 
   /// Whether the script beside `url` supplies the settings, so edits to
-  /// the JSONC file would have no effect.
+  /// the JSONC file would have no effect. Read as the app reads it
+  /// (`loadReporting`): a script whose settings the app rejects leaves the
+  /// JSONC file in use, and editable.
   public static func isScripted(_ url: URL) -> Bool {
-    script(beside: url, unknownKeys: .ignore).loaded != nil
+    script(beside: url, unknownKeys: .reject).loaded != nil
   }
 
   /// The script beside `url`: its settings, or why they are unusable.
@@ -108,6 +112,48 @@ public enum ScriptedSettings {
         (error as? ConfigError)?.message ?? "\(script.path): \(error)"
       )
     }
+  }
+
+  /// `load`, reusing the last result for `url` while the JSONC file and
+  /// the script beside it are unchanged: for readers on hot paths (each
+  /// new pane's preferred shell) that would otherwise start a VM and run
+  /// the script every time. Changes to other files the script reads
+  /// (`swiftty.jsonc.read`) are seen once either file changes.
+  public static func cachedLoad(
+    from url: URL,
+    unknownKeys: ConfigLoader.UnknownKeys = .reject
+  ) throws -> Loaded {
+    let key = CacheKey(
+      url: url,
+      rejectsUnknownKeys: unknownKeys == .reject,
+      settings: digest(url),
+      script: digest(ConfigDiscovery.scriptURL(for: url))
+    )
+    if let hit = cache.withLock({ $0[key.slot] }), hit.key == key {
+      return hit.loaded
+    }
+    let loaded = try load(from: url, unknownKeys: unknownKeys)
+    cache.withLock { $0[key.slot] = (key, loaded) }
+    return loaded
+  }
+
+  private struct CacheKey: Hashable, Sendable {
+    var url: URL
+    var rejectsUnknownKeys: Bool
+    var settings: String?
+    var script: String?
+    /// One entry per file and mode: a changed file replaces its result.
+    var slot: String { "\(rejectsUnknownKeys) \(url.path)" }
+  }
+
+  private static let cache = Mutex<[String: (key: CacheKey, loaded: Loaded)]>(
+    [:])
+
+  /// SHA-256 of a file's text; nil when it is missing or unreadable.
+  private static func digest(_ url: URL) -> String? {
+    guard let text = try? ConfigLoader.readText(from: url) else { return nil }
+    return SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }
+      .joined()
   }
 
   /// `resolve`, then `load`; the defaults without a settings file.
