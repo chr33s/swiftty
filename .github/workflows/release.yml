@@ -1,7 +1,7 @@
 name: Release
 
 # Builds Swiftty.app (the unsandboxed native macOS terminal with the
-# SwiftMux agent), signs it with Developer ID, notarizes it and publishes
+# durable SwiftMux helpers), signs it with Developer ID, notarizes it and publishes
 # it as a GitHub release. The roaming clients ship through Xcode Cloud and
 # TestFlight instead (Apps/ci_scripts).
 #

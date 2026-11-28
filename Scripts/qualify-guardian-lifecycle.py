@@ -135,7 +135,7 @@ def main():
     parser.add_argument("--gateway-daemon", action="store_true",
                         help="qualify exact guardian/gateway executables with an independent native frontend")
     parser.add_argument("--installer", action="store_true",
-                        help="qualify durable adoption, maintenance, restart reporting and uninstall with fixture agents")
+                        help="qualify durable install, gateway update, maintenance, restart reporting and uninstall with fixture agents")
     args = parser.parse_args()
     binary = args.bin_dir.resolve() / "GuardianLifecycleProbe"
     launcher = args.bin_dir.resolve() / "swmux-launcher"

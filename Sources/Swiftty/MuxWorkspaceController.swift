@@ -159,9 +159,10 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     }
   }
   var gatewayRecovery: Task<Void, Never>?
-  /// Connects a legacy replacement (tests use an in-process service).
+  /// A replacement connection for a window without a gateway route (tests
+  /// use an in-process service). Routed windows reattach through `gateway`.
   var connectService: @MainActor () async throws -> MuxConnection = {
-    try await MuxWorkspaceController.connect()
+    throw MuxError(.notAttached, "this window has no gateway route")
   }
   private(set) var searchBar: SearchBar?
   private var appearanceObservation: NSKeyValueObservation?
@@ -347,7 +348,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     _ target: PaneTarget,
     in current: MuxWorkspaceController?,
     configuration: Configuration,
-    connect: @escaping @MainActor () async throws -> MuxConnection,
+    connect: (@MainActor () async throws -> MuxConnection)? = nil,
     takeover expectedLease: UInt64? = nil,
     attached: (MuxWorkspaceController) -> Void = { _ in },
   ) async throws -> MuxWorkspaceController {
@@ -387,8 +388,11 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
         )
         .connection
       }
-    } else {
+    } else if let connect {
+      // A window without a gateway route (tests' in-process service).
       openConnection = connect
+    } else {
+      throw MuxError(.notAttached, "no gateway route to \(target.workspace)")
     }
     let connection: MuxConnection
     if let current {

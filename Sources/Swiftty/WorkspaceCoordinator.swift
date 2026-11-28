@@ -41,7 +41,6 @@ final class WorkspaceCoordinator {
   private let listWorkspaces: @MainActor () async throws -> WorkspaceListing
   private let openWorkspace: Open
   private let reopenSaved: Reopen?
-  private let usesGateway: Bool
   private let reportListError: @MainActor (any Error) -> Void
   private let reportOpenError: @MainActor (any Error) -> Void
   private let defaults: UserDefaults
@@ -60,14 +59,12 @@ final class WorkspaceCoordinator {
     reopenSaved: Reopen? = nil,
     reportListError: @escaping @MainActor (any Error) -> Void,
     reportOpenError: @escaping @MainActor (any Error) -> Void,
-    defaults: UserDefaults = .standard,
-    usesGateway: Bool = false
+    defaults: UserDefaults = .standard
   ) {
     self.configuration = configuration
     self.listWorkspaces = listWorkspaces
     self.openWorkspace = openWorkspace
     self.reopenSaved = reopenSaved
-    self.usesGateway = usesGateway
     self.reportListError = reportListError
     self.reportOpenError = reportOpenError
     self.defaults = defaults
@@ -219,20 +216,14 @@ final class WorkspaceCoordinator {
   /// reveals it; a window that lost that workspace's lease is replaced
   /// once the target attaches; otherwise it opens in a new window. Other
   /// workspaces' windows are never detached.
-  func reveal(
-    _ target: PaneTarget,
-    takeover lease: UInt64?,
-    connect: @escaping @MainActor () async throws -> MuxConnection = {
-      try await MuxWorkspaceController.connect()
-    }
-  ) async throws {
+  func reveal(_ target: PaneTarget, takeover lease: UInt64?) async throws {
     guard !terminating else { throw CancellationError() }
     let current =
       controller(holding: target.workspace)
       ?? controllers.first {
         !$0.isClosed && $0.attachedWorkspace == target.workspace
       }
-    if usesGateway, current == nil {
+    if current == nil {
       let controller = try await openWorkspace(
         .id(target.workspace),
         configuration,
@@ -252,7 +243,6 @@ final class WorkspaceCoordinator {
       target,
       in: current,
       configuration: configuration,
-      connect: connect,
       takeover: lease,
       attached: { [weak self] controller in
         guard let self, !terminating else {

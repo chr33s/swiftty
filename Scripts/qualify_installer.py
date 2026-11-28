@@ -1,10 +1,10 @@
 """Durable installer qualification with isolated fixture agents (UA8).
 
-A legacy monolithic mux agent with a live session moves to a signed guardian
-and gateway through `DurableInstallation`: declined and confirmed adoption,
-guardian maintenance behind the empty-state barrier, a guardian restart
-reported as ended sessions (never restored) and uninstall. Every agent is a
-uniquely named fixture; the installed app is not touched.
+A signed guardian and gateway installed through `DurableInstallation`: first
+install, an ordinary gateway update, guardian maintenance behind the
+empty-state barrier, a guardian restart reported as ended sessions (never
+restored) and uninstall. Every agent is a uniquely named fixture; the
+installed app is not touched.
 """
 import json
 import os
@@ -22,12 +22,11 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
     print(root, flush=True)
     (root / "Versions").mkdir(mode=0o700)
     prefix = "com.chr33s.swiftty.durability-probe." + uuid.uuid4().hex
-    legacy_label = prefix + ".legacy"
     guardian_label, gateway_label = prefix + ".guardian", prefix + ".gateway"
-    legacy, guardian = root / "Legacy.app", root / "Guardian.app"
+    guardian = root / "Guardian.app"
     gateway, installer = root / "Gateway.app", root / "Installer.app"
     record = root / "Support" / "durable-install.json"
-    labels = {legacy: legacy_label, guardian: guardian_label, gateway: gateway_label}
+    labels = {guardian: guardian_label, gateway: gateway_label}
     evidence = {"scope": "durable installer with isolated fixture agents",
                 "root": str(root), "revision": run("git", "rev-parse", "HEAD"),
                 "os": run("/usr/bin/sw_vers"), "passed": False, "checks": []}
@@ -38,7 +37,7 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
 
     def install(action, answer):
         return run(str(installer / "Contents/MacOS/probe"), "durable-install", action,
-                   legacy_label, str(legacy), str(guardian), str(gateway), gateway_label,
+                   str(guardian), str(gateway), gateway_label,
                    str(record), answer, timeout=120).splitlines()[-1]
 
     def job_pid(label):
@@ -73,7 +72,6 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
 
     try:
         signed_worker_bundle(args, root, prefix, "one", 1, run=run)
-        bundle(legacy, legacy_label, 1, binary, launcher, args.identity)
         bundle(guardian, guardian_label, 1, binary, launcher, args.identity,
                probe_root=root, guardian_daemon=args.bin_dir.resolve() / "swiftmux-guardian",
                gateway_identifier=gateway_label + ".swiftmux-gateway")
@@ -83,30 +81,16 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
         bundle(installer, prefix + ".installer", 1, binary, launcher, args.identity)
         invoke(guardian, "prepare-guardian-daemon")
 
-        # The monolithic agent with one live shell.
-        invoke(legacy, "register")
-        invoke(installer, "create", legacy_label)
-        legacy_pid = wait_for(lambda: need(job_pid(legacy_label)), "legacy agent running")
-        shells = wait_for(lambda: need(descendants(legacy_pid)), "legacy shell running")
-        owned.update(shells | {legacy_pid})
-
-        assert install("adopt", "decline") == "declined:1"
-        assert job_pid(legacy_label) == legacy_pid and all(map(alive, shells))
         assert job_pid(guardian_label) is None and job_pid(gateway_label) is None
-        assert not record.exists()
-        evidence["checks"].append("declined adoption leaves the legacy agent and its shell running; nothing is registered or recorded")
-
-        adopted = install("adopt", "confirm")
-        assert adopted.startswith("installed:"), adopted
-        first = adopted.split(":", 1)[1]
-        assert job_pid(legacy_label) is None
-        wait_for(lambda: need(not any(map(alive, shells))), "legacy shell ended")
+        installed = install("install", "confirm")
+        assert installed.startswith("installed:"), installed
+        first = installed.split(":", 1)[1]
         assert job_pid(guardian_label) and job_pid(gateway_label)
         owned.update({job_pid(guardian_label), job_pid(gateway_label)})
         assert json.loads(record.read_text())["phase"] == "installed"
         assert (record.stat().st_mode & 0o077) == 0
-        evidence["adopted"] = first
-        evidence["checks"].append("confirmed adoption ends legacy sessions, unregisters the legacy agent, registers guardian then gateway and records the verified incarnation; no shell is adopted")
+        evidence["installed"] = first
+        evidence["checks"].append("first install registers guardian then gateway and records the verified incarnation")
 
         # A durable session, then maintenance behind the empty-state barrier.
         workspace = str(uuid.uuid4())
@@ -124,7 +108,7 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
                gateway_daemon=args.bin_dir.resolve() / "swiftmux-gateway")
         old_gateway = job_pid(gateway_label)
         updated = run(str(installer / "Contents/MacOS/probe"), "durable-install", "update-gateway",
-                      legacy_label, str(legacy), str(guardian), str(gateway), gateway_label,
+                      str(guardian), str(gateway), gateway_label,
                       str(record), "confirm", str(candidate), timeout=120).splitlines()[-1]
         assert updated == "updated:2", updated
         new_gateway = wait_for(lambda: need(job_pid(gateway_label),
@@ -165,9 +149,8 @@ def qualify_installer(args, binary, launcher, *, run, bundle, wait_for):
 
         assert install("uninstall", "confirm") == "uninstalled"
         assert job_pid(guardian_label) is None and job_pid(gateway_label) is None
-        assert job_pid(legacy_label) is None
         assert install("startup", "decline") == "not-installed"
-        evidence["checks"].append("uninstall ends confirmed sessions, removes both durable agents and the record, and does not reinstate the legacy agent")
+        evidence["checks"].append("uninstall ends confirmed sessions and removes both durable agents and the record")
         evidence["passed"] = True
     except Exception as error:
         evidence["error"] = str(error)

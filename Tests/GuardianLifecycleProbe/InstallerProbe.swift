@@ -8,67 +8,15 @@ import SwiftMuxService
 /// isolated fixture agents. Each helper bundle registers its own agent, as
 /// the production helpers do.
 extension GuardianLifecycleProbe {
-  struct BundleAgent: DurableAgent, LegacyRegistration {
-    let app: URL
-    func register() async throws { try Self.run(app, "register") }
-    func unregister() async throws { try Self.run(app, "unregister") }
-
-    static func run(_ app: URL, _ command: String) throws {
-      let process = Process()
-      process.executableURL = app.appendingPathComponent("Contents/MacOS/probe")
-      process.arguments = [command]
-      try process.run()
-      process.waitUntilExit()
-      guard process.terminationStatus == 0 else {
-        throw MuxError(.launchFailed, "\(command) failed for \(app.path)")
-      }
-    }
-  }
-
-  protocol LegacyRegistration: Sendable {
-    func register() async throws
-    func unregister() async throws
-  }
-
-  struct ProbeLegacy: LegacyMux {
-    let service: String
-    let registration: BundleAgent
-    private func connect() async throws -> MuxConnection {
-      try await MuxConnection.connect(machService: service, frontend: .native)
-    }
-    func workspaceCount() async throws -> Int {
-      let connection = try await connect()
-      defer { Task { await connection.close() } }
-      guard
-        case let .workspaces(list) = try await connection.execute(
-          .listWorkspaces
-        )
-      else { throw MuxError(.invalidRequest, "missing legacy workspaces") }
-      return list.count
-    }
-    func endAll() async throws {
-      let connection = try await connect()
-      defer { Task { await connection.close() } }
-      _ = try await connection.execute(.endAllWorkspaces)
-    }
-    func unregister() async throws { try await registration.unregister() }
-    func register() async throws { try await registration.register() }
-  }
-
-  /// `durable-install ACTION LEGACY-SERVICE LEGACY-APP GUARDIAN-APP
-  /// GATEWAY-APP CONTROL-SERVICE RECORD confirm|decline`
+  /// `durable-install ACTION GUARDIAN-APP GATEWAY-APP CONTROL-SERVICE RECORD
+  /// confirm|decline [CANDIDATE]`
   static func durableInstall(_ args: [String]) async throws {
-    guard args.count >= 2, args.count == (args[1] == "update-gateway" ? 10 : 9),
-      ["adopt", "maintain", "uninstall", "startup", "update-gateway"]
+    guard args.count >= 2, args.count == (args[1] == "update-gateway" ? 8 : 7),
+      ["install", "maintain", "uninstall", "startup", "update-gateway"]
         .contains(args[1]),
-      args[2].hasPrefix("com.chr33s.swiftty.durability-probe."),
-      args[6].hasPrefix("com.chr33s.swiftty.durability-probe."),
-      ["confirm", "decline"].contains(args[8])
+      args[4].hasPrefix("com.chr33s.swiftty.durability-probe."),
+      ["confirm", "decline"].contains(args[6])
     else { throw MuxError(.invalidRequest, "invalid installer arguments") }
-    let legacy = ProbeLegacy(
-      service: args[2],
-      registration: BundleAgent(app: URL(fileURLWithPath: args[3]))
-    )
     // The production adapters: each helper registers its own agent; status
     // comes from the gateway's native control.
     func helper(_ path: String) -> HelperProcessAgent {
@@ -78,22 +26,19 @@ extension GuardianLifecycleProbe {
       )
     }
     let installer = DurableInstallation(
-      guardian: helper(args[4]),
-      gateway: helper(args[5]),
+      guardian: helper(args[2]),
+      gateway: helper(args[3]),
       status: GatewayControlStatus(
-        controlService: args[6],
+        controlService: args[4],
         peerRequirement: try PeerSigningPolicy.requirementForCurrentProcess()
       ),
-      record: URL(fileURLWithPath: args[7])
+      record: URL(fileURLWithPath: args[5])
     )
-    let answer = args[8] == "confirm"
+    let answer = args[6] == "confirm"
     let confirm: DurableInstallation.Confirm = { _ in answer }
     let summary: String
     switch args[1] {
-    case "adopt":
-      summary = describe(
-        try await installer.adopt(from: legacy, confirm: confirm)
-      )
+    case "install": summary = describe(try await installer.install())
     case "maintain":
       summary = describe(
         try await installer.maintainGuardian(confirm: confirm, replace: {})
@@ -103,12 +48,12 @@ extension GuardianLifecycleProbe {
     case "update-gateway":
       // Swap the staged candidate into the registered path; keep the
       // previous bundle for rollback.
-      let current = URL(fileURLWithPath: args[5])
-      let candidate = URL(fileURLWithPath: args[9])
+      let current = URL(fileURLWithPath: args[3])
+      let candidate = URL(fileURLWithPath: args[7])
       let previous = current.deletingLastPathComponent()
         .appendingPathComponent("Gateway-previous.app")
       let status = GatewayControlStatus(
-        controlService: args[6],
+        controlService: args[4],
         peerRequirement: try PeerSigningPolicy.requirementForCurrentProcess()
       )
       let result = try await installer.updateGateway(
@@ -118,7 +63,7 @@ extension GuardianLifecycleProbe {
           workerProtocol: nil
         ),
         through: status,
-        agent: helper(args[5]),
+        agent: helper(args[3]),
         install: {
           let manager = FileManager.default
           try manager.moveItem(at: current, to: previous)

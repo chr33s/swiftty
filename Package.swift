@@ -51,7 +51,6 @@ let package = Package(
     .executable(name: "swiftty-bench", targets: ["SwifttyBench"]),
     .executable(name: "swmux", targets: ["SwiftMuxCLI"]),
     .executable(name: "swroam", targets: ["SwRoamCLI"]),
-    .executable(name: "swiftmux-agent", targets: ["SwiftMuxAgent"]),
     .executable(name: "swiftmux-worker", targets: ["SwiftMuxWorker"]),
     .executable(name: "swiftmux-guardian", targets: ["SwiftMuxGuardianDaemon"]),
     .executable(name: "swiftmux-gateway", targets: ["SwiftMuxGatewayDaemon"]),
@@ -178,11 +177,6 @@ let package = Package(
         "HostConnection",
       ]
     ),
-    // The one PTY owner: local XPC and, when configured, roaming RST/1.
-    .executableTarget(
-      name: "SwiftMuxAgent",
-      dependencies: ["SwiftMuxService", "SwiftMuxProtocol", "TerminalHost"]
-    ),
     .executableTarget(
       name: "SwiftMuxWorker",
       dependencies: ["SwiftMuxService", "SwiftMuxGuardian", "SwiftMuxProtocol"]
@@ -271,7 +265,7 @@ let package = Package(
     .executableTarget(
       name: "SwiftMuxCLI",
       dependencies: [
-        "SwiftMuxTerminal", "SwiftMuxClient", "SwiftMuxProtocol", "SwiftMuxXPC",
+        "SwiftMuxTerminal", "SwiftMuxClient", "SwiftMuxProtocol",
         "SwiftMuxGuardian",
       ]
     ),

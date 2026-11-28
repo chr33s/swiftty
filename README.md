@@ -205,80 +205,72 @@ saved command runs only when that slot is chosen.
 
 ## SwiftMux
 
-[spec.durability.md](spec.durability.md) proposes session survival across
-app/gateway updates and restarts, followed by planned live worker replacement.
-Exact worker-crash recovery is a deferred extension. Saved layouts after reboot
-are Capability C (spec.durability.md §12.2): with the durable gateway,
-`swmux --gateway-service NAME saved` lists them, `restore` reopens one with
-fresh shells, and the app offers them in Open Workspace and at launch. A separate `swiftmux-gateway` executable now composes native control,
-continuous discovery and worker routing for the durable topology. It requires
-explicit launchd service arguments and team signing; the app installer does not
-yet register or select it. The behavior below describes the current production
-implementation.
-
-For an explicitly installed durable gateway, `swmux --gateway-service NAME`
-selects its native control service. This supports `list`, `status`, `new`,
-`attach`, targeted `end`, and interactive workspace switching. Listings include
-retained unavailable workspaces and their IDs. Use an ID with `end -t ID` when
-name metadata is unavailable. `detach` as a global command, `end-all` and `agent`
-management are not yet implemented for this topology; interactive prefix detach
-is supported. An attached terminal automatically reconnects after gateway transport
-loss when its retained worker is available and its lease is free. Input typed
-during recovery is discarded; prefix then `d` still detaches. Without this option, `swmux` keeps using the existing agent.
-
-`swiftty --gateway-service NAME` selects the same explicitly installed topology
-for the native app's startup, New Workspace, chooser and windows. It does not
-install the helpers. Quit detaches windows and closes app control without ending
-sessions. Attached windows automatically seek a fresh attachment after gateway
-transport loss, preserving retained terminal state. Recovery stops if another
-controller holds the lease or the worker is unavailable; it never replays input
-or creates a replacement shell. App-managed updates, device pairing and external attention links are
-not yet available in this mode; the app does not send those operations to the
-legacy agent. Normal app launch continues to use the existing registration.
-
-[spec.multiplexer.md](spec.multiplexer.md) describes SwiftMux, the persistent
-session service: a per-user LaunchAgent (`swiftmux-agent`) owns the shells,
-PTYs, terminal engines, history and workspace layouts, and frontends connect
-over one Mach/XPC endpoint using `SMX/2`. Its
+SwiftMux, the persistent session service, has one topology: the durable
+gateway, guardian and worker of [spec.durability.md](spec.durability.md). The
+guardian (`swiftmux-guardian`) owns every shell and PTY; per-workspace workers
+(`swiftmux-worker`) own terminal engines, history and layouts; the gateway
+(`swiftmux-gateway`) gives local clients one native control service, routes
+each window to its worker over `SMX/2` and, when configured, serves roaming
+clients. Sessions survive app and gateway updates and restarts; a guardian
+restart (logout, reboot) ends them, and saved layouts (Capability C,
+spec.durability.md §12.2) can then be reopened with fresh shells. Exact
+worker-crash recovery is a deferred extension.
+[spec.multiplexer.md](spec.multiplexer.md) describes the workspace model; its
 [limits](spec.multiplexer.md#execution-and-budgets) are enforced in `MuxLimits`.
+
+The signed app carries the helpers in `Contents/Library/Helpers`.
+`swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]`
+copies them into `~/Library/Application Support/SwiftMux`, registers each
+helper's own LaunchAgent and maintains them; `Scripts/install.sh` runs it. The
+guardian and gateway authenticate each other by signing team, so SwiftMux needs a
+Developer ID build; `swift run swiftty` and ad-hoc builds have no session
+service.
 
 - `swmux` is the terminal client. With no command it attaches to the newest
   workspace or creates one. Commands: `new [-s NAME] [-c DIR] [-d] [-- CMD]`,
-  `attach [-t NAME]`, `list` (`ls`), `detach`, `end -t NAME`, `end-all`,
-  `status` and `agent install|uninstall|status`. Attaching runs only inside
-  Swiftty (`TERM_PROGRAM=swiftty`, or pass `--allow-host`). The prefix is
-  `C-b`; press `C-b ?` for the bindings. Settings live in
+  `attach [-t NAME|ID]`, `list` (`ls`), `end -t NAME|ID`, `status`,
+  `restore [-t NAME|ID] [-d] [--run-saved-commands]` and `saved`
+  (`list`, `policy`, `delete`). `--gateway-service NAME` selects another
+  gateway than the installed one. Listings include retained unavailable
+  workspaces and their IDs; use an ID with `end -t ID` when name metadata is
+  unavailable. Attaching runs only inside Swiftty (`TERM_PROGRAM=swiftty`, or
+  pass `--allow-host`). The prefix is `C-b`; press `C-b ?` for the bindings,
+  and prefix then `d` detaches. An attached terminal reconnects after gateway
+  transport loss when its retained worker is available and its lease is free;
+  input typed during recovery is discarded. Settings live in
   `$XDG_CONFIG_HOME/swmux/settings.json` (default `~/.config/swmux`):
   `prefix`, `escapeDelayMilliseconds` and `remainOnExit`.
-- Every Swiftty app window is a SwiftMux workspace; its
-  [commands, shortcuts and startup](spec.md#swiftmux-native-workspace) are in
-  spec.md. swiftty › Terminal Service stages and installs app updates without
-  replacing the bundle under a live service. Panes match the direct terminal,
-  including `copy-on-select`, `link-url`, `cursor-click-to-move`,
-  `mouse-hide-while-typing`, `custom-shader`, prompt jumps, Select Command
-  Output, Clear Screen and Reset Terminal. A service started by an older build
-  lacks the emulator-side ones, so their menu items stay disabled until it is
-  updated.
+- Every Swiftty app window is a SwiftMux workspace routed through the gateway;
+  its [commands, shortcuts and startup](spec.md#swiftmux-native-workspace) are
+  in spec.md. Quit detaches windows without ending sessions. Attached windows
+  seek a fresh attachment after gateway transport loss, preserving retained
+  terminal state; recovery never replays input or creates a replacement shell.
+  `swiftty --gateway-service NAME` selects another gateway (tests,
+  qualification fixtures). swiftty › Check for Updates… installs a new app and
+  hands its helpers to the gateway updater (spec.updates.md); sessions keep
+  running. External attention links are not yet resolved through the gateway.
+  Panes match the direct terminal, including `copy-on-select`, `link-url`,
+  `cursor-click-to-move`, `mouse-hide-while-typing`, `custom-shader`, prompt
+  jumps, Select Command Output, Clear Screen and Reset Terminal. A worker
+  started by an older build lacks the emulator-side ones, so their menu items
+  stay disabled until it is replaced.
 - Panes start through `swmux-launcher`, which calls `login_tty` and then execs
-  the shell. They run with `TERM=swmux-256color`; the agent compiles that
-  terminfo entry into `~/Library/Application Support/SwiftMux/terminfo`.
+  the shell. They run with `TERM=xterm-256color`, whose terminfo entry each
+  worker build carries.
 
 ```sh
 swift build
-.build/debug/swmux agent install   # development LaunchAgent for this build
-.build/debug/swmux new -s work     # inside Swiftty
-mise run package-swiftmux [identity]     # Swiftty.app with the bundled agent (SMAppService)
-mise run install [--roaming]             # package, install to /Applications, register the agent (+ swifttyd)
+mise run package-swiftmux [identity]     # Swiftty.app with the durable helpers
+mise run install [--roaming]             # package, install to /Applications, install the helpers (+ swifttyd)
 Scripts/install-ios.sh --team TEAM       # iOS/iPadOS app on iPhones and iPads by USB, then Wi-Fi
-mise run uninstall [--purge] [-y]        # remove the app, agent and swifttyd
+mise run uninstall [--purge] [-y]        # remove the app, the helpers and swifttyd
+mise run restart                         # restart the gateway; sessions keep running
 ```
 
-`Scripts/install.sh` documents its signing identity, agent re-registration
-(`--restart-agent`) and device options in its header. It also installs the
-iOS/iPadOS app (`MobileClient`) on every paired, unlocked iPhone and iPad in
-Developer Mode, connected by USB first and then over Wi-Fi (`--no-devices`
-skips this). The bundled agent can be managed directly with
-`Swiftty.app/Contents/MacOS/swiftty --swiftmux-agent register|unregister|status`.
+`Scripts/install.sh` documents its signing identity and device options in its
+header. It also installs the iOS/iPadOS app (`MobileClient`) on every paired,
+unlocked iPhone and iPad in Developer Mode, connected by USB first and then
+over Wi-Fi (`--no-devices` skips this).
 
 Installation uses Python 3 to copy and verify the new app before an atomic
 exchange publishes it ([spec.roaming.md](spec.roaming.md#4-macos-deployment-and-session-lifetime));
@@ -289,7 +281,9 @@ otherwise the installer opens the selected installation as a new instance,
 even when another copy with the same name or bundle identifier is running
 elsewhere.
 
-`uninstall.sh` requires Python 3 to limit each shutdown command to ten seconds.
+`uninstall.sh` removes the helpers through `swiftty --durable-sessions
+uninstall`, which ends the sessions it asked about. It requires Python 3 to
+limit each other shutdown command to ten seconds.
 Failed or timed-out shutdown checks preserve installation files and state.
 Repeated signals cannot replace an interruption result or abandon command
 collection. Captured command output is limited to 64 KiB and is published only
@@ -376,11 +370,10 @@ remote echo. Appendix B of the spec records the design sources.
 | `swifttyd` (`Apps/swifttyd`) | No-PTY SSH helper: `bootstrap --stdio`, `status` |
 
 Host setup is defined in [spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports):
-`swiftmux-agent` serves remote clients when a roaming configuration exists at
+the durable gateway serves remote clients when a roaming configuration exists at
 `~/Library/Application Support/SwiftMux/roaming/config.json` (or
-`--roaming-config PATH`, or `$SWIFTMUX_ROAMING_CONFIG`). `--no-roaming` ignores
-it, and `--idle-exit SECONDS|never` sets the local idle exit, which roaming
-disables. `Scripts/install.sh --roaming [--host H] [--bind A] [--port N]` writes
+`$SWIFTMUX_ROAMING_CONFIG`); without one, or when it cannot be read, roaming is
+off and native control is unaffected. `Scripts/install.sh --roaming [--host H] [--bind A] [--port N]` writes
 the file and installs the signed bootstrap helper at
 `/usr/local/libexec/swifttyd` (`swifttyd status` checks it). Enable Remote Login
 yourself. A workspace the Mac app controls is refused (`writerBusy`) unless the
@@ -396,9 +389,9 @@ raw mode; reconnects never prompt. Trusted keys live in
 Ctrl-^ `.` detaches (printing the `swroam -r ID host` to resume), Ctrl-^ `k`
 terminates the shell, and Ctrl-^ Ctrl-^ sends Ctrl-^.
 
-To allow incoming connections to the bundled `swiftmux-agent` through the
+To allow incoming connections to the installed `swiftmux-gateway` through the
 macOS firewall, run `Scripts/install.sh --roaming --configure-firewall`.
-This uses `sudo` to add and unblock the installed agent, verifies its exception,
+This uses `sudo` to add and unblock the installed gateway, verifies its exception,
 and reapplies it on repeat installs. The exception covers the executable,
 rather than a single UDP port. Setup reports whether the firewall is disabled
 or **Block all incoming connections** overrides the exception; global firewall

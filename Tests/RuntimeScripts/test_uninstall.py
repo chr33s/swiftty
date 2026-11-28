@@ -21,8 +21,7 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with (root/'calls.jsonl').open('a') as stream:
     stream.write(json.dumps([name, args])+'\n')
-stage = name + (':' + args[-1] if name == 'swiftty' else
-                ':' + args[0] if name == 'launchctl' else '')
+stage = name + (':' + args[1] if name == 'swiftty' else '')
 if os.environ.get('FIXTURE_FLOOD') == stage:
     (root/'child.pid').write_text(str(os.getpid()))
     sys.stdout.buffer.write(b'x' * 65537)
@@ -50,16 +49,14 @@ elif name == 'osascript':
     if os.environ.get('FIXTURE_QUIT_ERROR'): sys.exit(42)
     (root/'quit').touch()
 elif name == 'swiftty':
-    if args[-1] == 'status':
+    assert args[0] == '--durable-sessions', args
+    if args[1] == 'status':
         if os.environ.get('FIXTURE_STATUS_ERROR'): sys.exit(43)
-        print(os.environ.get('FIXTURE_AGENT','enabled'))
+        print(os.environ.get('FIXTURE_DURABLE', 'running(guardian: fixture)'))
     else:
-        if os.environ.get('FIXTURE_UNREGISTER_ERROR'): sys.exit(44)
-        print(os.environ.get('FIXTURE_UNREGISTER_RESULT','notRegistered'))
-elif name == 'launchctl':
-    sys.exit(int(os.environ.get('FIXTURE_BOOTOUT' if args[0]=='bootout' else 'FIXTURE_PROBE',
-                               '0' if args[0]=='bootout' else '113')))
-elif name == 'id': print('501')
+        assert args[1:] == ['uninstall', '--confirm'], args
+        if os.environ.get('FIXTURE_UNINSTALL_ERROR'): sys.exit(44)
+        print(os.environ.get('FIXTURE_UNINSTALL_RESULT', 'uninstalled'))
 elif name == 'sudo':
     assert args[0]=='rm', args
     sys.exit(subprocess.run([str(root/'bin/rm'), *args[1:]]).returncode)
@@ -91,9 +88,6 @@ class UninstallTests(unittest.TestCase):
         self.app_binary = self.app / "Contents/MacOS/swiftty"
         self.app_binary.parent.mkdir(parents=True)
         self.user_home = self.root / "user"
-        self.plist = self.user_home / "Library/LaunchAgents/com.chr33s.swiftty.swiftmux.plist"
-        self.plist.parent.mkdir(parents=True)
-        self.plist.write_text("fixture")
         self.helper = self.root / "libexec/swifttyd"
         self.helper.parent.mkdir()
         self.helper.write_text("fixture")
@@ -102,7 +96,7 @@ class UninstallTests(unittest.TestCase):
         self.state.mkdir(parents=True)
         self.settings.mkdir(parents=True)
         for path in [self.app_binary, *(self.bin / name for name in
-                                      ["pgrep", "osascript", "launchctl", "id", "rm", "sudo"])]:
+                                      ["pgrep", "osascript", "rm", "sudo"])]:
             path.write_text(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1))
             path.chmod(0o755)
         self.environment = {**os.environ, "FIXTURE_ROOT": str(self.root),
@@ -114,7 +108,7 @@ class UninstallTests(unittest.TestCase):
 
     def install_script(self, source):
         # Rebase only filesystem roots in the copy. Do not change HOME or run
-        # actual Apple Events, launchctl mutations, sudo, or system deletion.
+        # actual Apple Events, helper removal, sudo, or system deletion.
         source = source.replace("$HOME", "$FIXTURE_USER_HOME")
         source = source.replace("dest=/Applications", "dest=$FIXTURE_DEST")
         source = source.replace("helper=/usr/local/libexec/swifttyd", "helper=$FIXTURE_HELPER")
@@ -130,17 +124,9 @@ class UninstallTests(unittest.TestCase):
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
     def assert_preserved(self):
-        for path in [self.app, self.plist, self.helper, self.state, self.settings]:
+        for path in [self.app, self.helper, self.state, self.settings]:
             self.assertTrue(path.exists(), str(path))
         self.assertFalse(any(name in {"rm", "sudo"} for name, args in self.calls()))
-
-    def test_service_loaded_or_probe_failed_prevents_all_deletion(self):
-        for bootout, probe in [("5", "0"), ("0", "0"), ("0", "5"), ("3", "125")]:
-            with self.subTest(bootout=bootout, probe=probe):
-                result = self.invoke(FIXTURE_BOOTOUT=bootout, FIXTURE_PROBE=probe)
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn("files preserved", result.stderr)
-                self.assert_preserved()
 
     def test_slow_successful_process_probes_share_one_quit_deadline(self):
         runner = (ROOT / "Scripts/uninstall-command.py").read_text()
@@ -150,7 +136,7 @@ class UninstallTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assertLess(time.monotonic() - started, 3)
         self.assert_preserved()
-        self.assertFalse(any(name in {"swiftty", "launchctl"} for name, args in self.calls()))
+        self.assertFalse(any(name in {"swiftty"} for name, args in self.calls()))
 
     def test_quit_wait_rejects_failed_hung_or_late_absence_probes(self):
         runner = (ROOT / "Scripts/uninstall-command.py").read_text()
@@ -164,7 +150,7 @@ class UninstallTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stderr)
                 self.assertLess(time.monotonic() - started, 3)
                 self.assert_preserved()
-                self.assertFalse(any(name in {"swiftty", "launchctl"} for name, args in self.calls()))
+                self.assertFalse(any(name in {"swiftty"} for name, args in self.calls()))
                 if mode == "error":
                     self.assertIn("status 2", result.stderr)
                 else:
@@ -178,8 +164,7 @@ class UninstallTests(unittest.TestCase):
         # startup time, including cold Python imports on a busy test host.
         runner = (ROOT / "Scripts/uninstall-command.py").read_text()
         (self.root / "uninstall-command.py").write_text(runner.replace("TIMEOUT = 10", "TIMEOUT = 1"))
-        for stage in ["pgrep", "osascript", "swiftty:status", "swiftty:unregister",
-                      "launchctl:bootout", "launchctl:print", "id"]:
+        for stage in ["pgrep", "osascript", "swiftty:status"]:
             with self.subTest(stage=stage):
                 (self.root / "calls.jsonl").unlink(missing_ok=True)
                 (self.root / "quit").unlink(missing_ok=True)
@@ -191,9 +176,6 @@ class UninstallTests(unittest.TestCase):
                 pid = int((self.root / "child.pid").read_text())
                 with self.assertRaises(ProcessLookupError):
                     os.kill(pid, 0)
-                if stage == "launchctl:bootout":
-                    self.assertFalse(any(name == "launchctl" and args[0] == "print"
-                                         for name, args in self.calls()))
 
     def test_unbounded_registration_output_is_rejected_and_child_reaped(self):
         result = self.invoke(FIXTURE_FLOOD="swiftty:status")
@@ -215,21 +197,10 @@ class UninstallTests(unittest.TestCase):
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
 
-    def test_interrupted_or_uncertain_bootout_stops_before_absence_probe(self):
-        for status in [124, 125, 128 + signal.SIGTERM]:
-            with self.subTest(status=status):
-                (self.root / "calls.jsonl").unlink(missing_ok=True)
-                result = self.invoke(FIXTURE_BOOTOUT=str(status))
-                self.assertNotEqual(result.returncode, 0, result.stderr)
-                self.assertIn("bootout did not complete", result.stderr)
-                self.assert_preserved()
-                self.assertFalse(any(name == "launchctl" and args[0] == "print"
-                                     for name, args in self.calls()))
-
     def test_interrupted_runner_kills_and_reaps_owned_noncooperative_child(self):
         process = subprocess.Popen(
             [sys.executable, str(self.root / "uninstall-command.py"),
-             str(self.app_binary), "--swiftmux-agent", "status"],
+             str(self.app_binary), "--durable-sessions", "status"],
             env={**self.environment, "FIXTURE_STALL": "swiftty:status"},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
@@ -251,11 +222,10 @@ class UninstallTests(unittest.TestCase):
                 process.kill()
             process.communicate(timeout=2)
 
-    def test_unregister_failure_or_nonfinal_status_preserves_files(self):
-        for settings in [{"FIXTURE_UNREGISTER_ERROR": "1"},
-                         {"FIXTURE_UNREGISTER_RESULT": "enabled"},
-                         {"FIXTURE_UNREGISTER_RESULT": "requiresApproval"},
-                         {"FIXTURE_STATUS_ERROR": "1"}, {"FIXTURE_AGENT": "unknown"}]:
+    def test_helper_removal_failure_or_unexpected_result_preserves_files(self):
+        for settings in [{"FIXTURE_UNINSTALL_ERROR": "1"},
+                         {"FIXTURE_UNINSTALL_RESULT": "declined(workspaces: 1)"},
+                         {"FIXTURE_STATUS_ERROR": "1"}]:
             with self.subTest(settings=settings):
                 result = self.invoke(**settings)
                 self.assertEqual(result.returncode, 1, result.stderr)
@@ -268,31 +238,26 @@ class UninstallTests(unittest.TestCase):
                 (self.root / "calls.jsonl").unlink(missing_ok=True)
                 result = self.invoke(**settings)
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertFalse(any(name in {"swiftty", "launchctl"} for name, args in self.calls()))
+                self.assertFalse(any(name in {"swiftty"} for name, args in self.calls()))
                 self.assert_preserved()
 
-    def test_successful_quit_unregister_and_absence_delete_owned_paths_in_order(self):
+    def test_successful_quit_and_helper_removal_delete_owned_paths_in_order(self):
         result = self.invoke(FIXTURE_PROCESS="running")
         self.assertEqual(result.returncode, 0, result.stderr)
-        for path in [self.app, self.plist, self.helper, self.state, self.settings]:
+        for path in [self.app, self.helper, self.state, self.settings]:
             self.assertFalse(path.exists())
         calls = self.calls()
-        probe = next(index for index, (name, args) in enumerate(calls)
-                     if name == "launchctl" and args[0] == "print")
-        self.assertTrue(all(index > probe for index, (name, args) in enumerate(calls)
+        removal = next(index for index, (name, args) in enumerate(calls)
+                       if name == "swiftty" and args[1] == "uninstall")
+        self.assertTrue(all(index > removal for index, (name, args) in enumerate(calls)
                             if name in {"rm", "sudo"}))
 
-    def test_already_unregistered_and_absent_agent_is_idempotent(self):
-        for state in ["notRegistered", "notFound"]:
-            self.app_binary.parent.mkdir(parents=True, exist_ok=True)
-            self.app_binary.write_text(TOOL.replace("#!/PYTHON", "#!" + sys.executable, 1))
-            self.app_binary.chmod(0o755)
-            result = self.invoke(FIXTURE_AGENT=state, FIXTURE_BOOTOUT="3")
-            self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.invoke(FIXTURE_BOOTOUT="3").returncode, 0)
-        self.assertEqual(sum(name == "swiftty" and args[-1] == "status" for name, args in self.calls()), 2)
-        self.assertFalse(any(name == "swiftty" and args[-1] == "unregister"
+    def test_not_installed_helpers_are_left_alone(self):
+        result = self.invoke(FIXTURE_DURABLE="notInstalled")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(name == "swiftty" and args[1] == "uninstall"
                              for name, args in self.calls()))
+        self.assertFalse(self.app.exists())
 
     def test_missing_empty_or_option_destination_fails_before_commands(self):
         for arguments in [("--dest",), ("--dest", ""), ("--dest", "--yes"), ("--dest", "-y")]:
@@ -310,28 +275,17 @@ class UninstallTests(unittest.TestCase):
                 self.assertEqual(self.calls(), [])
                 self.assert_preserved()
 
-    def test_broken_record_and_helper_links_are_removed_without_following_them(self):
-        self.plist.unlink()
-        self.plist.symlink_to(self.root / "absent-plist-target")
+    def test_broken_helper_link_is_removed_without_following_it(self):
         self.helper.unlink()
         self.helper.symlink_to(self.root / "absent-helper-target")
-        result = self.invoke(FIXTURE_BOOTOUT="3")
+        result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.plist.is_symlink())
         self.assertFalse(self.helper.is_symlink())
 
-    def test_nonfile_plist_and_failed_removal_do_not_report_success(self):
-        self.plist.unlink()
-        self.plist.mkdir()
-        result = self.invoke()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("not a file", result.stderr)
-        self.assert_preserved()
-        self.plist.rmdir()
-        self.plist.write_text("fixture")
+    def test_failed_removal_does_not_report_success(self):
         result = self.invoke(FIXTURE_REMOVE_ERROR="1")
         self.assertEqual(result.returncode, 45)
-        self.assertNotIn("removed", result.stdout)
+        self.assertNotIn("removed " + str(self.app), result.stdout)
         self.assertTrue(self.app.exists())
         self.assertTrue(self.helper.exists())
         self.assertTrue(self.state.exists())

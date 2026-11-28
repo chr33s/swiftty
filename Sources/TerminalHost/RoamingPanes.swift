@@ -94,8 +94,8 @@ package protocol RoamingPanes: Sendable {
 /// gateway reaches its workers: one forwarding listener, frames for
 /// screens, `setViewport` and `copySelection`.
 ///
-/// Not the installed topology (the gateway serves roaming): tests, and
-/// `swiftmux-agent --roaming-config` for development.
+/// Not a SwiftMux topology (the durable gateway serves roaming): the
+/// in-process harness the roaming integration tests drive.
 final class LocalRoamingPanes: RoamingPanes {
   let service: MuxService
   private let endpoint: SMXEndpoint
@@ -150,8 +150,8 @@ package protocol RoamingWorkspaces: RoamingPanes {
   func close()
 }
 
-/// An in-process SwiftMux service, through one control client. Tests and
-/// development roaming only, like `LocalRoamingPanes`.
+/// An in-process SwiftMux service, through one control client. Tests only,
+/// like `LocalRoamingPanes`.
 final class LocalRoamingWorkspaces: RoamingWorkspaces {
   let service: MuxService
   private let panes: LocalRoamingPanes

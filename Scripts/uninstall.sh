@@ -1,8 +1,8 @@
 #!/bin/sh
-# Removes what Scripts/install.sh installed: Swiftty.app, its SwiftMux
-# LaunchAgent registration (or a `swmux agent install` development agent)
-# and the swifttyd bootstrap helper. Unregistering the agent ends every
-# SwiftMux session, so it asks first.
+# Removes what Scripts/install.sh installed: Swiftty.app, the durable SwiftMux
+# helpers (guardian and gateway, spec.durability.md §9) and the swifttyd
+# bootstrap helper. Removing the helpers ends every SwiftMux session, so it
+# asks first.
 #
 # usage: Scripts/uninstall.sh [options]
 #   --dest DIR   install directory (default /Applications)
@@ -31,18 +31,16 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-label=com.chr33s.swiftty.swiftmux
 bundle_id=com.chr33s.swiftty
 app="$dest/Swiftty.app"
 helper=/usr/local/libexec/swifttyd
-dev_plist="$HOME/Library/LaunchAgents/$label.plist"
 
 fail() { echo "uninstall.sh: $*" >&2; exit 1; }
 
 command_runner="$(dirname "$0")/uninstall-command.py"
 run_command() { python3 "$command_runner" "$@"; }
 
-# Quitting the app or unregistering its agent can end the invoking terminal.
+# Quitting the app or removing the helpers can end the invoking terminal.
 if [ "${TERM:-}" = swmux-256color ] || [ "${TERM_PROGRAM:-}" = swiftty ]; then
   echo "uninstall.sh: run this outside Swiftty and SwiftMux" >&2
   exit 1
@@ -70,40 +68,21 @@ if app_running; then
     || fail "Swiftty did not quit; installation files preserved"
 fi
 
+# The app's installer ends the sessions (already confirmed above) behind the
+# gateway's empty-state barrier, then unregisters the gateway and guardian.
 if [ -x "$app/Contents/MacOS/swiftty" ]; then
-  agent_status=$(run_command "$app/Contents/MacOS/swiftty" --swiftmux-agent status) \
-    || fail "cannot inspect bundled agent registration: $agent_status"
-  case "$agent_status" in
-    notRegistered | notFound) ;;
-    enabled | requiresApproval)
-      agent_status=$(run_command "$app/Contents/MacOS/swiftty" --swiftmux-agent unregister) \
-        || fail "bundled agent unregister failed: $agent_status; installation files preserved"
-      case "$agent_status" in
-        notRegistered | notFound) ;;
-        *) fail "bundled agent remains registered ($agent_status); installation files preserved" ;;
+  durable=$(run_command "$app/Contents/MacOS/swiftty" --durable-sessions status) \
+    || fail "cannot read durable session status: $durable"
+  case "$durable" in
+    notInstalled) ;;
+    *)
+      result=$("$app/Contents/MacOS/swiftty" --durable-sessions uninstall --confirm) \
+        || fail "SwiftMux helpers were not removed: $result; installation files preserved"
+      case "$result" in
+        uninstalled) echo "removed the SwiftMux helpers" ;;
+        *) fail "SwiftMux helpers were not removed ($result); installation files preserved" ;;
       esac ;;
-    *) fail "unknown bundled agent registration ($agent_status)" ;;
   esac
-fi
-user_id=$(run_command id -u)
-case "$user_id" in *[!0-9]*|'') fail "invalid user ID" ;; esac
-service="gui/$user_id/$label"
-bootout_status=0
-run_command launchctl bootout "$service" >/dev/null || bootout_status=$?
-if [ "$bootout_status" -ge 124 ]; then
-  fail "LaunchAgent bootout did not complete (status $bootout_status); files preserved"
-fi
-probe_status=0
-run_command launchctl print "$service" >/dev/null || probe_status=$?
-case "$probe_status" in
-  113) ;; # Explicit "Could not find specified service", including repeat uninstall.
-  0) fail "LaunchAgent remains loaded after bootout (status $bootout_status); files preserved" ;;
-  *) fail "cannot verify LaunchAgent removal (status $probe_status); files preserved" ;;
-esac
-if [ -e "$dev_plist" ] || [ -L "$dev_plist" ]; then
-  [ -f "$dev_plist" ] || [ -L "$dev_plist" ] || fail "development plist is not a file: $dev_plist"
-  rm -f -- "$dev_plist"
-  echo "removed $dev_plist"
 fi
 
 if [ -d "$app" ]; then

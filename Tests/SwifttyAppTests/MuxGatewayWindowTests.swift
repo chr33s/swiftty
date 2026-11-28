@@ -140,15 +140,7 @@ struct MuxGatewayWindowTests {
     let delegate = AppDelegate(
       gatewayApplication: application,
       workspaceDefaults: defaults,
-      listMuxWorkspaces: {
-        Issue.record("legacy listing used in gateway mode");
-        throw MuxError(.invalidRequest)
-      },
       reportMuxAttachError: { Issue.record("unexpected list error: \($0)") },
-      openMuxWorkspace: { _, _, _ in
-        Issue.record("legacy open used in gateway mode");
-        throw MuxError(.invalidRequest)
-      },
       reportMuxOpenError: { Issue.record("unexpected open error: \($0)") }
     )
     delegate.workspaces.open(ids[0])
@@ -192,16 +184,12 @@ struct MuxGatewayWindowTests {
     #expect(first.isClosed && second.server != firstServer)
     #expect(second.gateway === gateway)
     try await prove(second, marker: "native-gateway-second")
-    // Attention navigation must select the target worker, not invoke the default
-    // legacy connection factory or reuse the current worker's route.
+    // Attention navigation must select the target worker, not reuse the
+    // current worker's route.
     let returned = try await MuxWorkspaceController.reveal(
       PaneTarget(workspace: ids[0], tab: firstTab, pane: firstPane),
       in: second,
-      configuration: configuration,
-      connect: {
-        Issue.record("gateway navigation fell back to legacy service");
-        throw MuxError(.invalidRequest)
-      }
+      configuration: configuration
     )
     windows.append(returned)
     show(returned)
@@ -212,15 +200,11 @@ struct MuxGatewayWindowTests {
     await returned.detach()
     returned.close()
     #expect(pids.count == 2 && pids.allSatisfy { kill($0, 0) == 0 })
-    // Reopening an attention target with no current window uses the injected
-    // gateway open callback, not the coordinator's default legacy connector.
+    // Reopening an attention target with no current window opens it through
+    // the gateway.
     try await delegate.workspaces.reveal(
       PaneTarget(workspace: ids[0], tab: firstTab, pane: firstPane),
-      takeover: nil,
-      connect: {
-        Issue.record("missing-window reveal fell back to legacy");
-        throw MuxError(.invalidRequest)
-      }
+      takeover: nil
     )
     let revealed = try #require(delegate.workspaces.controller(holding: ids[0]))
     windows.append(revealed)

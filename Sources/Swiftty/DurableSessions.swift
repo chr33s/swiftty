@@ -1,17 +1,16 @@
 import Foundation
-import ServiceManagement
 import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-/// The durable topology this app installs (spec.durability.md §9): a
+/// The SwiftMux topology this app installs (spec.durability.md §9): a
 /// separately signed guardian helper and gateway helper, copied out of the
 /// replaceable app into the owner's SwiftMux support directory, each
-/// registering its own agent. Used only when the app ships the helpers.
+/// registering its own agent.
 enum DurableSessions {
   static let guardianLabel = "com.chr33s.swiftty.swiftmux-guardian"
   static let gatewayLabel = "com.chr33s.swiftty.swiftmux-gateway"
-  static var gatewayControl: String { gatewayLabel + ".control" }
+  static var gatewayControl: String { SMX.gatewayControlService }
   static let guardianApp = "SwiftMuxGuardian.app"
   static let gatewayApp = "SwiftMuxGateway.app"
   static let workerApp = "Worker.app"
@@ -28,7 +27,7 @@ enum DurableSessions {
     Bundle.main.bundleURL.appendingPathComponent("Contents/Library/Helpers")
   }
 
-  /// This app carries the helpers (opt-in packaging).
+  /// This app carries the helpers (a packaged, signed app).
   static var isShipped: Bool {
     FileManager.default.fileExists(
       atPath: bundled.appendingPathComponent(guardianApp).path
@@ -72,7 +71,7 @@ enum DurableSessions {
 
   /// Copies the signed helpers out of the app, installs its worker build
   /// and writes the guardian's private configuration. Run only while the
-  /// helpers are unregistered (before adoption, during maintenance).
+  /// helpers are unregistered (before the first install, during maintenance).
   static func prepare() throws {
     guard isShipped, let support else {
       throw MuxError(.notFound, "this app does not carry durable helpers")
@@ -244,53 +243,7 @@ enum DurableSessions {
     )
   }
 
-  /// The monolithic agent this app registered before the transition.
-  /// `force` (the user confirmed ending its sessions): an agent that can no
-  /// longer be reached (another signing team, or an ad-hoc build launchd
-  /// refuses to start) is unregistered, ending its sessions, instead of
-  /// blocking the transition.
-  struct Legacy: LegacyMux {
-    var force = false
-    private var service: SMAppService {
-      SMAppService.agent(plistName: SMX.agentPlistName)
-    }
-    func workspaceCount() async throws -> Int {
-      guard service.status == .enabled else { return 0 }
-      let connection: MuxConnection
-      do {
-        connection = try await MuxConnection.connect(frontend: .control)
-      } catch {
-        guard force else {
-          throw MuxError(
-            .connectionLost,
-            "the previous SwiftMux agent cannot be reached (\(error)); confirm ending its sessions to replace it"
-          )
-        }
-        try await service.unregister()
-        return 0
-      }
-      defer { Task { await connection.close() } }
-      guard
-        case let .workspaces(list) = try await connection.execute(
-          .listWorkspaces
-        )
-      else { throw MuxError(.invalidRequest, "missing workspace list") }
-      return list.count
-    }
-    func endAll() async throws {
-      let connection = try await MuxConnection.connect(frontend: .control)
-      defer { Task { await connection.close() } }
-      _ = try await connection.execute(.endAllWorkspaces)
-    }
-    func unregister() async throws {
-      guard service.status == .enabled || service.status == .requiresApproval
-      else { return }
-      try await service.unregister()
-    }
-    func register() async throws { try service.register() }
-  }
-
-  /// `swiftty --durable-sessions adopt|maintain|uninstall|status [--confirm]`.
+  /// `swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]`.
   /// Headless: without `--confirm`, live sessions are never ended. `update`
   /// exits `notUpdatedStatus` when the gateway was deferred or rolled back,
   /// so callers never mistake that for success.
@@ -298,12 +251,12 @@ enum DurableSessions {
 
   static func command(_ arguments: [String]) async -> Int32 {
     guard let action = arguments.first,
-      ["adopt", "maintain", "uninstall", "status", "update"].contains(action),
+      ["install", "maintain", "uninstall", "status", "update"].contains(action),
       arguments.count <= 2, arguments.count == 1 || arguments[1] == "--confirm"
     else {
       FileHandle.standardError.write(
         Data(
-          "usage: swiftty --durable-sessions adopt|maintain|uninstall|status|update [--confirm]\n"
+          "usage: swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]\n"
             .utf8
         )
       )
@@ -314,18 +267,13 @@ enum DurableSessions {
     do {
       let installer = try installer()
       switch action {
-      case "adopt":
+      case "install":
         // Never replace a live installation's helpers outside an update.
         guard !isInstalled else {
           throw MuxError(.invalidRequest, "the durable topology is installed")
         }
         try prepare()
-        print(
-          try await installer.adopt(
-            from: Legacy(force: confirmed),
-            confirm: confirm
-          )
-        )
+        print(try await installer.install())
       case "maintain":
         print(
           try await installer.maintainGuardian(confirm: confirm) {
@@ -349,10 +297,15 @@ enum DurableSessions {
   /// What to tell the user at launch. Never a restoration claim; never a
   /// local-shell fallback when the gateway is unreachable.
   static func startupNotice() async -> String? {
-    guard isInstalled, let installer = try? installer(),
+    guard let installer = try? installer(),
       let startup = try? await installer.startup()
     else { return nil }
     switch startup {
+    case .notInstalled:
+      return String(
+        localized:
+          "SwiftMux is not installed, so terminal sessions cannot start. Install it with Scripts/install.sh, or run `swiftty --durable-sessions install` from a signed Swiftty.app."
+      )
     case .sessionsEnded:
       return String(
         localized:
@@ -368,7 +321,7 @@ enum DurableSessions {
         localized:
           "A SwiftMux installation step did not finish (\(phase.rawValue)). Run the installer again."
       )
-    case .notInstalled, .running: return nil
+    case .running: return nil
     }
   }
 }

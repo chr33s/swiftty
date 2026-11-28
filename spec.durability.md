@@ -63,7 +63,7 @@ Implement planned replacement as one sequential operation over the guardian's tr
 | `PaneWriter` owns partial writes, paste envelopes and deferred replies (now extracted to [`SwiftMuxGuardian`](Sources/SwiftMuxGuardian/PaneWriter.swift)) | Move the complete byte-writer state machine into the guardian process; do not split its mutable state between processes |
 | [`PaneLauncher`](Sources/SwiftMuxGuardian/PaneLauncher.swift) launches shells (now extracted to the guardian module) | Guardian process becomes the parent/reaper and termination authority |
 | [`RoamingHost`](Sources/TerminalHost/RoamingHost.swift) uses an in-process mux adapter | Done (§13.77): the gateway hosts roaming; sessions drive workers over SMX (`SMXRoamingMux`) with remote trust |
-| [`UpdateCoordinator`](Sources/SwiftMuxClient/UpdateCoordinator.swift) waits for an empty service | Preserve that path for initial adoption and guardian maintenance; add gateway-only updates |
+| `UpdateCoordinator` waited for an empty monolithic service | Done (§13.79): removed with the monolithic agent; the empty-state barrier lives in `DurableInstallation` (guardian maintenance, uninstall) and gateway updates never need it |
 | [`Parser`](Sources/SwifttyEngine/Terminal/Parser.swift) and [`TerminalState`](Sources/SwifttyEngine/Terminal/TerminalState.swift) are noncopyable | Planned replacement needs explicit export/import, never raw memory serialization |
 
 When update durability is implemented, it supersedes the service-loss and ordinary-update requirements in spec.multiplexer.md §8 and the single-process ownership assumption in spec.inbox.md §1. When planned replacement is implemented, it additionally supersedes the exclusion of live engine migration. When saved layouts are implemented, they amend spec.md *Lifetime* ("a service crash, logout or reboot is not restored transparently") and *Startup and discovery* as §12.2 describes. Until each gate passes, existing documents remain the implemented contract.
@@ -352,7 +352,7 @@ Publish versions by copying into a private staging directory, validating the cop
 
 Guardian upgrades retain the existing empty-state barrier: settle running, unavailable and retained-exit workspaces, launches and teardowns; unregister with completion ordering; replace/register; verify the new incarnation. Explicitly ending live sessions requires the existing confirmation. Uninstall follows the same rule. OS/user disabling of the background item remains authoritative.
 
-The initial transition from today's monolithic agent also requires the empty-state barrier. Do not attempt live adoption of its shells or terminal state. After transition, never silently fall back to a nonpersistent local shell.
+The first install registers the guardian, then the gateway, and verifies an empty guardian before recording the installation. There is no other topology to move from (§13.79). Never silently fall back to a nonpersistent local shell.
 
 The separate `swiftmux-gateway` executable composes native control and the gateway
 runtime. Its installation arguments explicitly name `--guardian-service`,
@@ -363,8 +363,7 @@ requirement. Require team signing before connecting or listening. Expose the
 frontend listener only after initial inventory succeeds. SIGTERM/SIGINT close
 control ingress, drain work and close the runtime without End. Discovery failure
 also drains the runtime and exits for launchd supervision; it never launches a
-fallback shell. Do not reuse the monolithic agent's endpoint for this distinct
-bootstrap protocol before frontend and installer transition is implemented.
+fallback shell.
 
 ## 10. Security, compatibility and diagnostics
 
@@ -397,7 +396,7 @@ Record transaction IDs, owner generations, phase/cut, buffered byte counts, paus
 | UA5 | Active-worker crash/hang and guardian loss | Honest unavailable/lost states, bounded queues, explicit targeted End, no automatic shell/emulator replacement |
 | UA6 | Spawn result lost across gateway restart; natural exit and End races | No duplicate launch/reap, no unrelated PID signalling or resurrected pane |
 | UA7 | Spoofed peer, stale generation, memory pressure and full output buffers | Rejection before side effect; bounded backpressure; other workspaces remain usable |
-| UA8 | Initial adoption, guardian maintenance, uninstall and reboot | Empty-state ordering, required End confirmation, no false restoration claim |
+| UA8 | First install, guardian maintenance, uninstall and reboot | Empty-state ordering, required End confirmation, no false restoration claim |
 
 ### 11.2 Planned replacement acceptance
 
@@ -553,7 +552,7 @@ Measure CPU, write volume and export pauses for idle, busy and full-history work
 | Disposition | Issued by | Effect on the record |
 | --- | --- | --- |
 | `ended` | End from a user, CLI or automation command, including `swmux end` and `end-all` | Delete |
-| `retained` | End issued by an update with `endWorkspaces` (`UpdateCoordinator.install`), guardian maintenance, initial adoption, or uninstall without purge | Keep it as Saved |
+| `retained` | End issued by guardian maintenance or uninstall without purge | Keep it as Saved |
 | `exited` | Reported by the worker when the last pane exits | Delete after the exit hold; keep it if SIGTERM or guardian loss intervenes |
 | — | Worker lost (unavailable) | Keep: the record stays Unavailable, then Saved under a new incarnation |
 
@@ -3895,3 +3894,35 @@ Evidence: every host and roaming integration suite runs on the SMX path (the in-
 - Installer: `install.sh` finishes interrupted adoption or maintenance and restarts an unavailable gateway before updating; `adopt` refuses an installed topology before touching its helpers; `--end-sessions` replaces a previous agent that can no longer be reached.
 - Guardian: End or worker loss while an aborted migration waits to resume settles it as ended; an output acknowledgement wakes only panes paused for pressure.
 - Gateway control: `prepareUpdate` may run 120 s, beyond its own validation and settle wait.
+
+### 13.79 The durable gateway is the only topology — 2026-11-28
+
+There is no installed base to preserve, so the monolithic agent is removed
+rather than migrated from.
+
+- Deleted: the `swiftmux-agent` executable and its LaunchAgent, its
+  `SMAppService` registration (`swiftty --swiftmux-agent`), the staged update
+  barrier (`UpdateCoordinator`; Terminal Service › Stage Update…, Install
+  Staged Update…, Cancel Update), the development LaunchAgent (`swmux agent`),
+  `LegacyMux` and `DurableInstallation.adopt`. `swiftty --durable-sessions
+  install` replaces `adopt`: it registers the guardian, then the gateway, and
+  records the verified incarnation; a failed first install unregisters both.
+  The record's `transitioning` phase is now `installing`.
+- The app always routes windows through the gateway
+  (`SMX.gatewayControlService` unless `--gateway-service NAME`) and reports at
+  launch when SwiftMux is not installed. Check for Updates… is the only
+  updater: it swaps the app, hands the helpers to the gateway updater and
+  relaunches. Connect a Device… is available; external attention links are
+  declined until the gateway resolves attention references.
+- `swmux` speaks only to the gateway: `new`, `attach`, `list`, `status`,
+  `end`, `restore` and `saved`. The monolithic `detach` and `end-all` are gone.
+- The in-process roaming adapter (`LocalRoamingWorkspaces`, `MuxLocalSession`)
+  remains as the roaming integration tests' harness; it is not a topology.
+- Live upgrade across builds is unchanged: `ServiceFeatures` gates, optional
+  protocol fields for older workers, guardian and worker migration, and the
+  gateway self-update.
+
+Not migrated: the manual development harnesses that started
+`swiftmux-agent --roaming-config` (`Scripts/real-ssh-env.sh`,
+`Scripts/roaming-simulator.py` and the Swift suites they drive) need a signed
+gateway fixture before they run again.

@@ -2,7 +2,7 @@ import Foundation
 
 /// SMX/2: tagged Codable records carried as bounded XPC data payloads.
 /// A change a running service of the previous version cannot decode bumps
-/// the version, so a stale agent is reported as a different version rather
+/// the version, so a stale worker is reported as a different version rather
 /// than failing to decode; additive requests use `ServiceFeatures`.
 public enum SMX {
   public static let protocolVersion = 2
@@ -16,8 +16,10 @@ public enum SMX {
   /// The `TERM` installed for programs inside panes.
   public static let innerTerm = "swmux-256color"
   public static let fallbackInnerTerm = "xterm-256color"
-  public static let defaultMachService = "com.chr33s.swiftty.swiftmux"
-  public static let agentPlistName = "com.chr33s.swiftty.swiftmux.plist"
+  /// The installed durable gateway's native control service
+  /// (spec.durability.md §9); `swiftty` and `swmux` connect here.
+  public static let gatewayControlService =
+    "com.chr33s.swiftty.swiftmux-gateway.control"
 }
 
 // MARK: Errors

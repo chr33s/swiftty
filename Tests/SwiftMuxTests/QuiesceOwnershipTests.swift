@@ -76,35 +76,6 @@ struct QuiesceOwnershipTests {
   }
 
   @Test
-  func competingUpdateAndItsRollbackCannotConsumeTheOwnersBarrier() async throws
-  {
-    let (h, owner, other) = try await frozenService()
-    defer {
-      Task {
-        await owner.close();
-        await other.close()
-        withExtendedLifetime(h) {}
-      }
-    }
-    let registration = OwnershipRegistration()
-    let replacements = Mutex(0)
-    let update = UpdateCoordinator(
-      connect: { other },
-      registration: registration,
-      replace: { _ in replacements.withLock { $0 += 1 } },
-    )
-    await update.stage(URL(fileURLWithPath: "/tmp/Competing.app"))
-    guard case .failed = await update.install(endWorkspaces: false) else {
-      Issue.record("expected competing update refusal")
-      return
-    }
-    #expect(registration.calls.withLock { $0 } == 0)
-    #expect(replacements.withLock { $0 } == 0)
-    #expect(try await status(owner).quiescing)
-    #expect(try await owner.execute(.quiesce(false)) == .ok)
-  }
-
-  @Test
   func endAllWithoutAnUpdateOwnerCanStillResumeAdmission() async throws {
     let h = try Harness()
     let client = try await h.connect(.control)
@@ -140,10 +111,4 @@ struct QuiesceOwnershipTests {
     }
     return await predicate()
   }
-}
-
-private final class OwnershipRegistration: AgentRegistration, Sendable {
-  let calls = Mutex(0)
-  func unregister() async throws { calls.withLock { $0 += 1 } }
-  func register() async throws { calls.withLock { $0 += 1 } }
 }

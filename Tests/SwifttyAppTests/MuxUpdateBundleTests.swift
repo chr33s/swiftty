@@ -1,8 +1,5 @@
 import Darwin
 import Foundation
-import SwiftMuxClient
-import SwiftMuxProtocol
-import SwiftMuxService
 @testable import Swiftty
 import Security
 import Synchronization
@@ -34,7 +31,7 @@ struct MuxUpdateBundleTests {
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let link =
       directory
-      ? fixture.agentFile.deletingLastPathComponent() : fixture.agentFile
+      ? fixture.helperFile.deletingLastPathComponent() : fixture.helperFile
     let target = link.deletingLastPathComponent()
       .appendingPathComponent("InternalMetadata")
     try FileManager.default.moveItem(at: link, to: target)
@@ -49,7 +46,7 @@ struct MuxUpdateBundleTests {
   func metadataParentReplacementCannotEscapeItsBundle() throws {
     let fixture = try Fixture()
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    let metadata = fixture.agentFile
+    let metadata = fixture.helperFile
     let external = fixture.root.appendingPathComponent("ExternalAgents")
     try FileManager.default.createDirectory(
       at: external,
@@ -87,7 +84,7 @@ struct MuxUpdateBundleTests {
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let candidate = fixture.candidate
     let current = fixture.current
-    let metadata = fixture.agentFile
+    let metadata = fixture.helperFile
     let external = fixture.root.appendingPathComponent("External.plist")
     try FileManager.default.copyItem(at: metadata, to: external)
     let swapped = Mutex(false)
@@ -161,8 +158,8 @@ struct MuxUpdateBundleTests {
   }
 
   @Test(arguments: [
-    "identifier", "executable", "agent", "launcher", "client", "shell", "plist",
-    "same", "nested", "oversized", "metadataLink",
+    "identifier", "executable", "helper", "launcher", "client", "shell",
+    "plist", "same", "nested", "oversized", "metadataLink",
   ])
   func rejectsInvalidOrOverlappingCandidates(_ fault: String) throws {
     let fixture = try Fixture()
@@ -170,10 +167,15 @@ struct MuxUpdateBundleTests {
     var source = fixture.candidate
     switch fault {
     case "identifier": try fixture.info("another.app", at: source)
-    case "executable", "agent", "launcher", "client", "shell":
+    case "helper":
+      try FileManager.default.removeItem(
+        at: source.appendingPathComponent(
+          "Contents/Library/Helpers/Worker.app/Contents/Info.plist"
+        )
+      )
+    case "executable", "launcher", "client", "shell":
       let name =
         switch fault {
-        case "agent": "swiftmux-agent"
         case "launcher": "swmux-launcher"
         case "client": "swmux"
         case "shell": "swsh"
@@ -182,16 +184,16 @@ struct MuxUpdateBundleTests {
       try FileManager.default.removeItem(
         at: source.appendingPathComponent("Contents/MacOS/\(name)")
       )
-    case "plist": try Data("invalid".utf8).write(to: fixture.agentFile)
+    case "plist": try Data("invalid".utf8).write(to: fixture.helperFile)
     case "metadataLink":
       let outside = fixture.root.appendingPathComponent("ExternalAgents")
       try FileManager.default.createDirectory(
         at: outside,
         withIntermediateDirectories: true
       )
-      let bytes = try Data(contentsOf: fixture.agentFile)
-      try bytes.write(to: outside.appendingPathComponent(SMX.agentPlistName))
-      let folder = fixture.agentFile.deletingLastPathComponent()
+      let bytes = try Data(contentsOf: fixture.helperFile)
+      try bytes.write(to: outside.appendingPathComponent("Info.plist"))
+      let folder = fixture.helperFile.deletingLastPathComponent()
       try FileManager.default.removeItem(at: folder)
       try FileManager.default.createSymbolicLink(
         at: folder,
@@ -206,103 +208,6 @@ struct MuxUpdateBundleTests {
     #expect(throws: (any Error).self) {
       try MuxUpdateBundle.validate(source, replacing: fixture.current)
     }
-  }
-
-  @Test
-  func changedBundleIsRejectedBeforeConfirmationOrDetach() throws {
-    let fixture = try Fixture()
-    defer { try? FileManager.default.removeItem(at: fixture.root) }
-    try MuxUpdateBundle.validate(fixture.candidate, replacing: fixture.current)
-    let connects = Mutex(0)
-    let coordinator = UpdateCoordinator(
-      connect: {
-        connects.withLock { $0 += 1 };
-        throw MuxError(.connectionLost)
-      },
-      registration: UnusedRegistration(),
-      replace: { _ in Issue.record("unexpected replacement") },
-    )
-    var reports: [String] = []
-    var confirmations = 0
-    var detaches = 0
-    let controller = MuxUpdateController(
-      coordinator: coordinator,
-      selectBundle: { fixture.candidate },
-      confirmInstall: {
-        confirmations += 1;
-        return false
-      },
-      report: { title, _ in reports.append(title) },
-      currentBundle: fixture.current,
-      validateSignature: { _ in },
-    )
-    controller.stage()
-    #expect(controller.staged == fixture.candidate)
-    try fixture.info("changed.app", at: fixture.candidate)
-    controller.install { detaches += 1 }
-    #expect(reports == ["The staged update is not ready."])
-    #expect(confirmations == 0)
-    #expect(detaches == 0)
-    #expect(connects.withLock { $0 } == 0)
-    #expect(!controller.installing)
-  }
-
-  @Test
-  func rejectedSelectionPreservesThePreviousStage() throws {
-    let fixture = try Fixture()
-    defer { try? FileManager.default.removeItem(at: fixture.root) }
-    var selection = fixture.candidate
-    var rejections = 0
-    let controller = MuxUpdateController(
-      selectBundle: { selection },
-      report: { _, _ in rejections += 1 },
-      currentBundle: fixture.current,
-      validateSignature: { _ in },
-    )
-    controller.stage()
-    selection = fixture.current
-    controller.stage()
-    #expect(controller.staged == fixture.candidate)
-    #expect(rejections == 1)
-  }
-
-  @Test
-  func validationAfterTheBarrierStopsBeforeUnregistration() async throws {
-    let fixture = try Fixture()
-    defer { try? FileManager.default.removeItem(at: fixture.root) }
-    let service = try MuxService(
-      configuration: .init(launcherPath: "/usr/bin/false")
-    )
-    let endpoint = service.listenAnonymously()
-    let observer = try await MuxConnection.connect(
-      endpoint: endpoint,
-      frontend: .control
-    )
-    let coordinator = UpdateCoordinator(
-      connect: {
-        try await MuxConnection.connect(endpoint: endpoint, frontend: .control)
-      },
-      registration: UnusedRegistration(),
-      replace: { _ in Issue.record("unexpected replacement") },
-      validate: { bundle in
-        try await MainActor.run {
-          try fixture.info("changed.after.barrier", at: bundle)
-          try MuxUpdateBundle.validate(bundle, replacing: fixture.current)
-        }
-      },
-    )
-    await coordinator.stage(fixture.candidate)
-    guard case .failed = await coordinator.install(endWorkspaces: false) else {
-      Issue.record("expected validation failure")
-      await observer.close()
-      return
-    }
-    guard case let .status(status) = try await observer.execute(.status) else {
-      throw MuxError(.invalidRequest)
-    }
-    #expect(!status.quiescing)
-    #expect(await service.isEmpty)
-    await observer.close()
   }
 
   @Test
@@ -364,9 +269,10 @@ struct MuxUpdateBundleTests {
     let root: URL
     let current: URL
     let candidate: URL
-    var agentFile: URL {
+    /// The gateway helper's metadata, one of the files validation opens.
+    var helperFile: URL {
       candidate.appendingPathComponent(
-        "Contents/Library/LaunchAgents/\(SMX.agentPlistName)"
+        "Contents/Library/Helpers/SwiftMuxGateway.app/Contents/Info.plist"
       )
     }
 
@@ -383,9 +289,7 @@ struct MuxUpdateBundleTests {
         )
         try info("com.chr33s.swiftty", at: bundle)
       }
-      for name in [
-        "swiftty", "swiftmux-agent", "swmux-launcher", "swmux", "swsh",
-      ] {
+      for name in ["swiftty", "swmux-launcher", "swmux", "swsh"] {
         let file = candidate.appendingPathComponent("Contents/MacOS/\(name)")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: file)
         try FileManager.default.setAttributes(
@@ -393,22 +297,25 @@ struct MuxUpdateBundleTests {
           ofItemAtPath: file.path
         )
       }
-      try FileManager.default.createDirectory(
-        at: agentFile.deletingLastPathComponent(),
-        withIntermediateDirectories: true
-      )
-      let agent: [String: Any] = [
-        "Label": SMX.defaultMachService,
-        "BundleProgram": "Contents/MacOS/swiftmux-agent",
-        "AssociatedBundleIdentifiers": ["com.chr33s.swiftty"],
-        "MachServices": [SMX.defaultMachService: true],
-      ]
-      try PropertyListSerialization.data(
-        fromPropertyList: agent,
-        format: .xml,
-        options: 0
-      )
-      .write(to: agentFile)
+      for (bundle, executable) in MuxUpdateBundle.helpers {
+        let contents = candidate.appendingPathComponent(
+          "Contents/Library/Helpers/\(bundle)/Contents"
+        )
+        try FileManager.default.createDirectory(
+          at: contents,
+          withIntermediateDirectories: true
+        )
+        let helper = [
+          "CFBundleIdentifier": "com.chr33s.swiftty.\(executable)",
+          "CFBundleExecutable": executable,
+        ]
+        try PropertyListSerialization.data(
+          fromPropertyList: helper,
+          format: .xml,
+          options: 0
+        )
+        .write(to: contents.appendingPathComponent("Info.plist"))
+      }
     }
 
     func info(_ identifier: String, at bundle: URL) throws {
@@ -424,9 +331,4 @@ struct MuxUpdateBundleTests {
       .write(to: bundle.appendingPathComponent("Contents/Info.plist"))
     }
   }
-}
-
-private struct UnusedRegistration: AgentRegistration {
-  func unregister() async throws { Issue.record("unexpected unregister") }
-  func register() async throws { Issue.record("unexpected register") }
 }

@@ -8,7 +8,7 @@ import SwifttyCore
 extension AppDelegate {
   @objc
   func savedWorkspaces(_ sender: Any?) {
-    guard let gateway = gatewayApplication else { return }
+    let gateway = gatewayApplication
     Task { @MainActor in
       do {
         presentSavedSettings(try await gateway.savedWorkspaces(), gateway)

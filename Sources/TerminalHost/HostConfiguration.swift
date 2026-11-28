@@ -141,7 +141,7 @@ extension HostConfiguration {
   /// bootstrap helper (tests, side-by-side development installs).
   public static let environmentKey = "SWIFTMUX_ROAMING_CONFIG"
 
-  /// The configuration both `swiftmux-agent` and `swifttyd bootstrap`
+  /// The configuration both `swiftmux-gateway` and `swifttyd bootstrap`
   /// use, so they agree on the control socket.
   public static func resolvedConfigurationURL(
     environment: [String: String] = ProcessInfo.processInfo.environment

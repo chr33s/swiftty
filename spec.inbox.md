@@ -15,14 +15,15 @@ above and is unchanged unless stated here.
 
 ## 1. One service, two transports
 
-`swiftmux-agent` is the only process that owns shells, PTYs and terminal
-state. It serves:
+The durable SwiftMux topology ([spec.durability.md](spec.durability.md)) is
+the only owner of shells, PTYs and terminal state: its guardian owns shells and
+PTYs, and per-workspace workers own terminal state. The gateway serves:
 
-- **Local:** the native Swiftty app over authenticated per-user XPC (SMX/2),
-  as before.
-- **Remote:** SSH bootstrap plus QUIC RST/1, hosted in the same process by
-  `TerminalHost.RoamingHost`. The RST/1 host no longer spawns shells; that
-  code (`HostPTY` and `HostTerminalSession`) has been removed.
+- **Local:** the native Swiftty app and `swmux` over authenticated per-user
+  XPC (native control, then SMX/2 to the routed worker).
+- **Remote:** SSH bootstrap plus QUIC RST/1, hosted in the gateway process by
+  `TerminalHost.RoamingHost`. The RST/1 host never spawns shells; that code
+  (`HostPTY` and `HostTerminalSession`) has been removed.
 
 **Invariants:**
 
@@ -33,9 +34,8 @@ state. It serves:
 
 ### 1.1 Roaming configuration
 
-- **When roaming is on:** the agent serves roaming when a configuration
-  exists. It looks first at `--roaming-config PATH`, then
-  `$SWIFTMUX_ROAMING_CONFIG`, then
+- **When roaming is on:** the gateway serves roaming when a configuration
+  exists. It looks first at `$SWIFTMUX_ROAMING_CONFIG`, then
   `~/Library/Application Support/SwiftMux/roaming/config.json`.
 - **Required fields:** the configuration must name `bindAddress` and
   `advertisedHost` explicitly. `port` defaults to 51222.
@@ -786,8 +786,8 @@ These suites all pass with `mise exec -- swift test`:
   - the same shell PID and environment;
   - the lease is released on remote detach.
 
-**Manual smoke test:** `swiftmux-agent --roaming-config` followed by
-`swifttyd status` succeeds through the control socket.
+**Manual smoke test:** with the durable helpers installed and a roaming
+configuration, `swifttyd status` succeeds through the gateway's control socket.
 
 `Scripts/build-platforms.sh` builds every app target and records the
 associated domains each one was given. `Scripts/make-aasa.sh --check`

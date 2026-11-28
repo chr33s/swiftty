@@ -13,37 +13,24 @@ import SwifttyJS
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var config: Configuration
   let workspaces: WorkspaceCoordinator
-  private let muxUpdate = MuxUpdateController()
   private var updater: AppUpdater?
   private weak var updateMenuItem: NSMenuItem?
-  let gatewayApplication: MuxGatewayApplication?
+  /// The durable gateway: every workspace window is routed through it.
+  let gatewayApplication: MuxGatewayApplication
   /// Connect a Device… (one panel; it owns the Bonjour registration).
   private var connectPanel: ConnectDevicePanelController?
   /// swiftty › Settings… (one window).
   private var settings: SettingsWindowController?
-  private lazy var attentionLinks = AttentionLinkRouter(
-    ownsWorkspace: { [weak self] id in
-      self?.workspaces.controller(holding: id) != nil
-    },
-    reveal: { [weak self] target, lease in
-      NSApp.activate()
-      try await self?.workspaces.reveal(target, takeover: lease)
-    }
-  )
-
+  /// `listMuxWorkspaces` and `openMuxWorkspace` replace the gateway's
+  /// listing and routed open (tests).
   init(
-    gatewayApplication: MuxGatewayApplication? = nil,
+    gatewayApplication: MuxGatewayApplication,
     workspaceDefaults: UserDefaults = .standard,
-    listMuxWorkspaces:
-      @escaping @MainActor () async throws -> WorkspaceListing = {
-        try await MuxWorkspaceController.listing()
-      },
+    listMuxWorkspaces: (@MainActor () async throws -> WorkspaceListing)? = nil,
     reportMuxAttachError: @escaping @MainActor (any Error) -> Void = {
       NSAlert(error: $0).runModal()
     },
-    openMuxWorkspace: @escaping WorkspaceCoordinator.Open = {
-      try await MuxWorkspaceController.open($0, configuration: $1, takeover: $2)
-    },
+    openMuxWorkspace: WorkspaceCoordinator.Open? = nil,
     reportMuxOpenError: @escaping @MainActor (any Error) -> Void = {
       NSAlert(error: $0).runModal()
     }
@@ -51,41 +38,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let config = Configuration.load()
     self.config = config
     self.gatewayApplication = gatewayApplication
-    let list: @MainActor () async throws -> WorkspaceListing
-    let open: WorkspaceCoordinator.Open
-    var reopen: WorkspaceCoordinator.Reopen?
-    if let owner = gatewayApplication {
-      list = { try await owner.listing() }
-      open = { try await owner.open($0, configuration: $1, takeover: $2) }
-      reopen = {
-        try await owner.reopen($0, runSavedCommands: $1, configuration: $2)
-      }
-    } else {
-      list = listMuxWorkspaces
-      open = openMuxWorkspace
-    }
+    let owner = gatewayApplication
     workspaces = WorkspaceCoordinator(
       configuration: config.accommodating(.current),
-      listWorkspaces: list,
-      openWorkspace: open,
-      reopenSaved: reopen,
+      listWorkspaces: listMuxWorkspaces ?? { try await owner.listing() },
+      openWorkspace: openMuxWorkspace ?? {
+        try await owner.open($0, configuration: $1, takeover: $2)
+      },
+      reopenSaved: {
+        try await owner.reopen($0, runSavedCommands: $1, configuration: $2)
+      },
       reportListError: reportMuxAttachError,
       reportOpenError: reportMuxOpenError,
-      defaults: workspaceDefaults,
-      usesGateway: gatewayApplication != nil
+      defaults: workspaceDefaults
     )
     super.init()
   }
 
   /// `swiftty://attention/open?ref=…` and configured Universal Links
-  /// (spec.inbox.md §4). Other URLs are rejected without
-  /// contacting anything.
+  /// (spec.inbox.md §4). The gateway does not resolve attention references
+  /// yet, so links are declined without contacting anything.
   func application(_ application: NSApplication, open urls: [URL]) {
-    // A burst of links: only the newest navigates.
-    guard let url = urls.last,
-      supportsLegacyOperation("External attention links")
-    else { return }
-    attentionLinks.handle(url)
+    guard !urls.isEmpty else { return }
+    reportUnavailable("External attention links")
   }
 
   func application(
@@ -93,11 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     continue userActivity: NSUserActivity,
     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
   ) -> Bool {
-    guard supportsLegacyOperation("External attention links"),
-      userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-      let url = userActivity.webpageURL
+    guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
+      userActivity.webpageURL != nil
     else { return false }
-    attentionLinks.handle(url)
+    reportUnavailable("External attention links")
     return true
   }
 
@@ -123,50 +97,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func startUpdater() {
     let updater = AppUpdater(
       settings: config.updates,
-      installation: .init(
-        relaunches: { DurableSessions.isInstalled },
-        install: { [weak self] app in try await self?.installUpdate(app) }
-      )
+      installation: .init(install: { [weak self] app in
+        try await self?.installUpdate(app)
+      })
     )
     updater.onChange = { [weak self] in self?.refreshUpdateMenuItem() }
     self.updater = updater
     updater.start()
   }
 
-  /// Durable topology: swap the app and relaunch; sessions live in the
-  /// helpers. Otherwise the legacy agent's barrier flow installs it, and
-  /// this returns once that flow has finished.
+  /// Swaps the app, hands the helpers to the gateway updater and
+  /// relaunches; sessions live in the helpers and keep running.
   private func installUpdate(_ app: URL) async throws {
-    if DurableSessions.isInstalled {
-      let installed = Bundle.main.bundleURL
-      try await AppBundleInstaller(current: installed).install(app)
-      do { try AppBundleInstaller.relaunch(installed) } catch {
-        // Installed; only the automatic reopen failed.
-        NSAlert.show(
-          "Swiftty was updated.",
-          "Quit and reopen Swiftty to use the new version."
-        )
-        return
-      }
-      NSApp.terminate(nil)
-      return
-    }
-    // As for the Stage/Install Update… items.
-    guard gatewayApplication == nil else {
+    guard DurableSessions.isInstalled else {
       throw UpdateError(
-        "App updates are not available for this gateway yet. Your workspaces remain running."
+        "SwiftMux is not installed. Install the update with Scripts/install.sh."
       )
     }
-    try muxUpdate.stage(app)
-    muxUpdate.install { [weak self] in
-      await self?.workspaces.detachAll(closing: true)
+    let installed = Bundle.main.bundleURL
+    try await AppBundleInstaller(current: installed).install(app)
+    do { try AppBundleInstaller.relaunch(installed) } catch {
+      // Installed; only the automatic reopen failed.
+      NSAlert.show(
+        "Swiftty was updated.",
+        "Quit and reopen Swiftty to use the new version."
+      )
+      return
     }
-    await muxUpdate.waitForInstall()
-    // A successful install moves the staged bundle into place. Otherwise
-    // the controller has already reported why (or the user cancelled).
-    if FileManager.default.fileExists(atPath: app.path) {
-      throw CancellationError()
-    }
+    NSApp.terminate(nil)
   }
 
   @objc
@@ -190,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     connectPanel?.model.close()
     Task {
       await workspaces.terminate()
-      await gatewayApplication?.close()
+      await gatewayApplication.close()
       sender.reply(toApplicationShouldTerminate: true)
     }
     return .terminateLater
@@ -208,43 +166,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: SwiftMux service
 
-  @objc
-  func muxStageUpdate(_ sender: Any?) {
-    guard supportsLegacyOperation("App updates") else { return }
-    muxUpdate.stage()
-  }
-
-  @objc
-  func muxInstallUpdate(_ sender: Any?) {
-    guard supportsLegacyOperation("App updates") else { return }
-    muxUpdate.install { [weak self] in
-      await self?.workspaces.detachAll(closing: true)
-    }
-  }
-
-  @objc
-  func muxCancelUpdate(_ sender: Any?) {
-    guard supportsLegacyOperation("App updates") else { return }
-    muxUpdate.cancel()
-  }
-
   /// Connection details, pairing code and foreground discovery for
   /// phones and tablets (spec.connection-setup.md D2).
   @objc
   func connectDevice(_ sender: Any?) {
-    guard supportsLegacyOperation("Device connections") else { return }
     let panel = connectPanel ?? ConnectDevicePanelController()
     connectPanel = panel
     panel.present()
   }
 
-  private func supportsLegacyOperation(_ operation: String) -> Bool {
-    guard gatewayApplication != nil else { return true }
+  private func reportUnavailable(_ operation: String) {
     let alert = NSAlert()
-    alert.messageText = "\(operation) are not available for this gateway yet"
+    alert.messageText = "\(operation) are not available yet"
     alert.informativeText = "Your workspaces remain running."
     alert.runModal()
-    return false
   }
 
   // MARK: Configuration
@@ -508,16 +443,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     service.submenu = NSMenu(title: "Terminal Service")
     service.submenu?
       .addItem(item("Connect a Device…", #selector(connectDevice(_:))))
-    if gatewayApplication != nil {
-      service.submenu?
-        .addItem(item("Saved Workspaces…", #selector(savedWorkspaces(_:))))
-    }
-    service.submenu?.addItem(.separator())
-    for update in [
-      item("Stage Update…", #selector(muxStageUpdate(_:))),
-      item("Install Staged Update…", #selector(muxInstallUpdate(_:))),
-      item("Cancel Update", #selector(muxCancelUpdate(_:))),
-    ] { service.submenu?.addItem(update) }
+    service.submenu?
+      .addItem(item("Saved Workspaces…", #selector(savedWorkspaces(_:))))
     return service
   }
 

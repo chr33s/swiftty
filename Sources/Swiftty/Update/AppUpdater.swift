@@ -19,12 +19,9 @@ final class AppUpdater {
     case installing
   }
 
-  /// How the installed topology applies an update (AppDelegate decides).
+  /// How a verified app is installed (AppDelegate: swap the app, hand the
+  /// helpers to the gateway updater, relaunch; sessions keep running).
   struct Installation {
-    /// Whether installing swaps the app and relaunches with sessions
-    /// running (durable), or goes through the legacy agent's barrier flow,
-    /// which asks about sessions and leaves relaunching to the user.
-    var relaunches: @MainActor () -> Bool
     /// Installs a verified app. Throws `CancellationError` when the user
     /// backed out of a step that already reported itself.
     var install: @MainActor (URL) async throws -> Void
@@ -101,9 +98,7 @@ final class AppUpdater {
     case .checking: "Checking for Updates…"
     case let .downloading(version): "Downloading Swiftty \(version.short)…"
     case let .ready(version, _):
-      installation.relaunches()
-        ? "Install Swiftty \(version.short) and Relaunch…"
-        : "Install Swiftty \(version.short)…"
+      "Install Swiftty \(version.short) and Relaunch…"
     case .installing: "Installing Update…"
     }
   }
@@ -301,9 +296,7 @@ final class AppUpdater {
         } else {
           notify(
             "Swiftty \(candidate.version.short) is ready to install",
-            installation.relaunches()
-              ? "Choose Install and Relaunch in the swiftty menu. Your sessions keep running."
-              : "Choose Install in the swiftty menu."
+            "Choose Install and Relaunch in the swiftty menu. Your sessions keep running."
           )
         }
       } catch {
@@ -327,17 +320,10 @@ final class AppUpdater {
 
   private func confirmInstall(_ version: AppVersion, _ app: URL) {
     let alert = NSAlert()
-    if installation.relaunches() {
-      alert.messageText = "Install Swiftty \(version.short) and relaunch?"
-      alert.informativeText =
-        "Swiftty quits and reopens. Terminal sessions keep running and reattach after the relaunch."
-      alert.addButton(withTitle: "Install and Relaunch")
-    } else {
-      alert.messageText = "Install Swiftty \(version.short)?"
-      alert.informativeText =
-        "The SwiftMux helper is replaced once no terminal sessions remain; next you choose whether to wait for them or end them. Relaunch Swiftty afterwards."
-      alert.addButton(withTitle: "Continue")
-    }
+    alert.messageText = "Install Swiftty \(version.short) and relaunch?"
+    alert.informativeText =
+      "Swiftty quits and reopens. Terminal sessions keep running and reattach after the relaunch."
+    alert.addButton(withTitle: "Install and Relaunch")
     alert.addButton(withTitle: "Later")
     guard alert.runModal() == .alertFirstButtonReturn,
       state == .ready(version, app)
@@ -469,5 +455,14 @@ final class AppUpdater {
         NSLog("Swiftty update notification: %@", String(describing: error))
       }
     }
+  }
+}
+
+extension NSAlert {
+  static func show(_ message: String, _ information: String) {
+    let alert = NSAlert()
+    alert.messageText = message
+    alert.informativeText = information
+    alert.runModal()
   }
 }

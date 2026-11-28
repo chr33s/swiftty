@@ -6,9 +6,8 @@
 # Remote Login is reported, never changed. Firewall changes are opt-in.
 #
 # usage: Scripts/install.sh [options]
-#   --identity ID      signing identity; default: match a running agent,
-#                      else the first Developer ID identity or ad-hoc. See
-#                      Scripts/notarize.sh for NOTARY_PROFILE etc.
+#   --identity ID      Developer ID signing identity; default: the first one
+#                      found. See Scripts/notarize.sh for NOTARY_PROFILE etc.
 #   --dest DIR         install directory (default /Applications)
 #   --roaming          also set up remote clients:
 #     --host NAME      advertised host (default `scutil --get LocalHostName`.local)
@@ -16,11 +15,9 @@
 #     --port N         UDP port (default 51222)
 #   --configure-firewall  with --roaming, allow SwiftMux through the macOS
 #                      firewall (uses sudo; leaves global policy unchanged)
-#   --replace-dev-agent  remove a `swmux agent install` LaunchAgent first;
-#                      its running sessions end
-#   --end-sessions     when moving to durable sessions, end the sessions the
-#                      previous (single-process) SwiftMux agent is running;
-#                      without it, installation stops while any are live
+#   --end-sessions     when finishing interrupted guardian maintenance, end
+#                      the running sessions; without it, installation stops
+#                      while any are live
 #   --team TEAM        team for the iOS/iPadOS app (default: the Mac build's
 #                      signing team); see Scripts/install-ios.sh
 #   --no-devices       skip installing the iOS/iPadOS app on iPhones and
@@ -38,7 +35,6 @@ firewall=/usr/libexec/ApplicationFirewall/socketfilterfw
 host=""
 bind=0.0.0.0
 port=51222
-replace_dev=0
 end_sessions=0
 team=""
 devices=1
@@ -70,10 +66,9 @@ while [ $# -gt 0 ]; do
       shift 2 ;;
     --roaming) roaming=1; shift ;;
     --configure-firewall) configure_firewall=1; shift ;;
-    --replace-dev-agent) replace_dev=1; shift ;;
     --end-sessions) end_sessions=1; shift ;;
     --no-devices) devices=0; shift ;;
-    -h | --help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install.sh: unknown option $1" >&2; exit 64 ;;
   esac
 done
@@ -91,7 +86,7 @@ case "$dest" in
   '' | -*) echo "install.sh: --dest must name a directory" >&2; exit 64 ;;
 esac
 
-# Validate before building, installing or changing a running agent. A
+# Validate before building, installing or changing running helpers. A
 # canonical decimal port also keeps the generated JSON number unambiguous.
 case "$port" in
   '' | *[!0-9]* | 0*)
@@ -101,12 +96,10 @@ if [ ${#port} -gt 5 ] || [ "$port" -gt 65535 ]; then
   echo "install.sh: --port must be an integer from 1 to 65535" >&2; exit 64
 fi
 
-label=com.chr33s.swiftty.swiftmux
 gateway_label=com.chr33s.swiftty.swiftmux-gateway
 bundle_id=com.chr33s.swiftty
 app="$dest/Swiftty.app"
 helper=/usr/local/libexec/swifttyd
-dev_plist="$HOME/Library/LaunchAgents/$label.plist"
 roaming_dir="$HOME/Library/Application Support/SwiftMux/roaming"
 roaming_config="$roaming_dir/config.json"
 domain="gui/$(id -u)"
@@ -127,18 +120,6 @@ if [ -z "$identity" ] || [ "$identity" = "-" ]; then
   exit 1
 fi
 echo "signing with ${identity}"
-
-# The dev agent and the bundled one share a label and Mach service.
-if [ -f "$dev_plist" ]; then
-  if [ "$replace_dev" -eq 0 ]; then
-    echo "install.sh: a development SwiftMux agent is installed ($dev_plist)." >&2
-    echo "  Re-run with --replace-dev-agent (its running sessions end)." >&2
-    exit 1
-  fi
-  launchctl bootout "$domain/$label" 2>/dev/null || true
-  rm -f -- "$dev_plist"
-  echo "removed development agent $dev_plist"
-fi
 
 Scripts/package-swiftmux.sh "$identity" .build/package
 built=.build/package/Swiftty.app
@@ -163,10 +144,10 @@ mkdir -p "$dest" 2>/dev/null || sudo mkdir -p "$dest"
 sudo_if_needed "$dest" /usr/bin/python3 -I Scripts/install-app.py "$built" "$app" "$new_team"
 echo "installed $app"
 
-# Durable sessions: the first install moves from the single-process agent
-# (ending its sessions only with --end-sessions); later installs replace the
-# gateway, keeping every running session. An interrupted adoption or
-# maintenance is finished here, as the app's notice asks.
+# Durable sessions: the first install registers the guardian and gateway;
+# later installs replace the gateway, keeping every running session. An
+# interrupted install or maintenance is finished here, as the app's notice
+# asks (maintenance ends running sessions only with --end-sessions).
 swiftty="$app/Contents/MacOS/swiftty"
 confirm=""
 [ "$end_sessions" -eq 1 ] && confirm=--confirm
@@ -191,8 +172,8 @@ durable=$("$swiftty" --durable-sessions status 2>/dev/null) || {
   echo "install.sh: cannot read durable session status" >&2; exit 1
 }
 case "$durable" in
-  notInstalled | interrupted*transitioning*)
-    durable_step adopt $confirm ;;
+  notInstalled | interrupted*installing*)
+    durable_step install ;;
   interrupted*maintaining*)
     durable_step maintain $confirm ;;
   unavailable)

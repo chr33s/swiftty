@@ -146,7 +146,7 @@ public final class SessionRegistry: @unchecked Sendable {
   public let policy: RegistryPolicy
   private let backend: any RoamingWorkspaces
   /// The in-process SwiftMux service of a local registry
-  /// (`init(service:…)`: tests and development roaming). A durable
+  /// (`init(service:…)`: tests). A durable
   /// gateway's registry has none; asking it is a programming error.
   public var service: MuxService {
     guard let local = backend as? LocalRoamingWorkspaces else {
