@@ -55,7 +55,7 @@ elif name == "durable-fixture.py":
     while True: time.sleep(0.05)
 elif name == "swifttyd":
     (directory / "probe.pid").write_text(str(os.getpid()))
-    (directory / "probe.config").write_text(os.environ["SWIFTMUX_ROAMING_CONFIG"])
+    (directory / "probe.config").write_text(os.environ["SWIFTTY_CONFIG"])
     if os.environ.get("FIXTURE_PROBE_MODE") == "hang":
         while True: time.sleep(0.05)
     sys.exit(0 if (directory / "host.ready").exists() else 3)
@@ -376,8 +376,8 @@ class SimulatorDriverTests(unittest.TestCase):
                 self.assertEqual(host[host.index("--identity") + 1],
                                  "Developer ID Application: Fixture")
                 workspace = Path(host[host.index("--workspace") + 1])
-                self.assertEqual(host[host.index("--roaming-config") + 1],
-                                 str(workspace / "config.json"))
+                self.assertEqual(host[host.index("--config") + 1],
+                                 str(workspace / "config.jsonc"))
                 xcode = next(args for name, args in calls if name == "xcodebuild")
                 self.assertIn("-configuration", xcode)
                 if "-configuration" in xcode:

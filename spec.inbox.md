@@ -34,18 +34,32 @@ PTYs, and per-workspace workers own terminal state. The gateway serves:
 
 ### 1.1 Roaming configuration
 
-- **When roaming is on:** the gateway serves roaming when a configuration
-  exists. It looks first at `$SWIFTMUX_ROAMING_CONFIG`, then
-  `~/Library/Application Support/SwiftMux/roaming/config.json`.
-- **Required fields:** the configuration must name `bindAddress` and
-  `advertisedHost` explicitly. `port` defaults to 51222.
-- **Turning it off:** `--no-roaming` disables roaming.
+- **When roaming is on:** the gateway serves roaming when config.jsonc has a
+  `roaming` section ([spec.md](spec.md#typed-model-and-editor-schema)). It
+  and `swifttyd` select the file as the app does without `--config`:
+  `$SWIFTTY_CONFIG`, then `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`
+  (launchd's environment for the gateway, not a shell's). There is no other
+  roaming configuration file.
+- **Required fields:** the section must name `bind_address` and
+  `advertised_host` explicitly. `port` defaults to 51222. `advertised_host`
+  may be a literal address where `.local` names do not resolve reliably for
+  QUIC clients.
+- **Read at launch:** the gateway reads the section once; a change takes
+  effect when it restarts (sessions survive: the guardian owns them). An
+  invalid or unreadable config.jsonc disables roaming, never native control,
+  and the gateway logs why. A gateway started before this layout keeps
+  serving its earlier configuration until it restarts.
+- **Turning it off:** remove the `roaming` section and restart the gateway.
+- **Writers:** `Scripts/install.sh --roaming` runs `swiftty
+  --configure-roaming [--host] [--bind] [--port]`, which edits only the
+  section through the typed editor (`ConfigurationEditor.edit`); options not
+  given keep the section's values. Nothing else writes it.
 - **Agent lifetime:** while roaming is on, the agent never takes the idle
   exit. The agent property list sets `RunAtLoad`, so the listener is up
   after login without the app running.
 - **State directory:** the owner-only directory
-  (`…/SwiftMux/roaming`, mode 0700) holds the control socket and the QUIC
-  TLS identity.
+  (`…/SwiftMux/roaming`, mode 0700, or `state_directory`) holds the control
+  socket and the QUIC TLS identity. Key material never goes in config.jsonc.
 
 ### 1.2 Bootstrap helper
 

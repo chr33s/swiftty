@@ -90,7 +90,7 @@ elif name == "mise":
     fail("swift-build", 62)
     if "--show-bin-path" in args: print(directory / "bin")
 elif name == "swifttyd":
-    (directory / "status-config").write_text(os.environ["SWIFTMUX_ROAMING_CONFIG"])
+    (directory / "status-config").write_text(os.environ["SWIFTTY_CONFIG"])
     fail("host-status", 76)
 elif name == "openssl":
     if args[-1] == "12": fail("password", 69)

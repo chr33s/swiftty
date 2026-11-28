@@ -1,6 +1,11 @@
 import Foundation
 
 public enum ConfigDiscovery {
+  /// Selects a configuration file explicitly, like `--config`, for
+  /// processes without command-line options of their own: the durable
+  /// gateway (set in its launchd job), `swifttyd` and test fixtures.
+  public static let environmentKey = "SWIFTTY_CONFIG"
+
   public static func defaultURL(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -12,7 +17,8 @@ public enum ConfigDiscovery {
     return root.appendingPathComponent("swiftty/config.jsonc")
   }
 
-  /// An explicit path wins even when missing: the loader must report that error.
+  /// `--config`, then `$SWIFTTY_CONFIG`, then the XDG default. An explicit
+  /// path wins even when missing: the loader must report that error.
   public static func resolve(
     arguments: [String] = CommandLine.arguments,
     environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -32,6 +38,9 @@ public enum ConfigDiscovery {
       return URL(
         fileURLWithPath: (arguments[index + 1] as NSString).expandingTildeInPath
       )
+    }
+    if let path = environment[environmentKey], !path.isEmpty {
+      return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
     }
     let url = defaultURL(environment: environment, home: home)
     return FileManager.default.fileExists(atPath: url.path) ? url : nil

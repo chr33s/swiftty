@@ -152,18 +152,21 @@ if [ -n "$public_host" ]; then
 else
   bind_address=127.0.0.1; advertised=127.0.0.1; relay_bind=127.0.0.1
 fi
-python3 -I - "$bind_address" "$advertised" "$quic_port" "$workspace/state" <<'PY' >"$workspace/config.json"
+# A private config.jsonc whose roaming section the fixture's gateway serves
+# ($SWIFTTY_CONFIG); the owner's own configuration is never read.
+python3 -I - "$bind_address" "$advertised" "$quic_port" "$workspace/state" <<'PY' >"$workspace/config.jsonc"
 import json, sys
 bind, host, port, state = sys.argv[1:]
-json.dump(dict(bindAddress=bind, advertisedHost=host, port=int(port), stateDirectory=state), sys.stdout)
+json.dump({"roaming": dict(bind_address=bind, advertised_host=host, port=int(port),
+                           state_directory=state)}, sys.stdout)
 PY
 host_pid=$(python3 -I "$repository_root/Scripts/real-ssh-process.py" start "$workspace" host \
   python3 -I "$repository_root/Scripts/durable-fixture.py" --identity "$sign_identity" \
-  --bin-dir "$bin_dir" --workspace "$workspace" --roaming-config "$workspace/config.json") \
+  --bin-dir "$bin_dir" --workspace "$workspace" --config "$workspace/config.jsonc") \
   || fail "cannot start owned host; see $workspace/host.log"
 # Signing and registration come before the gateway listens.
 python3 -I "$repository_root/Scripts/real-ssh-readiness.py" host --timeout 180 "$host_pid" \
-  "$bin_dir/swifttyd" "$workspace/config.json" >"$workspace/host-readiness.log" 2>&1 \
+  "$bin_dir/swifttyd" "$workspace/config.jsonc" >"$workspace/host-readiness.log" 2>&1 \
   || fail "host did not start; see $workspace/host-readiness.log"
 
 password=$(openssl rand -hex 12)

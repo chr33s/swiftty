@@ -130,7 +130,7 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
         self.assertIn("export RST_REAL_SSH_USER=rst", environment.read_text())
         self.assertEqual(len(list(self.state.glob("*.pid"))), 3)
         self.assertEqual(Path((self.directory / "status-config").read_text()),
-                         self.state / "config.json")
+                         self.state / "config.jsonc")
         self.assertTrue((self.state / "bridge.ready").exists())
         self.assertTrue((self.state / "relay.ready").exists())
         self.assertFalse(any(name == "nc" for name, args in self.calls()))
@@ -215,7 +215,7 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
     def test_pinned_ports_are_normalized_in_configuration_and_environment(self):
         result = self.invoke(RST_QUIC_PORT="00001", RST_SSH_PORT="065535")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads((self.state / "config.json").read_text())["port"], 1)
+        self.assertEqual(json.loads((self.state / "config.jsonc").read_text())["roaming"]["port"], 1)
         environment = (self.state / "env").read_text()
         self.assertIn("export RST_REAL_SSH_PORT=65535\n", environment)
         self.assertIn("export RST_REAL_SSH_QUIC_PORT=1\n", environment)

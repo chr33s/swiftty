@@ -2,14 +2,15 @@
 # Builds, signs and installs Swiftty.app, installs durable SwiftMux sessions
 # (the guardian and gateway helpers, spec.durability.md §9; the gateway also
 # serves roaming clients) and, with --roaming, installs the swifttyd
-# bootstrap helper and writes the roaming configuration (spec.inbox.md §1).
+# bootstrap helper and writes config.jsonc's roaming section (spec.inbox.md §1).
 # Remote Login is reported, never changed. Firewall changes are opt-in.
 #
 # usage: Scripts/install.sh [options]
 #   --identity ID      Developer ID signing identity; default: the first one
 #                      found. See Scripts/notarize.sh for NOTARY_PROFILE etc.
 #   --dest DIR         install directory (default /Applications)
-#   --roaming          also set up remote clients:
+#   --roaming          also set up remote clients (options given replace an
+#                      existing roaming section's values; others are kept):
 #     --host NAME      advertised host (default `scutil --get LocalHostName`.local)
 #     --bind ADDR      QUIC/UDP bind address (default 0.0.0.0)
 #     --port N         UDP port (default 51222)
@@ -33,8 +34,8 @@ roaming=0
 configure_firewall=0
 firewall=/usr/libexec/ApplicationFirewall/socketfilterfw
 host=""
-bind=0.0.0.0
-port=51222
+bind=""
+port=""
 end_sessions=0
 team=""
 devices=1
@@ -68,7 +69,7 @@ while [ $# -gt 0 ]; do
     --configure-firewall) configure_firewall=1; shift ;;
     --end-sessions) end_sessions=1; shift ;;
     --no-devices) devices=0; shift ;;
-    -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install.sh: unknown option $1" >&2; exit 64 ;;
   esac
 done
@@ -87,21 +88,23 @@ case "$dest" in
 esac
 
 # Validate before building, installing or changing running helpers. A
-# canonical decimal port also keeps the generated JSON number unambiguous.
-case "$port" in
-  '' | *[!0-9]* | 0*)
-    echo "install.sh: --port must be an integer from 1 to 65535" >&2; exit 64 ;;
-esac
-if [ ${#port} -gt 5 ] || [ "$port" -gt 65535 ]; then
-  echo "install.sh: --port must be an integer from 1 to 65535" >&2; exit 64
+# canonical decimal port also keeps the configured JSON number unambiguous.
+if [ -n "$port" ]; then
+  case "$port" in
+    *[!0-9]* | 0*)
+      echo "install.sh: --port must be an integer from 1 to 65535" >&2; exit 64 ;;
+  esac
+  if [ ${#port} -gt 5 ] || [ "$port" -gt 65535 ]; then
+    echo "install.sh: --port must be an integer from 1 to 65535" >&2; exit 64
+  fi
 fi
 
 gateway_label=com.chr33s.swiftty.swiftmux-gateway
 bundle_id=com.chr33s.swiftty
 app="$dest/Swiftty.app"
 helper=/usr/local/libexec/swifttyd
+# The roaming state (control socket, host keys); settings are config.jsonc's.
 roaming_dir="$HOME/Library/Application Support/SwiftMux/roaming"
-roaming_config="$roaming_dir/config.json"
 domain="gui/$(id -u)"
 
 team_of() {
@@ -210,26 +213,17 @@ if [ "$roaming" -eq 1 ]; then
   # The control directory must be owner-only (ControlDirectory).
   mkdir -p "$roaming_dir"
   chmod 0700 "$roaming_dir"
-  if [ -f "$roaming_config" ]; then
-    echo "kept existing $roaming_config"
-  else
-    [ -n "$host" ] || host="$(scutil --get LocalHostName).local"
-    (
-      umask 077
-      temporary=$(mktemp "$roaming_dir/.config.XXXXXX")
-      trap 'rm -f "$temporary"' EXIT
-      trap 'exit 1' HUP INT TERM
-      # Pass strings as values: plutil escapes JSON quotes, backslashes and
-      # control characters. Publish only the completed configuration.
-      plutil -create xml1 "$temporary"
-      plutil -insert bindAddress -string "$bind" "$temporary"
-      plutil -insert port -integer "$port" "$temporary"
-      plutil -insert advertisedHost -string "$host" "$temporary"
-      plutil -lint "$temporary" >/dev/null
-      plutil -convert json "$temporary"
-      mv "$temporary" "$roaming_config"
-    )
-    echo "wrote $roaming_config ($host, $bind:$port/udp)"
+  # config.jsonc's roaming section, through the app's typed editor: other
+  # settings are kept, and so are roaming values no option names.
+  set --
+  [ -z "$host" ] || set -- "$@" --host "$host"
+  [ -z "$bind" ] || set -- "$@" --bind "$bind"
+  [ -z "$port" ] || set -- "$@" --port "$port"
+  "$swiftty" --configure-roaming "$@"
+  # launchd starts the gateway without the shell's environment.
+  if [ -n "${XDG_CONFIG_HOME:-}" ] && [ "$(launchctl getenv XDG_CONFIG_HOME 2>/dev/null)" != "$XDG_CONFIG_HOME" ]; then
+    echo "note: XDG_CONFIG_HOME is not set for launchd; the gateway reads ~/.config/swiftty/config.jsonc"
+    echo "  (run: launchctl setenv XDG_CONFIG_HOME \"$XDG_CONFIG_HOME\")"
   fi
 
   # The gateway reads the configuration at launch. Restarting it keeps
@@ -273,7 +267,7 @@ if [ "$roaming" -eq 1 ]; then
     esac
     echo "note: other firewalls and routers may still need to allow the configured roaming UDP port; remote reachability is not verified"
   else
-    echo "note: allow UDP $port through any firewall yourself; nothing is changed"
+    echo "note: allow the roaming UDP port through any firewall yourself; nothing is changed"
     echo "  To configure the macOS firewall, re-run with --roaming --configure-firewall."
   fi
 fi

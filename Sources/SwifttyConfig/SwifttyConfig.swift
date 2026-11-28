@@ -15,6 +15,19 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
   public var mouseScrollMultiplier: Double?
   public var cursorStyle: String?
   public var cursorStyleBlink: Bool?
+  /// Cursor opacity, 0...1; nil is opaque.
+  public var cursorOpacity: Double?
+  /// Option-click (macOS) or tap (iOS) moves the shell cursor; nil is on.
+  public var cursorClickToMove: Bool?
+  /// Colors over the theme's; nil keeps the theme's.
+  public var colors: ColorsConfig?
+  /// WCAG contrast ratio text keeps against its background, 1...21; nil
+  /// (1) leaves colors as programs set them.
+  public var minimumContrast: Double?
+  /// Metal post-processing shader source file (absolute or `~/` path).
+  public var customShader: String?
+  /// Detect and open URLs in terminal text; nil is on.
+  public var linkURL: Bool?
   /// GitHub Releases update checks (Developer ID macOS app only).
   /// nil (the default) is left out of the file, so builds that predate the
   /// key can still read a file Settings saved.
@@ -25,6 +38,8 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
   /// Ordinary SSH recovery and transport options of the direct (Remote
   /// Hosts) client, spec.roaming.md §9.1.
   public var connection: ConnectionConfig
+  /// The durable gateway's roaming listener; nil disables roaming.
+  public var roaming: RoamingConfig?
   public static let `default` = Self()
   public init(
     schema: String? = Self.schemaURL,
@@ -38,9 +53,16 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     mouseScrollMultiplier: Double? = nil,
     cursorStyle: String? = nil,
     cursorStyleBlink: Bool? = nil,
+    cursorOpacity: Double? = nil,
+    cursorClickToMove: Bool? = nil,
+    colors: ColorsConfig? = nil,
+    minimumContrast: Double? = nil,
+    customShader: String? = nil,
+    linkURL: Bool? = nil,
     updates: UpdatesConfig? = nil,
     multiplexer: MultiplexerConfig = .default,
-    connection: ConnectionConfig = .default
+    connection: ConnectionConfig = .default,
+    roaming: RoamingConfig? = nil
   ) {
     self.schema = schema
     self.font = font
@@ -53,9 +75,16 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     self.mouseScrollMultiplier = mouseScrollMultiplier
     self.cursorStyle = cursorStyle
     self.cursorStyleBlink = cursorStyleBlink
+    self.cursorOpacity = cursorOpacity
+    self.cursorClickToMove = cursorClickToMove
+    self.colors = colors
+    self.minimumContrast = minimumContrast
+    self.customShader = customShader
+    self.linkURL = linkURL
     self.updates = updates
     self.multiplexer = multiplexer
     self.connection = connection
+    self.roaming = roaming
   }
   enum CodingKeys: String, CodingKey {
     case schema = "$schema"
@@ -69,9 +98,16 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     case mouseScrollMultiplier = "mouse_scroll_multiplier"
     case cursorStyle = "cursor_style"
     case cursorStyleBlink = "cursor_style_blink"
+    case cursorOpacity = "cursor_opacity"
+    case cursorClickToMove = "cursor_click_to_move"
+    case colors
+    case minimumContrast = "minimum_contrast"
+    case customShader = "custom_shader"
+    case linkURL = "link_url"
     case updates
     case multiplexer
     case connection
+    case roaming
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -107,6 +143,24 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
       Bool.self,
       forKey: .cursorStyleBlink
     )
+    cursorOpacity = try values.decodeIfPresent(
+      Double.self,
+      forKey: .cursorOpacity
+    )
+    cursorClickToMove = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .cursorClickToMove
+    )
+    colors = try values.decodeIfPresent(ColorsConfig.self, forKey: .colors)
+    minimumContrast = try values.decodeIfPresent(
+      Double.self,
+      forKey: .minimumContrast
+    )
+    customShader = try values.decodeIfPresent(
+      String.self,
+      forKey: .customShader
+    )
+    linkURL = try values.decodeIfPresent(Bool.self, forKey: .linkURL)
     updates = try values.decodeIfPresent(UpdatesConfig.self, forKey: .updates)
     multiplexer =
       try values.decodeIfPresent(MultiplexerConfig.self, forKey: .multiplexer)
@@ -114,6 +168,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     connection =
       try values.decodeIfPresent(ConnectionConfig.self, forKey: .connection)
       ?? .default
+    roaming = try values.decodeIfPresent(RoamingConfig.self, forKey: .roaming)
   }
 }
 
@@ -335,6 +390,26 @@ public struct FontConfig: Codable, Equatable, Sendable {
   public var family: String
   public var size: Double
   public var lineHeight: Double
+  /// Cell width as a multiple of the font's advance; nil is 1.
+  public var cellWidth: Double? = nil
+  /// Families for the bold, italic and bold-italic faces; nil derives them
+  /// from `family`.
+  public var familyBold: String? = nil
+  public var familyItalic: String? = nil
+  public var familyBoldItalic: String? = nil
+  /// Faces by style name; nil is the family's default face.
+  public var style: FontFaceConfig? = nil
+  public var styleBold: FontFaceConfig? = nil
+  public var styleItalic: FontFaceConfig? = nil
+  public var styleBoldItalic: FontFaceConfig? = nil
+  /// OpenType feature settings (`FontFeature`), e.g. `-calt`, `ss01`.
+  public var features: [String]? = nil
+  /// Variable-font axes by four-character tag, e.g. `{"wght": 500}`.
+  public var variations: [String: Double]? = nil
+  /// Synthesize a missing bold, italic or bold-italic face; nil is on.
+  public var syntheticBold: Bool? = nil
+  public var syntheticItalic: Bool? = nil
+  public var syntheticBoldItalic: Bool? = nil
   public static let `default` = Self()
   public init(
     family: String = "Menlo",
@@ -349,6 +424,19 @@ public struct FontConfig: Codable, Equatable, Sendable {
     case family
     case size
     case lineHeight = "line_height"
+    case cellWidth = "cell_width"
+    case familyBold = "family_bold"
+    case familyItalic = "family_italic"
+    case familyBoldItalic = "family_bold_italic"
+    case style
+    case styleBold = "style_bold"
+    case styleItalic = "style_italic"
+    case styleBoldItalic = "style_bold_italic"
+    case features
+    case variations
+    case syntheticBold = "synthetic_bold"
+    case syntheticItalic = "synthetic_italic"
+    case syntheticBoldItalic = "synthetic_bold_italic"
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -361,6 +449,46 @@ public struct FontConfig: Codable, Equatable, Sendable {
     lineHeight =
       values.contains(.lineHeight)
       ? try values.decode(Double.self, forKey: .lineHeight) : 1.2
+    cellWidth = try values.decodeIfPresent(Double.self, forKey: .cellWidth)
+    familyBold = try values.decodeIfPresent(String.self, forKey: .familyBold)
+    familyItalic = try values.decodeIfPresent(
+      String.self,
+      forKey: .familyItalic
+    )
+    familyBoldItalic = try values.decodeIfPresent(
+      String.self,
+      forKey: .familyBoldItalic
+    )
+    style = try values.decodeIfPresent(FontFaceConfig.self, forKey: .style)
+    styleBold = try values.decodeIfPresent(
+      FontFaceConfig.self,
+      forKey: .styleBold
+    )
+    styleItalic = try values.decodeIfPresent(
+      FontFaceConfig.self,
+      forKey: .styleItalic
+    )
+    styleBoldItalic = try values.decodeIfPresent(
+      FontFaceConfig.self,
+      forKey: .styleBoldItalic
+    )
+    features = try values.decodeIfPresent([String].self, forKey: .features)
+    variations = try values.decodeIfPresent(
+      [String: Double].self,
+      forKey: .variations
+    )
+    syntheticBold = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .syntheticBold
+    )
+    syntheticItalic = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .syntheticItalic
+    )
+    syntheticBoldItalic = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .syntheticBoldItalic
+    )
   }
 }
 
@@ -425,6 +553,16 @@ public struct TerminalConfig: Codable, Equatable, Sendable {
   /// Roaming images on cellular and other expensive paths: `full`,
   /// `reduced` or `off`; nil uses `reduced`.
   public var imagesOnCellular: String? = nil
+  /// History byte budget per screen; nil uses 10 MB; 0 disables history.
+  public var scrollbackLimitBytes: Int? = nil
+  /// Compress idle history where supported; nil is on.
+  public var scrollbackCompression: Bool? = nil
+  /// New sessions' directory: an absolute or `~/` path, `home` or
+  /// `inherit` (the launching process's); nil is home for the app.
+  public var workingDirectory: String? = nil
+  /// Answer DECRQCRA rectangle checksum requests; nil is off (a program
+  /// could otherwise read the screen back one cell at a time).
+  public var rectangleChecksumReport: Bool? = nil
   public static let `default` = Self()
   public init(shell: String? = nil, scrollbackLimit: Int = 10_000) {
     self.shell = shell
@@ -437,6 +575,10 @@ public struct TerminalConfig: Codable, Equatable, Sendable {
     case shellProfiles = "shell_profiles"
     case imageStorageLimit = "image_storage_limit"
     case imagesOnCellular = "images_on_cellular"
+    case scrollbackLimitBytes = "scrollback_limit_bytes"
+    case scrollbackCompression = "scrollback_compression"
+    case workingDirectory = "working_directory"
+    case rectangleChecksumReport = "rectangle_checksum_report"
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -460,6 +602,22 @@ public struct TerminalConfig: Codable, Equatable, Sendable {
     imagesOnCellular = try values.decodeIfPresent(
       String.self,
       forKey: .imagesOnCellular
+    )
+    scrollbackLimitBytes = try values.decodeIfPresent(
+      Int.self,
+      forKey: .scrollbackLimitBytes
+    )
+    scrollbackCompression = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .scrollbackCompression
+    )
+    workingDirectory = try values.decodeIfPresent(
+      String.self,
+      forKey: .workingDirectory
+    )
+    rectangleChecksumReport = try values.decodeIfPresent(
+      Bool.self,
+      forKey: .rectangleChecksumReport
     )
   }
 }

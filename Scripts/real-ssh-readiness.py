@@ -68,7 +68,7 @@ def wait_host(pid, helper, config, timeout=10):
         try:
             result = subprocess.run(
                 [str(helper), "status"],
-                env={**os.environ, "SWIFTMUX_ROAMING_CONFIG": str(config)},
+                env={**os.environ, "SWIFTTY_CONFIG": str(config)},
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 timeout=remaining,
             )

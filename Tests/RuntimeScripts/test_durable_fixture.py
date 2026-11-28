@@ -48,7 +48,7 @@ class DurableFixtureTests(unittest.TestCase):
         return stat.S_IMODE(path.stat().st_mode)
 
     def test_layout_matches_what_guardian_and_gateway_validate(self):
-        config = self.root / "config.json"
+        config = self.root / "config.jsonc"
         guardian, gateway, control = FIXTURE.assemble(self.workspace, "Developer ID Fixture",
                                                       self.bin, config)
         root = self.workspace / "durable"
@@ -101,7 +101,7 @@ class DurableFixtureTests(unittest.TestCase):
             "--control-service", control])
         self.assertEqual(gateway_agent["MachServices"], {control: True})
         self.assertEqual(gateway_agent["EnvironmentVariables"],
-                         {"SWIFTMUX_ROAMING_CONFIG": str(config)})
+                         {"SWIFTTY_CONFIG": str(config)})
         info = self.plist(gateway_contents / "Info.plist")
         self.assertEqual(info["SwiftMuxAgentLabel"], gateway_label)
         self.assertEqual(info["SwiftMuxSupportDirectory"], str(root / "support"))
@@ -116,12 +116,17 @@ class DurableFixtureTests(unittest.TestCase):
         self.assertTrue(all("Developer ID Fixture" in args for args in self.calls
                             if "--sign" in args))
 
-    def test_without_roaming_the_gateway_has_no_configuration_override(self):
+    def test_without_roaming_the_gateway_reads_an_empty_private_configuration(self):
+        # Never the owner's config.jsonc, whose roaming section would bind
+        # the installed gateway's port and control socket.
         _, _, control = FIXTURE.assemble(self.workspace, "Developer ID Fixture", self.bin, None)
         label = control.removesuffix(".control")
         agent = self.plist(self.workspace / "durable/SwiftMuxGateway.app/Contents/Library"
                            / f"LaunchAgents/{label}.plist")
-        self.assertNotIn("EnvironmentVariables", agent)
+        config = self.workspace / "durable/config.jsonc"
+        self.assertEqual(agent["EnvironmentVariables"], {"SWIFTTY_CONFIG": str(config)})
+        self.assertEqual(json.loads(config.read_text()), {})
+        self.assertEqual(self.mode(config), 0o600)
 
     def test_ad_hoc_identity_and_missing_products_are_refused_before_assembly(self):
         script = ROOT / "Scripts/durable-fixture.py"

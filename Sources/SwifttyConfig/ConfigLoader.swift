@@ -51,6 +51,39 @@ public enum ConfigLoader {
     return try decode(source, from: url)
   }
 
+  /// Keys each object accepts; schema.json describes the same sets.
+  static let allowedKeys: [String: Set<String>] = [
+    "": [
+      "$schema", "font", "window", "terminal", "keybindings", "theme",
+      "copy_on_select", "mouse_hide_while_typing", "mouse_scroll_multiplier",
+      "cursor_style", "cursor_style_blink", "cursor_opacity",
+      "cursor_click_to_move", "colors", "minimum_contrast", "custom_shader",
+      "link_url", "updates", "multiplexer", "connection", "roaming",
+    ],
+    "font": [
+      "family", "size", "line_height", "cell_width", "family_bold",
+      "family_italic", "family_bold_italic", "style", "style_bold",
+      "style_italic", "style_bold_italic", "features", "variations",
+      "synthetic_bold", "synthetic_italic", "synthetic_bold_italic",
+    ], "colors": Set(ColorsConfig.CodingKeys.allCases.map(\.rawValue)),
+    "roaming": ["bind_address", "port", "advertised_host", "state_directory"],
+    "updates": ["check", "install", "channel"],
+    "multiplexer": ["prefix", "escape_delay_ms", "remain_on_exit"],
+    "connection": [
+      "auto_reconnect", "attempts_per_burst", "keep_alive", "health_checks",
+      "probe_interval", "force_ipv4",
+    ], "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
+    "terminal": [
+      "shell", "scrollback_limit", "preferred_shell", "shell_profiles",
+      "image_storage_limit", "images_on_cellular", "scrollback_limit_bytes",
+      "scrollback_compression", "working_directory",
+      "rectangle_checksum_report",
+    ], "shell_profiles": Set(ShellKind.allCases.map(\.rawValue)),
+    "shell_profile": [
+      "executable", "arguments", "environment", "working_directory",
+    ], "keybinding": ["trigger", "action"],
+  ]
+
   public static func decode(
     _ source: String,
     from url: URL = URL(fileURLWithPath: "config.jsonc")
@@ -89,27 +122,7 @@ public enum ConfigLoader {
       throw diagnostic(path, context.debugDescription)
     }
     // Reject unknown keys, including spelling mistakes, consistently with schema.json.
-    let allowed: [String: Set<String>] = [
-      "": [
-        "$schema", "font", "window", "terminal", "keybindings", "theme",
-        "copy_on_select", "mouse_hide_while_typing", "mouse_scroll_multiplier",
-        "cursor_style", "cursor_style_blink", "updates", "multiplexer",
-        "connection",
-      ], "font": ["family", "size", "line_height"],
-      "updates": ["check", "install", "channel"],
-      "multiplexer": ["prefix", "escape_delay_ms", "remain_on_exit"],
-      "connection": [
-        "auto_reconnect", "attempts_per_burst", "keep_alive", "health_checks",
-        "probe_interval", "force_ipv4",
-      ], "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
-      "terminal": [
-        "shell", "scrollback_limit", "preferred_shell", "shell_profiles",
-        "image_storage_limit", "images_on_cellular",
-      ], "shell_profiles": Set(ShellKind.allCases.map(\.rawValue)),
-      "shell_profile": [
-        "executable", "arguments", "environment", "working_directory",
-      ], "keybinding": ["trigger", "action"],
-    ]
+    let allowed = allowedKeys
     // In source order by each path's own stored offset (one lookup per
     // path, not two per comparison).
     for path in index.positions.sorted(by: { $0.value < $1.value }).map(\.key)
@@ -273,6 +286,12 @@ public enum ConfigLoader {
     for (path, valid, message) in checks where !valid {
       throw diagnostic(path, message)
     }
+    if let problem = rendererProblem(config) {
+      throw diagnostic(problem.path, problem.message)
+    }
+    if let problem = roamingProblem(config.roaming) {
+      throw diagnostic(["roaming"] + problem.path, problem.message)
+    }
     for (i, binding) in config.keybindings.enumerated() {
       for (key, value) in [
         ("trigger", binding.trigger), ("action", binding.action),
@@ -284,6 +303,144 @@ public enum ConfigLoader {
       }
     }
     return config
+  }
+
+  /// A path that may name a file or directory: absolute or `~/`.
+  private static func validPath(_ value: String) -> Bool {
+    !value.utf8.contains(0) && (value.hasPrefix("/") || value.hasPrefix("~/"))
+  }
+
+  /// The first invalid renderer option (fonts, colors, cursor, shader,
+  /// history and working directory), as a coding path and message.
+  static func rendererProblem(
+    _ config: SwifttyConfig
+  ) -> (path: [String], message: String)? {
+    let font = config.font
+    for (key, family) in [
+      ("family_bold", font.familyBold), ("family_italic", font.familyItalic),
+      ("family_bold_italic", font.familyBoldItalic),
+    ] where family?.isEmpty == true {
+      return (["font", key], "Font family must not be empty")
+    }
+    if let width = font.cellWidth, !width.isFinite || width <= 0 {
+      return (["font", "cell_width"], "Cell width must be positive")
+    }
+    for (key, style) in [
+      ("style", font.style), ("style_bold", font.styleBold),
+      ("style_italic", font.styleItalic),
+      ("style_bold_italic", font.styleBoldItalic),
+    ] {
+      switch style {
+      case .named(let name) where name.isEmpty:
+        return (["font", key], "Font style must name a face, or be false")
+      case .disabled where key == "style":
+        return (["font", key], "The regular face cannot be disabled")
+      default: continue
+      }
+    }
+    for (i, feature) in (font.features ?? []).enumerated()
+    where FontFeature(feature) == nil {
+      return (
+        ["font", "features", String(i)],
+        "Invalid font feature '\(feature)': use a four-character tag, "
+          + "optionally prefixed by + or - or followed by =on, =off or =N"
+      )
+    }
+    for (tag, value) in (font.variations ?? [:]).sorted(by: { $0.key < $1.key })
+    where tag.utf8.count != 4
+      || !tag.utf8.allSatisfy({ (0x20 ... 0x7E).contains($0) })
+      || !value.isFinite
+    {
+      return (
+        ["font", "variations", tag],
+        "Font variation axes are four-character tags with numeric values"
+      )
+    }
+    if let problem = colorsProblem(config.colors) { return problem }
+    if let ratio = config.minimumContrast, !(1 ... 21).contains(ratio) {
+      return (["minimum_contrast"], "Minimum contrast must be between 1 and 21")
+    }
+    if let opacity = config.cursorOpacity, !(0 ... 1).contains(opacity) {
+      return (["cursor_opacity"], "Cursor opacity must be between 0 and 1")
+    }
+    if let shader = config.customShader, !validPath(shader) {
+      return (["custom_shader"], "Custom shader must be an absolute or ~/ path")
+    }
+    let terminal = config.terminal
+    if let bytes = terminal.scrollbackLimitBytes, bytes < 0 {
+      return (
+        ["terminal", "scrollback_limit_bytes"],
+        "Scrollback byte limit must be nonnegative"
+      )
+    }
+    if let directory = terminal.workingDirectory,
+      !["home", "inherit"].contains(directory) && !validPath(directory)
+    {
+      return (
+        ["terminal", "working_directory"],
+        "Working directory must be an absolute or ~/ path, home or inherit"
+      )
+    }
+    return nil
+  }
+
+  private static func colorsProblem(
+    _ colors: ColorsConfig?
+  ) -> (path: [String], message: String)? {
+    guard let colors else { return nil }
+    func invalid(_ value: String) -> String {
+      "Invalid color '\(value)': use #rrggbb, #rgb or a basic color name"
+    }
+    for (key, value) in colors.named {
+      if let value, ConfigColor.parse(value) == nil {
+        return (["colors", key], invalid(value))
+      }
+    }
+    for (index, value) in (colors.palette ?? [:])
+      .sorted(by: { $0.key < $1.key })
+    {
+      guard ConfigColor.paletteIndex(index) != nil else {
+        return (
+          ["colors", "palette", index],
+          "Palette indices must be \"0\" through \"255\""
+        )
+      }
+      if ConfigColor.parse(value) == nil {
+        return (["colors", "palette", index], invalid(value))
+      }
+    }
+    return nil
+  }
+
+  /// The first invalid `roaming` setting, relative to the section.
+  static func roamingProblem(
+    _ roaming: RoamingConfig?
+  ) -> (path: [String], message: String)? {
+    guard let roaming else { return nil }
+    if !RoamingConfig.validHost(roaming.bindAddress) {
+      return (
+        ["bind_address"],
+        "Bind address must be a host address of at most 255 bytes"
+      )
+    }
+    if !RoamingConfig.portRange.contains(roaming.port) {
+      return (["port"], "Roaming port must be between 1 and 65535")
+    }
+    if !RoamingConfig.validHost(roaming.advertisedHost) {
+      return (
+        ["advertised_host"],
+        "Advertised host must be a host name or address of at most 255 bytes"
+      )
+    }
+    if let directory = roaming.stateDirectory,
+      directory.isEmpty || directory.utf8.contains(0)
+    {
+      return (
+        ["state_directory"],
+        "State directory must be a nonempty path without NUL"
+      )
+    }
+    return nil
   }
 
   /// Emits canonical JSON (also valid JSONC), dropping comments.

@@ -846,22 +846,6 @@ public struct Configuration: Sendable, Equatable {
 
   /// `#rrggbb`, `rrggbb`, `#rgb`, or a basic color name.
   public static func parseColor(_ value: String) -> UInt32? {
-    let names: [String: UInt32] = [
-      "black": 0x000000, "white": 0xFFFFFF, "red": 0xFF0000, "green": 0x00FF00,
-      "blue": 0x0000FF, "yellow": 0xFFFF00, "cyan": 0x00FFFF,
-      "magenta": 0xFF00FF, "gray": 0x808080, "grey": 0x808080,
-    ]
-    if let named = names[value.lowercased()] { return named }
-    let hex = value.hasPrefix("#") ? value.dropFirst() : Substring(value)
-    guard hex.allSatisfy(\.isHexDigit), let v = UInt32(hex, radix: 16) else {
-      return nil
-    }
-    switch hex.count {
-    case 6: return v
-    case 3:
-      return (v >> 8 & 0xF) * 0x110000 | (v >> 4 & 0xF) * 0x1100 | (v & 0xF)
-        * 0x11
-    default: return nil
-    }
+    ConfigColor.parse(value)
   }
 }

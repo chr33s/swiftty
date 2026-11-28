@@ -36,6 +36,9 @@ if arguments.dropFirst().first == "--running-app" {
   print(running ? "running" : "stopped")
   exit(0)
 }
+if arguments.dropFirst().first == "--configure-roaming" {
+  exit(RoamingSetupCommand.run(Array(arguments.dropFirst(2))))
+}
 if arguments.dropFirst().first == "--durable-sessions" {
   let done = DispatchSemaphore(value: 0)
   let status = Mutex<Int32>(0)

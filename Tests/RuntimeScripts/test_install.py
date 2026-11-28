@@ -89,6 +89,9 @@ with (root/'calls.jsonl').open('a') as stream:
 if sys.argv[1:2] == ['--running-app']:
     print(os.environ.get('INSTALL_FIXTURE_INSTANCE_STATE', 'running'))
     sys.exit(int(os.environ.get('INSTALL_FIXTURE_APP_QUERY_STATUS', '0')))
+if sys.argv[1:2] == ['--configure-roaming']:
+    print('roaming: configured')
+    sys.exit(int(os.environ.get('INSTALL_FIXTURE_ROAMING_CODE', '0')))
 if sys.argv[1:3] == ['--durable-sessions', 'status']:
     print(os.environ.get('INSTALL_FIXTURE_DURABLE_STATUS', 'notInstalled'))
     sys.exit(int(os.environ.get('INSTALL_FIXTURE_DURABLE_STATUS_CODE', '0')))
@@ -417,6 +420,28 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(any(name == "socketfilterfw" for name, _ in self.calls()))
         self.assertIn("nothing is changed", result.stdout)
         self.assertIn("--roaming --configure-firewall", result.stdout)
+
+    def test_roaming_writes_only_the_given_options_through_the_app(self):
+        # config.jsonc's roaming section is edited by the installed app's
+        # typed editor; unnamed values keep what the section already has.
+        result = self.install("--roaming", "--host", "192.0.2.8", "--port", "4000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        configure = [args for name, args in self.calls()
+                     if name == "swiftty" and args[:1] == ["--configure-roaming"]]
+        self.assertEqual(configure, [["--configure-roaming", "--host", "192.0.2.8",
+                                      "--port", "4000"]])
+        self.assertFalse((self.root / "roaming/config.json").exists())
+        result = self.install("--roaming")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        configure = [args for name, args in self.calls()
+                     if name == "swiftty" and args[:1] == ["--configure-roaming"]]
+        self.assertEqual(configure[-1], ["--configure-roaming"])
+
+    def test_roaming_setup_failure_stops_installation(self):
+        result = self.install("--roaming", INSTALL_FIXTURE_ROAMING_CODE="1")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(name == "launchctl" and "-k" in args
+                             for name, args in self.calls()))
 
     def test_firewall_exception_targets_installed_gateway_and_is_reapplied(self):
         # The durable gateway owns the QUIC listener. Its installed helper is

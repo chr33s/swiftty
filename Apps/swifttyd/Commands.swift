@@ -52,7 +52,7 @@ enum SwifttydCommand {
             socketPath: try HostConfiguration.resolvedSocketPath()
           )
         } catch {
-          diagnose("swifttyd: cannot read roaming configuration: \(error)")
+          diagnose("swifttyd: cannot read config.jsonc's roaming section: \(error)")
           response =
             (try? BootstrapEnvelope.encode(
               BootstrapResponse.failure(.agentUnavailable)
@@ -80,7 +80,7 @@ enum SwifttydCommand {
     else { return 1 }
     let path: String
     do { path = try HostConfiguration.resolvedSocketPath() } catch {
-      diagnose("swifttyd: cannot read roaming configuration: \(error)")
+      diagnose("swifttyd: cannot read config.jsonc's roaming section: \(error)")
       return 3
     }
     let reply = BootstrapService.forward(envelope: request, socketPath: path)

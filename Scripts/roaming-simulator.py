@@ -86,7 +86,7 @@ def managed_host(command, log, grace=5):
 
 def wait_for_host(host, helper, config, log, timeout=10):
     deadline = time.monotonic() + timeout
-    environment = {**os.environ, "SWIFTMUX_ROAMING_CONFIG": str(config)}
+    environment = {**os.environ, "SWIFTTY_CONFIG": str(config)}
     while True:
         if host.poll() is not None:
             raise FixtureError(f"host exited before readiness ({host.returncode})")
@@ -167,17 +167,19 @@ def run(root, udid, platform, identity, configuration="debug"):
         ["mise", "exec", "--", "swift", "build", "-c", configuration, "--show-bin-path"],
         cwd=root, text=True,
     ).strip())
-    config = workspace / "config.json"
+    config = workspace / "config.jsonc"
     config.write_text(json.dumps({
-        "bindAddress": "127.0.0.1", "advertisedHost": "127.0.0.1",
-        "port": 51300 + os.getpid() % 500,
-        "stateDirectory": str(workspace / "state"),
+        "roaming": {
+            "bind_address": "127.0.0.1", "advertised_host": "127.0.0.1",
+            "port": 51300 + os.getpid() % 500,
+            "state_directory": str(workspace / "state"),
+        },
     }))
     with (workspace / "host.log").open("w") as host_log:
         with managed_host([
             sys.executable, "-I", str(root / "Scripts/durable-fixture.py"),
             "--identity", identity, "--bin-dir", str(binary),
-            "--workspace", str(workspace), "--roaming-config", str(config),
+            "--workspace", str(workspace), "--config", str(config),
         ], host_log, grace=HOST_GRACE) as host:
             with (workspace / "readiness.log").open("w") as log:
                 # Signing and registration happen before the gateway listens.

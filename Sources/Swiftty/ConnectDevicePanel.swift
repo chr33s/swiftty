@@ -350,14 +350,15 @@ private struct RoamingEndpointSection: View {
         Text(
           """
           Roaming is not configured. Ordinary SSH still works. To set it up, \
-          run Scripts/install.sh --roaming --host <address> and restart Swiftty.
+          run Scripts/install.sh --roaming --host <address>, or add a roaming \
+          section to config.jsonc and restart the SwiftMux gateway.
           """,
           bundle: #bundle
         )
         .font(.footnote)
       case .unreadable:
         Text(
-          "The roaming configuration file could not be read.",
+          "config.jsonc could not be read, so its roaming section is unknown.",
           bundle: #bundle
         )
         .font(.footnote).foregroundStyle(.orange)

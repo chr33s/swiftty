@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import SwifttyConfig
 
 public struct FontDescriptor: Hashable, Sendable {
   public var family: String

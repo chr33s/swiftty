@@ -31,10 +31,12 @@ The panel (`ConnectDevicePanel.swift`) shows the following:
   SSH port must be confirmed before it is shared. `.local` names and private
   addresses are labelled as working only on the local network, or on a VPN
   the user configured to carry them, and never over cellular.
-- **Roaming endpoint (configured):** the `advertisedHost` and UDP `port` from
-  the SwiftMux roaming configuration. This is a configured value, not a
-  verified one. If roaming is not configured, the panel shows setup
-  instructions.
+- **Roaming endpoint (configured):** the `advertised_host` and UDP `port` of
+  config.jsonc's `roaming` section, from the file the gateway reads
+  (`$SWIFTTY_CONFIG`, else the XDG default; never the app's `--config`). This
+  is a configured value, not a verified one, and the running gateway may
+  still serve an earlier value until it restarts. Without a section the
+  panel shows setup instructions; an unreadable file is reported as such.
 - **Status (checked on this Mac):** whether an SSH server answers on the
   chosen port on loopback (the probe reads the protocol banner), and
   `swifttyd status`, which is a read-only list request. A local answer does
@@ -52,8 +54,8 @@ The panel (`ConnectDevicePanel.swift`) shows the following:
 
 Opening the panel creates no workspace, mints no grant, and changes nothing
 on the Mac. Remote Login, the firewall, `authorized_keys`, the agent and the
-roaming configuration stay under the existing explicit setup workflow
-(`Scripts/install.sh --roaming`). Saved hosts keep working when the Mac is
+`roaming` section stay under the existing explicit setup workflow
+(`Scripts/install.sh --roaming`, or editing config.jsonc). Saved hosts keep working when the Mac is
 not advertising.
 
 ### 1.2 On the iPhone, iPad or another Mac: Connect to Mac
@@ -275,9 +277,9 @@ A connection has two stages:
 1. **SSH** to the host and port in the profile (verification, sign-in, and
    the no-PTY `swifttyd bootstrap`).
 2. **QUIC** to the endpoint that the authenticated grant names, which is the
-   Mac's configured `advertisedHost` and UDP port.
+   Mac's configured `roaming.advertised_host` and UDP port.
 
-These can differ. A `.local` or LAN `advertisedHost` may not be reachable
+These can differ. A `.local` or LAN `advertised_host` may not be reachable
 over the route used for SSH, such as cellular or a VPN. When SSH grants an
 attachment but the endpoint does not answer, the client reports a separate
 stage. `RoamingFailure.endpointUnreachable`, or `.attachTimedOut`, carries

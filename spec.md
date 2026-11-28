@@ -287,9 +287,14 @@ Resolve configuration in this order:
 
 1. Explicit `--config <path>`. A missing argument or missing explicit file is
    an error, not permission to select a fallback.
-2. `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`.
+2. Explicit `$SWIFTTY_CONFIG` (nonempty), with the same missing-file rule. It
+   selects the file for processes without options of their own: the durable
+   gateway, `swifttyd` and test fixtures.
+3. `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`.
 
-No other location is discovered. Ghostty-style `key = value` files and
+No other location is discovered. The gateway and `swifttyd` never take
+`--config`; launchd starts the gateway with its own environment (HOME, plus
+any `launchctl setenv` values), not a login shell's. Ghostty-style `key = value` files and
 includes are not supported. Explicit files are always parsed as JSONC.
 With no file, use internal JSONC defaults. Edit Configuration File can create a
 commented template on demand at the selected/default JSONC path; startup need
@@ -326,16 +331,19 @@ Terminal configuration validation applies only when loading terminal settings.
 connection models are mutable `Codable` values, and the only configuration
 model: the renderer's `Configuration` is built from it (`Configuration(jsonc:)`,
 which keeps it as `source`), Settings edits it (`ConfigurationEditor.edit`),
-`swmux` reads its `multiplexer` section, the Mac's Remote Hosts window follows
+`swmux` reads its `multiplexer` section, the durable gateway and `swifttyd`
+read its `roaming` section, the Mac's Remote Hosts window follows
 the loaded file, and the iOS, iPadOS, visionOS and tvOS clients store it on the
 device as canonical JSON (`UserDefaults` key `config`). Omitted
 sections and settings use defaults:
 
 | Section | Settings and defaults |
 | --- | --- |
-| `font` | `family: "Menlo"`, `size: 13`, `line_height: 1.2` |
+| `font` | `family: "Menlo"`, `size: 13`, `line_height: 1.2`, `cell_width: 1` (multipliers); `family_bold`, `family_italic`, `family_bold_italic` (default: derived from `family`); `style`, `style_bold`, `style_italic`, `style_bold_italic` (a face by style name, `"default"`; `false` uses the regular face, except for `style`); `features` (OpenType settings such as `-calt`, `ss01`, `cv05=2`); `variations` (axis tag to number); `synthetic_bold`, `synthetic_italic`, `synthetic_bold_italic: true` |
+| `colors` | Optional overrides over the theme, with a theme file's keys: `foreground`, `background`, `cursor`, `cursor_text`, `selection_foreground`, `selection_background`, and `palette` (`"0"`–`"255"` to a color) |
 | `window` | `opacity: 0.95`, `blur: true`, `padding: 8`, `tabs: "top"`; optional `width` and `height` in content points |
-| `terminal` | `shell: null` (default login shell), `scrollback_limit: 10000` history rows |
+| `terminal` | `shell: null` (default login shell), `scrollback_limit: 10000` history rows, `scrollback_limit_bytes: 10000000`, `scrollback_compression: true`, `working_directory` (absolute or `~/` path, `home` or `inherit`; default home for the app), `rectangle_checksum_report: false` (DECRQCRA replies). SwiftMux panes apply the service's history limits, so the byte limit, compression and checksum keys affect direct-client terminals only |
+| `roaming` | Optional; present enables the durable gateway's remote-client listener ([spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports)): `bind_address` and `advertised_host` (required), `port: 51222`, `state_directory` (default `~/Library/Application Support/SwiftMux/roaming`; relative to the file's directory). Read at gateway launch; it holds no keys or certificates |
 | `keybindings` | Empty array; each entry requires `trigger` and `action` strings |
 | `multiplexer` | `prefix: "C-b"` (`C-<letter>`), `escape_delay_ms: 30` (0–1000), `remain_on_exit: false`; read by `swmux` |
 | `connection` | `auto_reconnect: true`, `attempts_per_burst: 3` (1–10), `health_checks: true`, `probe_interval: 30` (15–300 s), `keep_alive: true`, `force_ipv4: false`; ordinary SSH in the direct client ([spec.roaming.md §9.1](spec.roaming.md#91-ordinary-ssh-recovery-and-transport-options)) |
@@ -347,8 +355,13 @@ Settings › Appearance › Tabs and View › Tabs edit it.
 A shell setting is an executable path, not a shell command. The existing
 scrollback byte budget also bounds history. Optional `theme`, `copy_on_select`,
 `mouse_hide_while_typing`, `cursor_style` and `cursor_style_blink` fields support
-native Settings edits. Use snake_case JSON keys and map `$schema` to the model's
-schema field.
+native Settings edits. File-only renderer options: `minimum_contrast` (1–21
+WCAG ratio, default 1), `custom_shader` (absolute or `~/` Metal shader path),
+`cursor_opacity` (0–1, default 1), `cursor_click_to_move` and `link_url`
+(default true). Settings edits keep every file-only value; a saved file omits
+unset ones. Use snake_case JSON keys and map `$schema` to the model's
+schema field. Embedders may still set `Configuration` properties directly, but
+every renderer option has a key.
 
 The repository's [schema.json](schema.json) MUST describe supported fields,
 defaults, types and ranges for editor completion and agree with runtime
