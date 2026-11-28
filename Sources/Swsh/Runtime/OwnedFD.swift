@@ -70,11 +70,13 @@ struct OwnedFD: ~Copyable {
 
   static func temporaryPayload() throws -> OwnedFD {
     var template = Array("/tmp/swsh-payload.XXXXXX".utf8CString)
-    let fd = mkstemp(&template)
-    guard fd >= 0 else { throw SystemFailure("mkstemp") }
+    // Close-on-exec atomically: the payload holds launch arguments and
+    // environment, and a concurrent spawn must never inherit it.
+    let fd = mkostemp(&template, O_CLOEXEC)
+    guard fd >= 0 else { throw SystemFailure("mkostemp") }
     let owner = OwnedFD(adopting: fd)
     guard unlink(template) == 0 else { throw SystemFailure("unlink payload") }
-    guard fchmod(fd, 0o600) == 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 else {
+    guard fchmod(fd, 0o600) == 0 else {
       throw SystemFailure("payload descriptor setup")
     }
     // Out of any originally closed standard slot: a stage's stdin or stdout
@@ -126,8 +128,13 @@ struct OwnedFD: ~Copyable {
 
   static func receiveStandardIO(from socket: Int32) throws -> OwnedStandardIO {
     var descriptors: [Int32] = [-1, -1, -1]
-    guard swsh_receive_standard_descriptors(socket, &descriptors) == 0 else {
-      throw SystemFailure("receive builtin descriptors")
+    // Darwin has no MSG_CMSG_CLOEXEC: received rights are inheritable until
+    // relocated with F_DUPFD_CLOEXEC. Nonblocking, so the lock is brief.
+    let (received, error) = SpawnLock.creatingDescriptors {
+      (swsh_receive_standard_descriptors(socket, &descriptors), errno)
+    }
+    guard received == 0 else {
+      throw SystemFailure("receive builtin descriptors", code: error)
     }
     return OwnedStandardIO(
       input: descriptors[0] < 0 ? nil : OwnedFD(adopting: descriptors[0]),

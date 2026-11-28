@@ -89,7 +89,8 @@ struct ChildEvents: ~Copyable {
   private let inputDescriptor: Int32?
 
   init(inputDescriptor: Int32? = nil) throws {
-    signalDescriptor = swsh_signal_pipe()
+    // The pipe is marked close-on-exec after creation (no pipe2 assumed).
+    signalDescriptor = SpawnLock.creatingDescriptors { swsh_signal_pipe() }
     guard signalDescriptor >= 0 else {
       throw SystemFailure("create signal pipe")
     }

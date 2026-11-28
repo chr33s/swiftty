@@ -156,6 +156,82 @@ struct SpawnTests {
     #expect(leaks == 0)
   }
 
+  #if canImport(Darwin)
+  /// A launcher payload (arguments and environment) created while another
+  /// thread spawns is never inherited: it is close-on-exec from creation.
+  @Test
+  func payloadsCreatedDuringSpawnsAreNotInherited() throws {
+    let spawned = Mutex<[pid_t]>([])
+    let stop = Atomic<Bool>(false)
+    let done = DispatchSemaphore(value: 0)
+    let sleep = bytes("/bin/sleep")
+    let arguments = [bytes("sleep"), bytes("5")]
+    Thread {
+      let spawn = DarwinSpawn()
+      while !stop.load(ordering: .relaxed), spawned.withLock({ $0.count }) < 200
+      {
+        if let pid = try? spawn.launch(
+          path: sleep,
+          arguments: arguments,
+          environment: [],
+          group: .inherited
+        ) {
+          spawned.withLock { $0.append(pid) }
+        }
+      }
+      done.signal()
+    }
+    .start()
+    var joined = false
+    defer {
+      stop.store(true, ordering: .relaxed)
+      if !joined { done.wait() }
+      cleanup(Set(spawned.withLock { $0 }))
+    }
+    for _ in 0 ..< 3000 where spawned.withLock({ $0.count }) < 200 {
+      _ = try OwnedFD.temporaryPayload()
+    }
+    stop.store(true, ordering: .relaxed)
+    done.wait()
+    joined = true
+    // Each 5 s child still holds whatever it inherited.
+    let leaked = spawned.withLock { $0 }.filter(holdsPayload)
+    #expect(leaked.isEmpty)
+  }
+
+  private func holdsPayload(_ pid: pid_t) -> Bool {
+    let stride = MemoryLayout<proc_fdinfo>.stride
+    var entries = [proc_fdinfo](repeating: proc_fdinfo(), count: 256)
+    let size = proc_pidinfo(
+      pid,
+      PROC_PIDLISTFDS,
+      0,
+      &entries,
+      Int32(entries.count * stride)
+    )
+    guard size > 0 else { return false }
+    for entry in entries.prefix(Int(size) / stride)
+    where entry.proc_fdtype == PROX_FDTYPE_VNODE {
+      var info = vnode_fdinfowithpath()
+      let length = MemoryLayout<vnode_fdinfowithpath>.size
+      guard
+        proc_pidfdinfo(
+          pid,
+          entry.proc_fd,
+          PROC_PIDFDVNODEPATHINFO,
+          &info,
+          Int32(length)
+        ) == length
+      else { continue }
+      let path = withUnsafeBytes(of: info.pvip.vip_path) {
+        String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+      }
+      if path.contains("swsh-payload") { return true }
+    }
+    return false
+  }
+  #endif
+
   private func bytes(_ string: String) -> [UInt8] { Array(string.utf8) }
 
   private func reap(_ pid: pid_t, owned: inout Set<pid_t>) throws -> Int32 {
