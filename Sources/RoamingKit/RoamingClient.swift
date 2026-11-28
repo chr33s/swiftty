@@ -26,17 +26,10 @@ import SwifttyEngine
 public actor RoamingClient {
   typealias Instant = ContinuousClock.Instant
 
-  struct DecodedScreen: Sendable {
-    var snapshot: ScreenSnapshot
-    var frame: PresentationFrame
-    /// The shared-model frame it came from (`paneFrames`): a delta base.
-    var paneFrame: PaneFrame? = nil
-  }
-
   /// One decoded screen stream: a complete screen, or a delta that needs
   /// a retained base first.
   enum DecodedRecord: Sendable {
-    case screen(DecodedScreen)
+    case screen(RoamingScreen)
     case delta(FrameDelta, RSTFrameHeader)
   }
 
@@ -81,6 +74,8 @@ public actor RoamingClient {
   }
   private var queue: ClientInputQueue?
   private var store: RemoteScreenStore?
+  /// The screen `store` last installed: its grid and title.
+  private var shown: PresentationFrame?
   private var needsFreshGrant = false
   private var exitStatus: Int32?
 
@@ -146,7 +141,7 @@ public actor RoamingClient {
   private var nextLayoutID: UInt64 = 1
   /// Unanswered layout actions one attachment may have.
   static let maxPendingLayoutActions = 8
-  private var earlySnapshot: DecodedScreen?
+  private var earlySnapshot: RoamingScreen?
   private var outbox: [[UInt8]] = []
   private var pumpGeneration: UInt64?
 
@@ -308,6 +303,7 @@ public actor RoamingClient {
         byteLimit: limits.maxPendingInputBytes
       )
       store = RemoteScreenStore(sessionID: granted.sessionID)
+      shown = nil
       if desiredGrid == nil { desiredGrid = granted.initialGrid }
       constrainDesiredGrid()
       publish()
@@ -1216,13 +1212,13 @@ public actor RoamingClient {
     }
   }
 
-  private func handleSnapshot(_ decoded: DecodedScreen?, generation: UInt64) {
+  private func handleSnapshot(_ decoded: RoamingScreen?, generation: UInt64) {
     guard generation == connectionGeneration else { return }
     guard !expireAttachmentIfNeeded() else {
       publish()
       return
     }
-    guard let decoded, decoded.snapshot.sessionID == store?.sessionID else {
+    guard let decoded, decoded.header.sessionID == store?.sessionID else {
       noteFailure(.snapshotRejected)
       publish()
       return
@@ -1230,8 +1226,8 @@ public actor RoamingClient {
     if epoch == nil {
       // Snapshot stream overtook `Attached`; keep only the newest.
       if let earlySnapshot {
-        let incoming = decoded.snapshot
-        let retained = earlySnapshot.snapshot
+        let incoming = decoded.header
+        let retained = earlySnapshot.header
         guard
           incoming.attachmentEpoch > retained.attachmentEpoch
             || (incoming.attachmentEpoch == retained.attachmentEpoch
@@ -1245,16 +1241,16 @@ public actor RoamingClient {
     publish()
   }
 
-  private func install(_ decoded: DecodedScreen) {
+  private func install(_ decoded: RoamingScreen) {
     guard !expireAttachmentIfNeeded() else { return }
     guard var store, let epoch else { return }
     // A future epoch has no attachment on this connection. Reject before
     // it can fence the store or reach presentation.
-    guard decoded.snapshot.attachmentEpoch <= epoch else {
+    guard decoded.header.attachmentEpoch <= epoch else {
       noteFailure(.snapshotRejected)
       return
     }
-    switch store.install(decoded.snapshot) {
+    switch store.install(decoded.header) {
     case .installed:
       // Commit only after the configured presentation owner accepts the
       // frame, so refusal neither acknowledges it nor fences a same-revision
@@ -1268,20 +1264,16 @@ public actor RoamingClient {
         return
       }
       self.store = store
-      if let frame = decoded.paneFrame {
-        retainBase(frame)
-        noteImages(frame, presentation: decoded.frame)
-      }
-      if decoded.snapshot.attachmentEpoch == epoch { heard() }
+      shown = decoded.frame
+      retainBase(decoded.paneFrame)
+      noteImages(decoded.paneFrame, presentation: decoded.frame)
+      if decoded.header.attachmentEpoch == epoch { heard() }
       send(
-        .screenAck(
-          epoch: epoch,
-          screenRevision: decoded.snapshot.screenRevision
-        )
+        .screenAck(epoch: epoch, screenRevision: decoded.header.screenRevision)
       )
-      resizeRevision = max(resizeRevision, decoded.snapshot.resizeRevision)
+      resizeRevision = max(resizeRevision, decoded.header.resizeRevision)
       lastScreenAt = Date(timeIntervalSince1970: timing.wallClock())
-      if attachWaiter != nil, decoded.snapshot.attachmentEpoch == epoch {
+      if attachWaiter != nil, decoded.header.attachmentEpoch == epoch {
         // A complete current screen: input may resume.
         move(to: .active)
         backoff.reset()
@@ -1292,12 +1284,12 @@ public actor RoamingClient {
         maybeSendGrid()
       }
     case .stale: break
-    case .rejected: noteFailure(.snapshotRejected)
+    case .wrongSession: noteFailure(.snapshotRejected)
     }
   }
 
   /// Complete frames are mapped here, off the actor; a delta is applied on
-  /// the actor to its base. Legacy snapshots are not accepted.
+  /// the actor to its base.
   nonisolated static func decodeRecord(
     _ bytes: [UInt8],
     limits: NegotiatedLimits = NegotiatedLimits(),
@@ -1321,23 +1313,16 @@ public actor RoamingClient {
     _ frame: PaneFrame,
     header: RSTFrameHeader,
     images: RoamingImageCache? = nil
-  ) -> DecodedScreen? {
-    guard let snapshot = try? FrameScreenMapper.snapshot(frame, header: header)
-    else { return nil }
-    var presentation = PresentationMapper.map(snapshot)
-    presentation.rowKeys = frame.rowKeys
+  ) -> RoamingScreen? {
+    guard var screen = RoamingScreen(frame, header: header) else { return nil }
     if let images, let section = frame.images {
-      presentation.images = images.placements(section)
-      presentation.imageCellSize = SIMD2(
+      screen.frame.images = images.placements(section)
+      screen.frame.imageCellSize = SIMD2(
         Int(section.cellWidth),
         Int(section.cellHeight)
       )
     }
-    return DecodedScreen(
-      snapshot: snapshot,
-      frame: presentation,
-      paneFrame: frame
-    )
+    return screen
   }
 
   // MARK: Kitty graphics (spec.graphics.md §16)
@@ -1486,7 +1471,7 @@ public actor RoamingClient {
   private func handleDelta(
     _ delta: FrameDelta,
     header: RSTFrameHeader,
-    decoded: DecodedScreen?,
+    decoded: RoamingScreen?,
     generation: UInt64
   ) {
     guard generation == connectionGeneration else { return }
@@ -1634,12 +1619,13 @@ public actor RoamingClient {
 
   private func maybeSendGrid() {
     guard lifecycle.state == .active, let desired = desiredGrid, let epoch,
-      var queue, let screen = store?.current, screen.attachmentEpoch == epoch
+      var queue, let current = store?.current, current.attachmentEpoch == epoch,
+      let screen = shown
     else { return }
     let reference =
       requestedGrid ?? GridSize(columns: screen.columns, rows: screen.rows)
     guard desired != reference else { return }
-    let (revision, overflow) = max(resizeRevision, screen.resizeRevision)
+    let (revision, overflow) = max(resizeRevision, current.resizeRevision)
       .addingReportingOverflow(1)
     guard !overflow else {
       noteFailure(.resizeUnavailable)
@@ -1814,7 +1800,7 @@ public actor RoamingClient {
       screenRevision: store?.current?.screenRevision,
       pendingInputCount: queue?.entries.count ?? 0,
       refusedInputCount: refusedInputCount,
-      title: store?.current?.title ?? "",
+      title: shown?.title ?? "",
       exitStatus: exitStatus,
       lastFailure: lastFailure,
       lastFailureDetail: lastFailureDetail,

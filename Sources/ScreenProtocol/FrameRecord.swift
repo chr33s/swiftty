@@ -2,8 +2,8 @@ import Foundation
 import SessionCore
 import SwiftMuxProtocol
 
-/// The RST/1 envelope of an `SMXB/1` screen (spec.roaming.md §7.2): the
-/// identity a legacy snapshot carries in its JSON.
+/// The RST/1 envelope of an `SMXB/1` screen (spec.roaming.md §7.2): its
+/// session, attachment epoch, revisions and applied input.
 public struct RSTFrameHeader: Hashable, Sendable {
   public static let byteCount = SessionID.byteCount + 4 * 8
 
@@ -79,7 +79,7 @@ extension SnapshotFrame {
     limits.maxColumns = RSTLimits.maxColumns
     limits.maxRows = RSTLimits.maxRows
     limits.maxFrameBytes = RSTLimits.maxSnapshotDecodedBytes
-    // The legacy snapshot's bounds: a style per cell at the grid limit,
+    // The RST/1 presentation bounds: a style per cell at the grid limit,
     // and graphemes up to the RST/1 byte limit (one scalar per byte at
     // most); longer clusters export as the placeholder.
     limits.maxStyles = RSTLimits.maxStyles

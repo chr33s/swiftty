@@ -988,9 +988,8 @@ macOS durable gateway:
     -> RST/1 over QUIC
 
 client:
-  complete validated frame, mapped to a ScreenSnapshot
-    -> RemoteScreenStore
-    -> Swiftty-compatible render snapshot
+  complete validated frame, mapped to a PresentationFrame
+    -> RemoteScreenStore (orders envelopes)
     -> native view / MetalRenderer
 
 client semantic input
@@ -1045,7 +1044,7 @@ For RST/1 v1, selection/copy is current-viewport-only where the platform profile
 
 `RenderSnapshot` contains retained pooled storage, raw pointers, borrowed spans, cells with side-table references, and local rendering metadata. Its construction initializer and `SnapshotStorage` are internal to SwifttyCore. It is not an externally constructible network DTO. [R5]
 
-The RST/1 screen representation is the multiplexer's shared frame (`SwiftMuxExport`, exported by the worker) with an `rstHeader` envelope, which keeps palette-tagged colors and row identities. The client maps it to a `ScreenSnapshot`. The export rules:
+The RST/1 screen representation is the multiplexer's shared frame (`SwiftMuxExport`, exported by the worker) with an `rstHeader` envelope, which keeps palette-tagged colors and row identities. The client maps it directly to the engine's `PresentationFrame` (`FramePresentation`, `RoamingKit`). The export rules:
 
 - Copy complete grapheme text, cell widths/continuations, and row-wrap information.
 - Resolve palette, underline-color, and other internal table references into bounded semantic style values.

@@ -283,7 +283,7 @@ package final class SMXRoamingMux: RoamingMux, @unchecked Sendable {
       guard let frame,
         let (rst, header) = ScreenExporter.frame(from: frame, stamp: stamp)
       else { return completion(nil) }
-      completion(.frame(rst, header))
+      completion(.init(frame: rst, header: header))
     }
     guard !closed else { return export(nil) }
     follow(pane)

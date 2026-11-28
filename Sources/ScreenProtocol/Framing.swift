@@ -8,7 +8,6 @@ public enum FramingError: Error, Equatable, Sendable {
   case lengthMismatch
   case snapshotTooLarge
   case decompression(Zlib.Error)
-  case invalidSnapshot(SnapshotValidationError)
   case trailingData
   case truncated
   /// An `SMXB/1` screen that fails decoding or the RST/1 frame limits.
@@ -111,8 +110,8 @@ public struct ControlRecordReader: Sendable {
 ///     UInt32BE  encodedLength
 ///     Byte[]    encoded frame record with an `rstHeader` envelope
 ///
-/// Encodings 0 and 1 (legacy JSON `ScreenSnapshot`) are no longer sent or
-/// accepted.
+/// Encodings 0 and 1 (retired JSON screens) are rejected like any unknown
+/// encoding.
 public enum SnapshotFrame {
   public enum Encoding: UInt8, Sendable {
     /// `SMXB/1` with an `rstHeader` envelope.

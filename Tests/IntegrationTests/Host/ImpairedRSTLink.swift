@@ -611,9 +611,6 @@ final class ImpairedConnector: RSTConnector {
 final class HostScreenOracle: Sendable {
   struct Screen: Sendable {
     var epoch: UInt64
-    /// Nil for a legacy snapshot (a screen the frame budgets cannot
-    /// express, §7.4 "Limits").
-    var frame: PaneFrame?
     var display: PresentationFrame
   }
 
@@ -621,15 +618,11 @@ final class HostScreenOracle: Sendable {
   private let unmapped = Mutex(0)
 
   func record(_ screen: RoamingSession.CapturedScreen) {
-    let entry: Screen?
-    switch screen {
-    case let .frame(frame, header):
-      entry = RoamingClient.screen(frame, header: header)
-        .map {
-          Screen(epoch: header.attachmentEpoch, frame: frame, display: $0.frame)
-        }
-    }
-    guard let entry else {
+    guard
+      let entry = RoamingClient.screen(screen.frame, header: screen.header)
+        .map({ Screen(epoch: screen.header.attachmentEpoch, display: $0.frame) }
+        )
+    else {
       unmapped.withLock { $0 += 1 }
       return
     }

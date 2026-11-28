@@ -203,7 +203,7 @@ The body is today's `PaneFrame` without its identity. `FrameDelta` uses the same
 
 Colors stay palette-tagged with the frame's palette. The client resolves them, so a roaming host no longer pre-resolves RGB, and the result on screen is unchanged. Keep validation and the mapping to the engine's presentation types below the renderer, so the headless roaming core (`RoamingKit`) can use them without reaching the renderer (`Scripts/check-layering.sh`). Native mux import (`SwiftMuxBridge`) builds on the same validation rather than keeping a parallel one.
 
-The legacy JSON `ScreenSnapshot` remains only for RST/1 peers that do not negotiate `paneFrames`, and it is mapped to the same presentation types.
+RST/1 requires `paneFrames`; the retired JSON `ScreenSnapshot` (encodings 0 and 1) is rejected on the wire and no longer exists in code.
 
 
 ### Frame deltas

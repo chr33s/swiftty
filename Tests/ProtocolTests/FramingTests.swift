@@ -4,29 +4,6 @@ import SessionCore
 import Testing
 import TestSupport
 
-func sampleSnapshot(
-  columns: Int = 8,
-  rows: Int = 3,
-  revision: UInt64 = 1,
-  epoch: UInt64 = 1,
-  session: SessionID = SessionID(bytes: Array(repeating: 7, count: 16))!
-) -> ScreenSnapshot {
-  var s = ScreenSnapshot.blank(sessionID: session, columns: columns, rows: rows)
-  s.screenRevision = revision
-  s.attachmentEpoch = epoch
-  s.styles = [
-    .plain, CellStyle(foreground: RGBColor(0xFF0000), attributes: [.bold]),
-  ]
-  s.cells[0][0] = ScreenCell("e\u{301}", width: 1, style: 1)
-  s.cells[0][1] = ScreenCell("界", width: 2, style: 0)
-  s.cells[0][2] = .continuation
-  s.cells[1][0] = ScreenCell("👩‍👩‍👧", width: 2, style: 1)
-  s.cells[1][1] = ScreenCell("", width: 0, style: 1)
-  s.wrapped[0] = true
-  s.title = "title"
-  return s
-}
-
 struct FramingTests {
   @Test
   func directControlDecoderRejectsOversizedValidJSON() throws {

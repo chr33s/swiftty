@@ -32,8 +32,8 @@ extension QUICTransportTests {
         onSnapshot: { bytes in
           do {
             let snapshot = try decodeScreen(bytes)
-            store.withLock { _ = $0.install(snapshot) }
-            received.withLock { $0.append(snapshot.screenRevision) }
+            store.withLock { _ = $0.install(snapshot.header) }
+            received.withLock { $0.append(snapshot.header.screenRevision) }
           } catch { Issue.record(error) }
         },
         onClosed: { _ in }
@@ -50,14 +50,14 @@ extension QUICTransportTests {
     try await transportEventually { entered.withLock { $0 } }
 
     func payload(_ revision: UInt64) throws -> [UInt8] {
-      var screen = ScreenSnapshot.blank(
+      var screen = RSTTestScreen.blank(
         sessionID: session,
         columns: 80,
         rows: 24
       )
-      screen.attachmentEpoch = 1
-      screen.screenRevision = revision
-      return try rstFrameRecord(screen)
+      screen.header.attachmentEpoch = 1
+      screen.header.screenRevision = revision
+      return try screen.record()
     }
 
     // Independent streams may complete in any revision order. The first

@@ -278,7 +278,7 @@ actor FakeHost {
   func sendScreen(epoch: UInt64, revision: UInt64, text: String) async {
     guard let current else { return }
     var snapshot = makeSnapshot(epoch: epoch, revision: revision)
-    snapshot.cells[0] = Self.row(text, columns: columns)
+    snapshot.cells[0] = RSTTestScreen.row(text, columns: columns)
     await sendSnapshot(snapshot, to: current)
   }
 
@@ -292,8 +292,8 @@ actor FakeHost {
     let id = try #require(current)
     let link = try #require(links[id])
     var snapshot = makeSnapshot(epoch: epoch, revision: revision)
-    if wrongSession { snapshot.sessionID = SessionID.random() }
-    let payload = malformed ? [0] : try rstFrameRecord(snapshot)
+    if wrongSession { snapshot.header.sessionID = SessionID.random() }
+    let payload = malformed ? [0] : try snapshot.record()
     nextStream += 1
     try await link.connection.sendSnapshot(payload, stream: nextStream)
   }
@@ -305,7 +305,7 @@ actor FakeHost {
     await send(message, to: current)
   }
 
-  func sendSnapshotForTesting(_ snapshot: ScreenSnapshot) async {
+  func sendSnapshotForTesting(_ snapshot: RSTTestScreen) async {
     guard let current else { return }
     await sendSnapshot(snapshot, to: current)
   }
@@ -318,7 +318,7 @@ actor FakeHost {
     try await link.connection.sendSnapshot(payload, stream: nextStream)
   }
 
-  func snapshotForTesting() -> ScreenSnapshot {
+  func snapshotForTesting() -> RSTTestScreen {
     makeSnapshot(epoch: max(1, epoch), revision: screenRevision + 1)
   }
 
@@ -456,41 +456,37 @@ actor FakeHost {
   }
 
   private func sendSnapshot(
-    _ snapshot: ScreenSnapshot,
+    _ snapshot: RSTTestScreen,
     to id: ObjectIdentifier
   ) async {
     guard let link = links[id], !link.blackHole else { return }
     nextStream += 1
     let stream = nextStream
     let payload: [UInt8]
-    do { payload = try rstFrameRecord(snapshot) } catch {
+    do { payload = try snapshot.record() } catch {
       Issue.record(error)
       return
     }
     try? await link.connection.sendSnapshot(payload, stream: stream)
   }
 
-  private func makeSnapshot(epoch: UInt64, revision: UInt64) -> ScreenSnapshot {
-    var snapshot = ScreenSnapshot.blank(
+  private func makeSnapshot(epoch: UInt64, revision: UInt64) -> RSTTestScreen {
+    var snapshot = RSTTestScreen.blank(
       sessionID: sessionID,
       columns: columns,
       rows: rows
     )
-    snapshot.attachmentEpoch = epoch
-    snapshot.screenRevision = revision
-    snapshot.resizeRevision = resizeRevision
+    snapshot.header.attachmentEpoch = epoch
+    snapshot.header.screenRevision = revision
+    snapshot.header.resizeRevision = resizeRevision
+    snapshot.header.lastFullyAppliedInputSequence = ledger.lastApplied
     let line = String(text.suffix(columns))
-    snapshot.cells[0] = Self.row(line, columns: columns)
-    snapshot.cursor = ScreenCursor(row: 0, column: line.count)
+    snapshot.cells[0] = RSTTestScreen.row(line, columns: columns)
+    // A frame keeps a pending-wrap cursor on the grid (the engine holds
+    // pending wrap as a flag).
+    snapshot.cursorX = min(line.count, columns - 1)
     snapshot.title = "host"
-    snapshot.lastFullyAppliedInputSequence = ledger.lastApplied
     return snapshot
-  }
-
-  static func row(_ text: String, columns: Int) -> [ScreenCell] {
-    var cells = text.prefix(columns).map { ScreenCell(String($0)) }
-    while cells.count < columns { cells.append(.blank) }
-    return cells
   }
 }
 

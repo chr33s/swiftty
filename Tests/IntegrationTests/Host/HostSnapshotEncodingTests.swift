@@ -1,5 +1,6 @@
 #if os(macOS)
 import Dispatch
+import RoamingKit
 import ScreenProtocol
 import SessionCore
 import Synchronization
@@ -9,7 +10,7 @@ import Testing
 final class SnapshotReceiver: Sendable {
   let connection: InMemoryRSTConnection
   let attachment: HostAttachment
-  private let screens = Mutex<[ScreenSnapshot]>([])
+  private let screens = Mutex<[RoamingScreen]>([])
 
   init(
     _ registry: SessionRegistry,
@@ -36,7 +37,7 @@ final class SnapshotReceiver: Sendable {
     )
   }
 
-  var snapshots: [ScreenSnapshot] { screens.withLock { $0 } }
+  var snapshots: [RoamingScreen] { screens.withLock { $0 } }
 }
 
 @Suite(.timeLimit(.minutes(1)))

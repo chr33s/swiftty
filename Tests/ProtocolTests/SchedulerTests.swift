@@ -138,55 +138,34 @@ struct SchedulerTests {
   @Test
   func `remote store never regresses`() {
     let id = SessionID(bytes: Array(repeating: 7, count: 16))!
+    func header(
+      revision: UInt64,
+      epoch: UInt64,
+      session: SessionID = id
+    ) -> RSTFrameHeader {
+      RSTFrameHeader(
+        sessionID: session,
+        attachmentEpoch: epoch,
+        screenRevision: revision,
+        resizeRevision: 0,
+        lastFullyAppliedInputSequence: 0
+      )
+    }
     var store = RemoteScreenStore(sessionID: id)
     #expect(
-      store.install(sampleSnapshot(revision: 5, epoch: 1))
-        == .installed(generation: 1)
+      store.install(header(revision: 5, epoch: 1)) == .installed(generation: 1)
     )
-    #expect(store.install(sampleSnapshot(revision: 4, epoch: 1)) == .stale)
-    #expect(store.install(sampleSnapshot(revision: 5, epoch: 1)) == .stale)
+    #expect(store.install(header(revision: 4, epoch: 1)) == .stale)
+    #expect(store.install(header(revision: 5, epoch: 1)) == .stale)
     store.fence(epoch: 2)
-    #expect(store.install(sampleSnapshot(revision: 9, epoch: 1)) == .stale)
+    #expect(store.install(header(revision: 9, epoch: 1)) == .stale)
     // A newer attachment may resend the same revision.
     #expect(
-      store.install(sampleSnapshot(revision: 5, epoch: 2))
-        == .installed(generation: 3)
-    )
-    var bad = sampleSnapshot(revision: 6, epoch: 2)
-    bad.cells[2][7] = ScreenCell("x", width: 2, style: 0)
-    #expect(
-      store.install(bad) == .rejected(.missingContinuation(row: 2, column: 7))
+      store.install(header(revision: 5, epoch: 2)) == .installed(generation: 3)
     )
     #expect(
-      store.install(sampleSnapshot(revision: 7, epoch: 2, session: .random()))
-        == .rejected(.wrongSession)
+      store.install(header(revision: 7, epoch: 2, session: .random()))
+        == .wrongSession
     )
-  }
-
-  @Test
-  func `validation rejects malformed cells`() {
-    var s = sampleSnapshot()
-    s.cells[2][0] = ScreenCell("\u{1B}[2J", width: 1, style: 0)
-    #expect(throws: SnapshotValidationError.controlCharacter(row: 2, column: 0))
-    { try s.validate() }
-    s = sampleSnapshot()
-    s.cells[2][3] = .continuation
-    #expect(
-      throws: SnapshotValidationError.orphanContinuation(row: 2, column: 3)
-    ) { try s.validate() }
-    s = sampleSnapshot()
-    s.cells[2][0].style = 5
-    #expect(throws: SnapshotValidationError.styleIndex(row: 2, column: 0)) {
-      try s.validate()
-    }
-    s = sampleSnapshot()
-    s.cursor.row = 3
-    #expect(throws: SnapshotValidationError.cursorOutOfRange) {
-      try s.validate()
-    }
-    s = sampleSnapshot()
-    s.cells[2][0].text = String(repeating: "\u{301}", count: 40)
-    #expect(throws: SnapshotValidationError.graphemeTooLong(row: 2, column: 0))
-    { try s.validate() }
   }
 }

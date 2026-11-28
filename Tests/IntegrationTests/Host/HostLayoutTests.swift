@@ -114,7 +114,7 @@ struct HostLayoutTests {
       }
       try await client.send(.viewport(epoch: 1, lines: 50))
       let window = try await client.snapshot("first pane window", after: back) {
-        !$0.cursor.visible
+        !$0.frame.cursorVisible
       }
       try await client.send(
         .layoutAction(epoch: 1, requestID: 3, .focusPane(pane: second))
@@ -124,7 +124,7 @@ struct HostLayoutTests {
       let shown = try await client.snapshot("second pane", after: window) {
         $0.textLines.contains { $0.hasPrefix("b-") }
       }
-      #expect(shown.cursor.visible)
+      #expect(shown.frame.cursorVisible)
       #expect(shown.textLines.contains("b-399"))
     }
   }

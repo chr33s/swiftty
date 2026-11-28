@@ -241,7 +241,7 @@ struct RoamingNegotiatedLimitsTests {
       limits.maxRows = 4
       // Compression size can vary across encodings of the same snapshot.
       // Derive the ceiling from the exact bytes delivered to the client.
-      let initial = try rstFrameRecord(await f.host.snapshotForTesting())
+      let initial = try await f.host.snapshotForTesting().record()
       let initialHeader = try #require(try SnapshotFrame.header(initial))
       if bound == 1 {
         limits.maxSnapshotEncodedBytes = initialHeader.encodedLength
@@ -256,7 +256,7 @@ struct RoamingNegotiatedLimitsTests {
       try #require(await f.waitFor(.active))
       try #require(await eventually { await f.host.screenAckCount == 1 })
       let installed = f.sink.count
-      var snapshot = ScreenSnapshot.blank(
+      var snapshot = RSTTestScreen.blank(
         sessionID: f.host.sessionID,
         columns: bound == 0 ? 21 : 20,
         rows: 4
@@ -266,9 +266,9 @@ struct RoamingNegotiatedLimitsTests {
           (0 ..< 512).map { Character(Unicode.Scalar(33 + ($0 * 17) % 90)!) }
         )
       }
-      snapshot.attachmentEpoch = try #require(await f.host.currentEpoch)
-      snapshot.screenRevision = 10
-      let rejected = try rstFrameRecord(snapshot)
+      snapshot.header.attachmentEpoch = try #require(await f.host.currentEpoch)
+      snapshot.header.screenRevision = 10
+      let rejected = try snapshot.record()
       if bound != 0 {
         let larger = try #require(try SnapshotFrame.header(rejected))
         #expect(larger.encodedLength > initialHeader.encodedLength)
@@ -294,7 +294,7 @@ struct RoamingNegotiatedLimitsTests {
   {
     let f = try RoamingFixture()
     try await RuntimeFixture.withCleanup {
-      let payload = try rstFrameRecord(await f.host.snapshotForTesting())
+      let payload = try await f.host.snapshotForTesting().record()
       let header = try #require(try SnapshotFrame.header(payload))
       try #require(header.encodedLength > 0)
       var limits = NegotiatedLimits()

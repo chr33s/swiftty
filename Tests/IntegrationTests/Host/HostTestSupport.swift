@@ -159,7 +159,7 @@ final class TestClient: @unchecked Sendable {
   private struct State {
     var reader = ControlRecordReader()
     var messages: [ControlMessage] = []
-    var snapshots: [ScreenSnapshot] = []
+    var snapshots: [RoamingScreen] = []
     var closed = false
     var badFrames = 0
   }
@@ -195,8 +195,8 @@ final class TestClient: @unchecked Sendable {
           if autoAck {
             try? await send(
               .screenAck(
-                epoch: snapshot.attachmentEpoch,
-                screenRevision: snapshot.screenRevision
+                epoch: snapshot.header.attachmentEpoch,
+                screenRevision: snapshot.header.screenRevision
               )
             )
           }
@@ -213,7 +213,7 @@ final class TestClient: @unchecked Sendable {
   var messages: [ControlMessage] { state.withLock { $0.messages } }
   var isClosed: Bool { state.withLock { $0.closed } }
   var badFrames: Int { state.withLock { $0.badFrames } }
-  var latestSnapshot: ScreenSnapshot? { state.withLock { $0.snapshots.last } }
+  var latestSnapshot: RoamingScreen? { state.withLock { $0.snapshots.last } }
 
   func message(
     _ what: String,
@@ -230,15 +230,16 @@ final class TestClient: @unchecked Sendable {
   /// before a request cannot stand in for the request's result.
   func snapshot(
     _ what: String,
-    after: ScreenSnapshot? = nil,
+    after: RoamingScreen? = nil,
     timeout: Duration = .seconds(10),
-    where predicate: (ScreenSnapshot) -> Bool
-  ) async throws -> ScreenSnapshot {
-    let floor = after?.screenRevision
+    where predicate: (RoamingScreen) -> Bool
+  ) async throws -> RoamingScreen {
+    let floor = after?.header.screenRevision
     return try await hostEventually(what, timeout: timeout) {
       state.withLock { state in
         state.snapshots.last { shot in
-          (floor.map { shot.screenRevision > $0 } ?? true) && predicate(shot)
+          (floor.map { shot.header.screenRevision > $0 } ?? true)
+            && predicate(shot)
         }
       }
     }
@@ -317,13 +318,14 @@ func liveLines(
 }
 
 /// A full RST/1 frame as the client presents it.
-func decodeScreen(_ bytes: [UInt8]) throws -> ScreenSnapshot {
-  guard case let .frame(frame, header) = try SnapshotFrame.decodeRecord(bytes)
-  else { throw FramingError.invalidFrame("not a full frame") }
-  return try FrameScreenMapper.snapshot(frame, header: header)
+func decodeScreen(_ bytes: [UInt8]) throws -> RoamingScreen {
+  guard case let .frame(frame, header) = try SnapshotFrame.decodeRecord(bytes),
+    let screen = RoamingScreen(frame, header: header)
+  else { throw FramingError.invalidFrame("not a presentable frame") }
+  return screen
 }
 
-func screenText(_ snapshot: ScreenSnapshot) -> String {
+func screenText(_ snapshot: RoamingScreen) -> String {
   snapshot.textLines.joined(separator: "\n")
 }
 #endif

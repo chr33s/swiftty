@@ -1,6 +1,7 @@
 #if os(macOS)
 import Darwin
 import Foundation
+import RoamingKit
 import ScreenProtocol
 import SessionCore
 import SwiftMuxProtocol
@@ -140,7 +141,7 @@ struct HostSessionTests {
         $0.textLines.contains("hello-42")
       }
       #expect(shown.attachmentEpoch == 1)
-      #expect(shown.lastFullyAppliedInputSequence <= 2)
+      #expect(shown.header.lastFullyAppliedInputSequence <= 2)
       #expect(client.badFrames == 0)
 
       try await client.send(.ping(epoch: 1, nonce: 77))
@@ -266,7 +267,7 @@ struct HostSessionTests {
         $0.hasPrefix("hist-") ? Int($0.dropFirst(5)) : nil
       }
       #expect(!shownRows.isEmpty && shownRows.max()! < 199)
-      #expect(!window.cursor.visible)
+      #expect(!window.frame.cursorVisible)
       // The host's own view stays at live output.
       let live = try #require(await liveLines(registry, session))
       #expect(live.contains { $0.contains("$") })
@@ -274,18 +275,18 @@ struct HostSessionTests {
       try await client.send(.viewport(epoch: 1, lines: -1_000))
       let backToLive = try await client.snapshot("back to live", after: window)
       { shot in
-        shot.cursor.visible && shot.textLines.contains { $0.contains("$") }
+        shot.frame.cursorVisible && shot.textLines.contains { $0.contains("$") }
       }
       // Input also returns a window to live output. Each wait is bounded by
       // the previous frame: snapshot() otherwise matches older frames.
       try await client.send(.viewport(epoch: 1, lines: 50))
       _ = try await client.snapshot("window again", after: backToLive) {
-        !$0.cursor.visible
+        !$0.frame.cursorVisible
       }
       try await client.send(input(1, 3, .committedText("echo after-$((1+1))")))
       try await client.send(input(1, 4, .key(SemanticKey(.enter))))
       _ = try await client.snapshot("live after input") {
-        $0.cursor.visible && $0.textLines.contains("after-2")
+        $0.frame.cursorVisible && $0.textLines.contains("after-2")
       }
       #expect(client.badFrames == 0)
     }
@@ -323,12 +324,12 @@ struct HostSessionTests {
       // Open a window while the command sleeps; no input follows.
       try await client.send(.viewport(epoch: 1, lines: 50))
       _ = try await client.snapshot("window", after: output) {
-        !$0.cursor.visible
+        !$0.frame.cursorVisible
       }
       let live = try await client.snapshot("live after clear") {
         $0.textLines.contains("new-399")
       }
-      #expect(live.cursor.visible)
+      #expect(live.frame.cursorVisible)
       #expect(client.badFrames == 0)
     }
   }
@@ -356,7 +357,7 @@ struct HostSessionTests {
       let live = try await client.snapshot("output") {
         $0.textLines.contains("row-299")
       }
-      func rows(_ shot: ScreenSnapshot) -> [Int] {
+      func rows(_ shot: RoamingScreen) -> [Int] {
         shot.textLines.compactMap {
           $0.hasPrefix("row-") ? Int($0.dropFirst(4)) : nil
         }
@@ -369,7 +370,7 @@ struct HostSessionTests {
         guard let top = rows(shot).min() else { return false }
         return top <= newest - 100
       }
-      #expect(!window.cursor.visible)
+      #expect(!window.frame.cursorVisible)
       #expect(client.badFrames == 0)
     }
   }
@@ -439,9 +440,7 @@ struct HostSessionTests {
         input(1, 1, .committedText("printf '\\033[?1049h'"))
       )
       try await client.send(input(1, 2, .key(SemanticKey(.enter))))
-      _ = try await client.snapshot("alternate") {
-        $0.activeBuffer == .alternate
-      }
+      _ = try await client.snapshot("alternate") { $0.frame.alternateScreen }
 
       let sizes = [(100, 30), (60, 20), (150, 50), (120, 40)]
       for (i, size) in sizes.enumerated() {
@@ -467,9 +466,9 @@ struct HostSessionTests {
         $0.textLines.contains("40 120")
       }
       #expect(resized.columns == 120 && resized.rows == 40)
-      #expect(resized.activeBuffer == .alternate)
+      #expect(resized.frame.alternateScreen)
       #expect(resized.resizeRevision == 4)
-      #expect(resized.cursor.row < 40 && resized.cursor.column <= 120)
+      #expect(resized.frame.cursorY < 40 && resized.frame.cursorX <= 120)
 
       client.connection.sever()
       let again = TestClient(registry)
@@ -479,7 +478,7 @@ struct HostSessionTests {
         $0.attachmentEpoch == 2
       }
       #expect(current.columns == 120 && current.rows == 40)
-      #expect(current.activeBuffer == .alternate)
+      #expect(current.frame.alternateScreen)
       #expect(current.resizeRevision == 4)
       #expect(current.textLines.contains("40 120"))
     }
