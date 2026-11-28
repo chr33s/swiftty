@@ -22,6 +22,8 @@ let usage = """
     saved policy [--layout on|off] [--output on|off]
                  [--reopen ask|automatic|never] [--retention DAYS]
     saved delete -t ID | --all   delete saved layouts
+    inbox                        list this Mac's attention items and resolve
+                                 each through its workspace's worker
 
   options: --allow-host  run outside the supported Swiftty host profile
            --gateway-service NAME  the durable gateway's control service

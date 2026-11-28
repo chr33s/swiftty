@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// use, so a launch that never connects elsewhere touches neither the
   /// Keychain nor CloudKit.
   private var remoteHosts: RemoteHostsWindowController?
+  /// The one attention inbox: this Mac's and the remote hosts'.
+  let appInbox: AppInbox
   /// `listMuxWorkspaces` and `openMuxWorkspace` replace the gateway's
   /// listing and routed open (tests).
   init(
@@ -57,7 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       reportOpenError: reportMuxOpenError,
       defaults: workspaceDefaults
     )
+    appInbox = AppInbox(gateway: gatewayApplication, workspaces: workspaces)
     super.init()
+    let inbox = appInbox
+    workspaces.onInstall = { inbox.adopt($0) }
+    appInbox.presentRemoteHosts = { [weak self] in self?.showRemoteHosts(nil) }
   }
 
   /// `swiftty://attention/open?ref=…` and configured Universal Links
@@ -80,14 +86,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// A link made for this Mac's own workspaces names this install's host
-  /// ID; the gateway does not resolve attention references yet, so it is
-  /// declined without contacting anything. Every other link, including
-  /// one that does not parse, goes to the Remote Hosts window, which
-  /// resolves it through the saved remote hosts (or asks for one) and
-  /// shows any rejection.
+  /// ID and resolves through the durable gateway (`AppInbox.links`). Every
+  /// other link, including one that does not parse, goes to the Remote
+  /// Hosts window, which resolves it through the saved remote hosts (or
+  /// asks for one) and shows any rejection.
   func followAttentionLink(_ url: URL) {
     switch Self.attentionLinkTarget(url) {
-    case .thisMac: reportUnavailable("Attention links to this Mac")
+    case .thisMac: appInbox.links.handle(url)
     case .remote:
       showRemoteHosts(nil)
       remoteHosts?.model.openAttentionLink(url)
@@ -125,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     startUpdater()
     NSApp.mainMenu = makeMenu()
     workspaces.launch()
+    appInbox.start()
     NSApp.activate()
     reportProblems()
   }
@@ -217,16 +223,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// Window › Remote Hosts: other Macs over QUIC roaming or SSH.
   @objc
   func showRemoteHosts(_ sender: Any?) {
-    let window = remoteHosts ?? RemoteHostsWindowController(model: .macApp())
+    let window =
+      remoteHosts
+      ?? RemoteHostsWindowController(
+        model: appInbox.roamingModel(),
+        inbox: appInbox.inbox
+      )
     remoteHosts = window
     window.present()
-  }
-
-  private func reportUnavailable(_ operation: String) {
-    let alert = NSAlert()
-    alert.messageText = "\(operation) are not available yet"
-    alert.informativeText = "Your workspaces remain running."
-    alert.runModal()
   }
 
   // MARK: Configuration

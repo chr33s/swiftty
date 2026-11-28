@@ -37,6 +37,8 @@ final class WorkspaceCoordinator {
     MuxWorkspaceController
 
   private(set) var controllers: [MuxWorkspaceController] = []
+  /// Called for each window as it joins the registry (the app inbox).
+  var onInstall: ((MuxWorkspaceController) -> Void)?
   var configuration: Configuration
   private let listWorkspaces: @MainActor () async throws -> WorkspaceListing
   private let openWorkspace: Open
@@ -97,6 +99,7 @@ final class WorkspaceCoordinator {
     controller.onReplaced = { [weak self] replacement in
       self?.install(replacement)
     }
+    onInstall?(controller)
     remember(controller)
   }
 

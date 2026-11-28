@@ -11,42 +11,6 @@ import Testing
 import TestSupport
 
 extension MuxInboxRefreshTests {
-  @Test
-  func closingAWindowDiscardsItsPendingInboxActionFailure() async throws {
-    _ = NSApplication.shared
-    let service = InboxReplyService()
-    let connection = try await MuxConnection.connect(
-      endpoint: service.listener.endpoint,
-      frontend: .native
-    )
-    let controller = try await MuxWorkspaceController.open(
-      .id(service.workspace.id),
-      configuration: Configuration(),
-      connection: connection
-    )
-    defer { controller.close() }
-    await controller.reloadInbox()
-    let item = service.attentionItem()
-    var alerts = 0
-    controller.confirmDestructive = { _ in
-      alerts += 1;
-      return false
-    }
-    controller.openAttention(item)
-    try #require(
-      await until { service.state.withLock { $0.attentionRequested } }
-    )
-    #expect(controller.inboxMessage == nil)
-    await controller.detach()
-    controller.close()
-    // The transport retires the on-wire wait; allow its main-actor error
-    // callback to run before checking that the closed window stays quiet.
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(alerts == 0)
-    #expect(controller.inboxMessage == nil)
-    #expect(await connection.pendingCommandCountForTesting == 0)
-  }
-
   @Test(arguments: [false, true])
   func takeoverLookupErrorsBelongOnlyToAnOpenWindow(
     _ closing: Bool
@@ -63,7 +27,7 @@ extension MuxInboxRefreshTests {
       connection: connection
     )
     defer { controller.close() }
-    await controller.reloadInbox()
+    await controller.roundTrip()
     let item = service.attentionItem(workspace: WorkspaceID())
     service.state.withLock {
       $0.attentionLocation = .init(
@@ -79,85 +43,18 @@ extension MuxInboxRefreshTests {
       alerts += 1;
       return false
     }
-    controller.openAttention(item)
+    controller.confirmTakeover(item.workspace, moved: false) { _ in }
     try #require(
       await until { service.state.withLock { $0.workspaceLookup != nil } }
     )
-    #expect(controller.inboxMessage == nil)
     if closing {
       await controller.detach()
       controller.close()
       try await Task.sleep(for: .milliseconds(200))
       #expect(alerts == 0)
-      #expect(controller.inboxMessage == nil)
     } else {
       service.failWorkspaceLookup()
       #expect(await until { alerts == 1 })
-      #expect(controller.inboxMessage != nil)
-      await controller.detach()
-    }
-  }
-
-  @Test(arguments: [false, true])
-  func retiredCommandErrorsDoNotShowUIButStillCompleteWaiters(
-    _ closing: Bool
-  ) async throws {
-    _ = NSApplication.shared
-    let service = InboxReplyService()
-    let connection = try await MuxConnection.connect(
-      endpoint: service.listener.endpoint,
-      frontend: .native
-    )
-    let controller = try await MuxWorkspaceController.open(
-      .id(service.workspace.id),
-      configuration: Configuration(),
-      connection: connection
-    )
-    defer { controller.close() }
-    await controller.reloadInbox()
-    let item = service.attentionItem(workspace: WorkspaceID())
-    service.state.withLock {
-      $0.attentionLocation = .init(
-        availability: .available,
-        item: item,
-        workspace: item.workspace,
-        pane: item.source.pane,
-        leaseHeldElsewhere: false
-      )
-    }
-    var alerts = 0
-    controller.confirmDestructive = { _ in
-      alerts += 1;
-      return false
-    }
-    controller.openAttention(item)
-    try #require(
-      await until { service.state.withLock { $0.workspaceSwitch != nil } }
-    )
-    var started = false
-    var finished = false
-    let waiter = Task {
-      started = true
-      defer { finished = true }
-      try await controller.revealAttention(pane: PaneID(), tab: nil)
-    }
-    defer { waiter.cancel() }
-    try #require(await until { started })
-    if closing {
-      await controller.detach()
-      controller.close()
-      #expect(await until { finished })
-      await #expect { try await waiter.value } throws: {
-        ($0 as? MuxError)?.code == .notAttached
-      }
-      try await Task.sleep(for: .milliseconds(100))
-      #expect(alerts == 0)
-      #expect(controller.inboxMessage == nil)
-    } else {
-      service.failWorkspaceSwitch()
-      #expect(await until { alerts == 1 && finished })
-      try await waiter.value
-      #expect(controller.inboxMessage != nil)
       await controller.detach()
     }
   }
@@ -182,7 +79,7 @@ extension MuxInboxRefreshTests {
       service.releaseFocus();
       controller.close()
     }
-    await controller.reloadInbox()
+    await controller.roundTrip()
     service.state.withLock { $0.holdFocus = true }
     var finished = false
     var connects = 0
@@ -275,7 +172,7 @@ extension MuxInboxRefreshTests {
         )
       )
     )
-    try #require(await until { controller.inbox.revision == 11 })
+    try #require(await until { controller.inboxRevision == 11 })
     #expect(controller.workspace == previous)
     #expect(controller.window?.title == title)
     #expect(!controller.holdsLease)
@@ -351,7 +248,7 @@ extension MuxInboxRefreshTests {
         )
       )
     )
-    try #require(await until { controller.inbox.revision == 13 })
+    try #require(await until { controller.inboxRevision == 13 })
     view.draw(in: view)
     #expect(view.presented?.frame.identity.revision == 1)
     #expect(
@@ -425,7 +322,7 @@ extension MuxInboxRefreshTests {
         )
       )
     )
-    try #require(await until { controller.inbox.revision == 15 })
+    try #require(await until { controller.inboxRevision == 15 })
     // Inbox delivery does not order the asynchronous frame presentation.
     #expect(
       await until {
@@ -488,48 +385,4 @@ extension MuxInboxRefreshTests {
       ($0 as? MuxError)?.code == .notAttached
     }
   }
-
-  @Test(arguments: [false, true], [false, true])
-  func supersededMetadataReadsCannotReplaceTheCurrentCursor(
-    loadMore: Bool,
-    failure: Bool
-  ) async throws {
-    _ = NSApplication.shared
-    let service = InboxReplyService()
-    service.script(revision: 1, cursor: "initial")
-    let connection = try await MuxConnection.connect(
-      endpoint: service.listener.endpoint,
-      frontend: .native
-    )
-    let controller = try await MuxWorkspaceController.open(
-      .id(service.workspace.id),
-      configuration: Configuration(),
-      connection: connection
-    )
-    defer {
-      service.release();
-      controller.close()
-    }
-    controller.confirmDestructive = { _ in true }
-    #expect(await until { controller.inbox.revision == 1 })
-    service.script(revision: 1, cursor: "old", holdNext: true)
-    let old = Task {
-      if loadMore {
-        await controller.loadMoreInbox()
-      } else {
-        await controller.reloadInbox()
-      }
-    }
-    #expect(await until { service.holding })
-    // Same revision: pages alone cannot order repeated read operations.
-    service.script(revision: 1, cursor: "current")
-    await controller.reloadInbox()
-    #expect(controller.inbox.cursors[.needsYou] == "current")
-    service.release(failure: failure)
-    await old.value
-    #expect(controller.inbox.cursors[.needsYou] == "current")
-    #expect(controller.inboxMessage == nil)
-    await controller.detach()
-  }
-
 }

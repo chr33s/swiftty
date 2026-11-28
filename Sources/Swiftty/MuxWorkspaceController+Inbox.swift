@@ -4,121 +4,19 @@ import SwiftMuxClient
 import SwiftMuxProtocol
 import SwifttyCore
 
-/// The attention inbox: its own metadata subscription (no lease, frames
-/// or resize), the popover, and opening an item's pane.
+/// The attention inbox in a workspace window: the toolbar badge and a
+/// popover showing the app's one inbox (`AppInbox`), across this Mac's
+/// workspaces and every saved remote host. The window reports its
+/// worker's inbox updates so that inbox rereads this Mac's promptly.
+/// Opening an item goes through the app's link router, which reveals the
+/// pane in whichever window holds its workspace (spec.inbox.md §3.5).
 extension MuxWorkspaceController {
-  /// Subscribes to inbox metadata: no lease, frames or resize involved.
+  /// Subscribes to this worker's inbox updates: no lease, frames or
+  /// resize involved. The updates are only a prompt to reread.
   func startInbox() {
     let connection = connection
-    Task { [weak self] in
-      do {
-        _ = try await connection.execute(.subscribeInbox(true))
-        await self?.reloadInbox()
-      } catch { self?.inboxFailed(error, alert: false) }
-    }
-  }
-
-  /// Rereads the first page of each section (after subscribing, a
-  /// `resync` or a stale or missing item).
-  func reloadInbox() async {
-    let id = UUID()
-    inboxReadID = id
-    var pages: [InboxQuery.Section: InboxPage] = [:]
-    for section in MuxInboxModel.sections {
-      do {
-        guard
-          case let .inbox(page) = try await connection.execute(
-            .inbox(InboxQuery(section: section, limit: inboxPageLimit))
-          )
-        else { throw MuxError(.invalidRequest, "unexpected inbox reply") }
-        guard inboxReadID == id, !Task.isCancelled else { return }
-        pages[section] = page
-      } catch {
-        guard inboxReadID == id, !Task.isCancelled else { return }
-        inboxFailed(error, alert: false)
-        return
-      }
-    }
-    inbox.reset(pages)
-    refreshInbox()
-  }
-
-  /// Reads the next page of every section that has one ("Load More").
-  func loadMoreInbox() async {
-    let id = UUID()
-    inboxReadID = id
-    var pages: [InboxQuery.Section: InboxPage] = [:]
-    for section in MuxInboxModel.sections {
-      guard let cursor = inbox.cursors[section] else { continue }
-      do {
-        guard
-          case let .inbox(page) = try await connection.execute(
-            .inbox(
-              InboxQuery(
-                section: section,
-                cursor: cursor,
-                limit: inboxPageLimit
-              )
-            )
-          )
-        else { throw MuxError(.invalidRequest, "unexpected inbox reply") }
-        guard inboxReadID == id, !Task.isCancelled else { return }
-        pages[section] = page
-      } catch {
-        guard inboxReadID == id, !Task.isCancelled else { return }
-        // A cursor the service no longer accepts: start over.
-        inboxFailed(error, alert: true)
-        await reloadInbox()
-        return
-      }
-    }
-    guard inboxReadID == id, !Task.isCancelled else { return }
-    for (section, page) in pages { inbox.append(page, section: section) }
-    refreshInbox()
-  }
-
-  func refreshInbox() {
-    workspaceToolbar.update(inbox.counts)
-    if inboxPopover?.isShown == true { inboxView?.update(inbox) }
-  }
-
-  /// Reports a failed inbox command: inline while the popover is open,
-  /// otherwise as an alert when `alert` (user-initiated commands).
-  private func inboxFailed(_ error: any Error, alert: Bool) {
-    inboxProblem(MuxInboxModel.describe(error), alert: alert)
-  }
-
-  private func inboxProblem(_ message: String, alert: Bool) {
-    if isClosed {
-      if !alert { inboxMessage = message }
-      return
-    }
-    inboxMessage = message
-    if inboxPopover?.isShown == true {
-      inboxView?.show(message: message)
-    } else if alert {
-      notice(message)
-    }
-  }
-
-  /// Checks a lookup reply: a stale or missing item is reported, dropped
-  /// and the list reread. Returns the location while the item is there.
-  private func checked(
-    _ reply: MuxReply,
-    _ item: AttentionItem,
-    alert: Bool
-  ) -> AttentionLocation? {
-    guard case let .attention(location) = reply else {
-      inboxFailed(MuxError(.invalidRequest, "unexpected reply"), alert: alert)
-      return nil
-    }
-    if let problem = MuxInboxModel.describe(location.availability) {
-      inbox.forget(item.occurrence)
-      inboxProblem(problem, alert: alert)
-      Task { [weak self] in await self?.reloadInbox() }
-      return nil
-    }
-    return location
+    // Without updates the inbox still rereads whenever it is shown.
+    Task { _ = try? await connection.execute(.subscribeInbox(true)) }
   }
 
   func toggleInbox() {
@@ -126,26 +24,11 @@ extension MuxWorkspaceController {
       popover.performClose(nil)
       return
     }
-    let view = inboxView ?? MuxInboxViewController()
-    // A failure from while the popover was closed is shown once.
-    view.show(message: inboxMessage)
-    inboxMessage = nil
-    view.onOpen = { [weak self] item in self?.openAttention(item) }
-    view.onReview = { [weak self] item in self?.markReviewed(item) }
-    view.onSnooze = { [weak self] item, until in
-      self?.snooze(item, until: until)
-    }
-    view.onLoadMore = { [weak self] in Task { await self?.loadMoreInbox() } }
-    // Showing an item marks it seen; it never resolves it.
-    view.onShown = { [weak self] items in
-      for item in items where !item.seen { self?.markSeen(item) }
-    }
-    inboxView = view
+    guard let appInbox else { return }
     let popover = inboxPopover ?? NSPopover()
     popover.behavior = .transient
-    popover.contentViewController = view
+    popover.contentViewController = appInbox.makeView()
     inboxPopover = popover
-    view.update(inbox)
     // Tabs on the left keep the inbox over the sidebar; on top, in the
     // toolbar's trailing corner.
     let button = workspaceToolbar.sidebarControls.inboxButton
@@ -166,111 +49,38 @@ extension MuxWorkspaceController {
     )
   }
 
-  private func reference(_ item: AttentionItem) -> AttentionReference {
-    AttentionReference(source: item.source, occurrence: item.occurrence)
+  /// Reports a failed attention or takeover command as an alert (or the
+  /// test hook), never while closed.
+  func inboxFailed(_ error: any Error, alert: Bool = true) {
+    guard !isClosed, alert else { return }
+    notice(Self.describeFailure(error))
   }
 
-  /// Runs one inbox command against `item`, reporting failures and
-  /// stale or missing items.
-  private func attention(
-    _ command: MuxCommand,
-    _ item: AttentionItem,
-    alert: Bool,
-    then: (@MainActor (AttentionLocation) -> Void)? = nil
-  ) {
-    let connection = connection
-    Task { [weak self] in
-      do {
-        let reply = try await connection.execute(command)
-        guard let self, !isClosed,
-          let location = checked(reply, item, alert: alert)
-        else { return }
-        then?(location)
-      } catch { if let self, !isClosed { inboxFailed(error, alert: alert) } }
+  /// Plain wording for a failed attention, reveal or takeover command.
+  static func describeFailure(_ error: any Error) -> String {
+    guard let error = error as? MuxError else {
+      return "SwiftMux could not complete the request: \(error)"
     }
-  }
-
-  private func markSeen(_ item: AttentionItem) {
-    attention(.markSeen(reference(item)), item, alert: false)
-  }
-
-  func markReviewed(_ item: AttentionItem) {
-    guard item.category != .needsYou else { return }
-    attention(.markReviewed(reference(item)), item, alert: true)
-  }
-
-  /// Snoozes a waiting request until `until`, or clears its snooze.
-  func snooze(_ item: AttentionItem, until: Date?) {
-    guard MuxInboxModel.canSnooze(item) else { return }
-    attention(.snooze(reference(item), until: until), item, alert: true)
-  }
-
-  /// Opens the item's pane: marks it seen, then reveals the pane in this
-  /// workspace. Another workspace is switched to, and one controlled
-  /// elsewhere is taken over only after explicit confirmation.
-  func openAttention(_ item: AttentionItem) {
-    attention(.markSeen(reference(item)), item, alert: true) {
-      [weak self] location in self?.reveal(location)
-    }
-  }
-
-  private func reveal(_ location: AttentionLocation) {
-    guard let wsID = location.workspace, let pane = location.pane else {
-      inboxProblem("This item is no longer available.", alert: true)
+    switch error.code {
+    case .leaseHeld:
       return
-    }
-    inboxPopover?.performClose(nil)
-    guard holdsLease else {
-      // Detached (another frontend took over): no commands without a
-      // lease; reattach like an attention link instead.
-      reattach(PaneTarget(workspace: wsID, tab: location.tab, pane: pane))
+        "Another window or device controls this workspace. Open the item again to take over."
+    case .staleRevision:
       return
+        "Control of the workspace changed while you were deciding. Nothing was taken over."
+    case .connectionLost, .quiescing:
+      return "The SwiftMux service is not reachable."
+    case .serverInstanceChanged:
+      return "The SwiftMux service restarted; the inbox was reloaded."
+    case .notFound: return "That workspace or pane no longer exists."
+    case .resourceLimit:
+      return "SwiftMux is at a limit: \(DisplayText.sanitize(error.message))"
+    default:
+      let detail = DisplayText.sanitize(error.message)
+      return detail.isEmpty
+        ? "SwiftMux refused the request (\(error.code.rawValue))."
+        : "SwiftMux refused the request: \(detail)"
     }
-    if wsID == workspace?.id {
-      guard workspace?.pane(pane) != nil else {
-        notice("That pane is no longer open.")
-        return
-      }
-      if pane != activePane { command(.focusPane(pane)) }
-      return
-    }
-    let takeOver: @MainActor (UInt64) -> Void = { [weak self] lease in
-      self?.takeOver(wsID, pane: pane, lease: lease)
-    }
-    guard location.leaseHeldElsewhere else {
-      command(
-        .switchWorkspace(.id(wsID)),
-        failed: { [weak self] error in
-          // Another frontend attached in between: ask before taking over.
-          if (error as? MuxError)?.code == .leaseHeld {
-            self?.confirmTakeover(wsID, moved: false, take: takeOver)
-          } else {
-            self?.inboxFailed(error, alert: true)
-          }
-        },
-        then: { [weak self] in self?.focusRevealed(pane) }
-      )
-      return
-    }
-    confirmTakeover(wsID, moved: false, take: takeOver)
-  }
-
-  /// Takes over `wsID` on this connection at lease generation `lease`.
-  private func takeOver(_ wsID: WorkspaceID, pane: PaneID, lease: UInt64) {
-    command(
-      .takeover(.id(wsID), expectedLease: lease),
-      failed: { [weak self] error in
-        if (error as? MuxError)?.code == .staleRevision {
-          self?
-            .confirmTakeover(wsID, moved: true) { [weak self] lease in
-              self?.takeOver(wsID, pane: pane, lease: lease)
-            }
-        } else {
-          self?.inboxFailed(error, alert: true)
-        }
-      },
-      then: { [weak self] in self?.focusRevealed(pane) }
-    )
   }
 
   /// Shows `target` in a new window on a new connection, replacing this
@@ -322,15 +132,6 @@ extension MuxWorkspaceController {
         done(replacement)
       }
     }
-  }
-
-  /// Focuses `pane` after a switch or takeover, reporting a pane that
-  /// ended in the meantime.
-  private func focusRevealed(_ pane: PaneID) {
-    command(
-      .focusPane(pane),
-      failed: { [weak self] error in self?.inboxFailed(error, alert: true) }
-    )
   }
 
   /// Takes over `wsID` at the lease generation listed now, asking first

@@ -12,6 +12,9 @@ extension MuxNativeTests {
     let f = try await open()
     defer { f.controller.close() }
     let c = f.controller
+    let appInbox = makeStubAppInbox()
+    appInbox.adopt(c)
+    defer { withExtendedLifetime(appInbox) {} }
     let window = try #require(c.window)
     c.confirmDestructive = { _ in true }
     let toolbar = c.workspaceToolbar
@@ -113,7 +116,7 @@ extension MuxNativeTests {
     #expect(
       NSApp.sendAction(inboxAction, to: toolbar.item.target, from: toolbar.item)
     )
-    #expect(c.inboxView?.view.window != nil)
+    #expect(c.inboxPopover?.contentViewController?.view.window != nil)
     c.toggleInbox()
     // Tab out of the search field never lands on, and activates, a pane.
     c.perform(.splitRight)
@@ -385,6 +388,9 @@ extension MuxNativeTests {
     let f = try await open()
     defer { f.controller.close() }
     let c = f.controller
+    let appInbox = makeStubAppInbox()
+    appInbox.adopt(c)
+    defer { withExtendedLifetime(appInbox) {} }
     let window = try #require(c.window)
     let controls = c.workspaceToolbar.sidebarControls
     c.perform(.newTab)
@@ -416,7 +422,7 @@ extension MuxNativeTests {
     ] { #expect(receivesClicks(b, in: window)) }
     // The inbox opens from its button over the sidebar.
     controls.inboxButton.performClick(nil)
-    #expect(c.inboxView?.view.window != nil)
+    #expect(c.inboxPopover?.contentViewController?.view.window != nil)
     c.toggleInbox()
     let newTab = try #require(controls.newTabButton.action)
     #expect(
@@ -458,7 +464,7 @@ extension MuxNativeTests {
     c.workspaceToolbar.update(InboxCounts(needsYou: 2, results: 0))
     #expect(controls.badgeIsShown)
     controls.inboxButton.performClick(nil)
-    #expect(c.inboxView?.view.window != nil)
+    #expect(c.inboxPopover?.contentViewController?.view.window != nil)
     c.toggleInbox()
     let panes = c.layoutView.convert(c.layoutView.bounds, to: nil)
     #expect(abs(panes.minX - MuxWorkspaceController.cardMargin) < 1)

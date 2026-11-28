@@ -262,8 +262,12 @@ service.
   `swiftty --gateway-service NAME` selects another gateway (tests,
   qualification fixtures). swiftty › Check for Updates… installs a new app and
   hands its helpers to the gateway updater (spec.updates.md); sessions keep
-  running. Attention links naming this Mac are not yet resolved through the
-  gateway; other links open in the Remote Hosts window (below).
+  running. Attention links naming this Mac resolve through the gateway
+  ([spec.inbox.md §3.7](spec.inbox.md#37-gateway-attention-requests-native-control));
+  other links open in the Remote Hosts window (below). The toolbar inbox is
+  the app's one inbox: this Mac's workspaces and every saved remote host
+  ([§3.5](spec.inbox.md#35-native-macos-ui-one-inbox)). `swmux inbox` lists
+  this Mac's items.
   Panes match the direct terminal, including `copy-on-select`, `link-url`,
   `cursor-click-to-move`, `mouse-hide-while-typing`, `custom-shader`, prompt
   jumps, Select Command Output, Clear Screen and Reset Terminal. A worker
@@ -273,12 +277,11 @@ service.
   the shared `RoamingApp` client (saved hosts, QUIC roaming to other Macs,
   ordinary SSH, SSH keys including Secure Enclave identities, SFTP, optional
   CloudKit sync, pairing through Nearby Macs or a pasted connection code, the
-  remote hosts' attention inbox and its own Settings) on the AppKit terminal
+  app's one attention inbox and its own Settings) on the AppKit terminal
   surface. It needs no local gateway, and its state lives in
   `~/Library/Application Support/Swiftty`. Closing the window or quitting
   detaches the active remote terminal; losing window focus never does, and
-  system sleep detaches until wake. The workspace windows' inbox still shows
-  only local attention.
+  system sleep detaches until wake.
 - Panes start through `swmux-launcher`, which calls `login_tty` and then execs
   the shell. They run with `TERM=xterm-256color`, whose terminfo entry each
   worker build carries.

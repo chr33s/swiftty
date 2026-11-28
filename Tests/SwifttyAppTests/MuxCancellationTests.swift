@@ -88,19 +88,6 @@ extension MuxNativeTests {
   }
 
   @Test(.enabled(if: hasMetal))
-  func closingADetachedWindowClosesItsMetadataConnection() async throws {
-    try await withDetachedFixture { d in
-      let c = d.fixture.controller
-      // Losing the lease keeps metadata usable while the window is open.
-      await c.reloadInbox()
-      #expect(c.inboxMessage == nil)
-      await c.detach()
-      await c.reloadInbox()
-      #expect(c.inboxMessage == "The SwiftMux service is not reachable.")
-    }
-  }
-
-  @Test(.enabled(if: hasMetal))
   func closingAWindowRetiresItsPendingTakeoverConfirmation() async throws {
     try await withDetachedFixture { d in
       let controller = d.fixture.controller
@@ -128,7 +115,10 @@ extension MuxNativeTests {
         returned = true
         return true
       }
-      controller.openAttention(d.item)
+      // A detached window's inbox Open reattaches.
+      controller.reattach(
+        PaneTarget(workspace: d.fixture.workspace, tab: nil, pane: d.pane)
+      )
       try #require(await until { asked })
       #expect(connects == 1)
       await controller.detach()
@@ -191,7 +181,9 @@ extension MuxNativeTests {
           alerts += 1;
           return false
         }
-        controller.openAttention(d.item)
+        controller.reattach(
+          PaneTarget(workspace: d.fixture.workspace, tab: nil, pane: d.pane)
+        )
         try #require(await until { entered })
         await controller.detach()
         controller.close()

@@ -84,7 +84,7 @@ struct GatewayControlConnectionTests {
         peerRequirement: nil,
         expectedPID: mode == "wrongPID" ? getpid() + 1 : getpid(),
         timeout: 0.2,
-        ready: { _ in state.ready.signal() },
+        ready: { _, _ in state.ready.signal() },
         closed: { error in
           state.errors.withLock { $0.append(error) }
           state.closed.signal()
@@ -148,6 +148,118 @@ struct GatewayControlConnectionTests {
     }
     #expect(state.commands.withLock { $0 } == (handshakeFailure ? 0 : 1))
     #expect(state.acknowledgements.withLock { $0 } == 0)
+  }
+
+  /// Live-upgrade compatibility: a gateway that predates attention requests
+  /// advertises no features (its welcome has no field), so the client
+  /// refuses the request with "update required" without sending it, and
+  /// the connection stays usable. One that advertises them is asked, and a
+  /// reply of the wrong kind is rejected.
+  @Test(arguments: [false, true])
+  func attentionRequestsAreGatedOnTheAdvertisedFeature(
+    advertised: Bool
+  ) async throws {
+    let commands = Mutex<[GatewayControlCommand]>([])
+    let serverQueue = DispatchQueue(label: "gateway-attention-fake")
+    let listener = SMXListener(anonymousOn: serverQueue)
+    let channels = Mutex<[SMXChannel]>([])
+    let identity = ServerInstanceID()
+    listener.activate(connectionQueue: serverQueue) { channel in
+      channels.withLock { $0.append(channel) }
+      channel.activate { event in
+        guard case let .message(data) = event,
+          let request = try? JSONDecoder()
+            .decode(GatewayControlRequest.self, from: data)
+        else { return }
+        switch request {
+        case .hello:
+          // An older gateway's welcome: no features key at all.
+          let welcome: GatewayControlEvent =
+            advertised
+            ? .welcome(
+              version: GatewayControl.version,
+              gateway: identity,
+              features: [.attention]
+            ) : .welcome(version: GatewayControl.version, gateway: identity)
+          channel.send(try! JSONEncoder().encode(welcome))
+        case let .command(_, sequence, body):
+          commands.withLock { $0.append(body) }
+          let value: GatewayControlReply =
+            switch body {
+            case .attention(.inbox):
+              .attention(
+                .inbox(
+                  InboxPage(
+                    items: [],
+                    counts: InboxCounts(),
+                    revision: 1,
+                    nextCursor: nil
+                  )
+                )
+              )
+            // The wrong kind for a locate.
+            case .attention: .attention(.acknowledged)
+            default: .workspaces([])
+            }
+          channel.send(
+            try! JSONEncoder()
+              .encode(
+                GatewayControlEvent.result(
+                  sequence: sequence,
+                  value: .success(value)
+                )
+              )
+          )
+        case .acknowledge: break
+        }
+      }
+    }
+    defer {
+      channels.withLock { for channel in $0 { channel.cancel() } }
+      listener.cancel()
+    }
+    let endpoint = listener.endpoint
+    let gateway = try await MuxGatewayConnection.connect(
+      peerRequirement: nil,
+      expectedPID: getpid(),
+      channel: { .connect(endpoint: endpoint, queue: $0) }
+    )
+    defer { Task { await gateway.close() } }
+    #expect(await gateway.features == (advertised ? [.attention] : []))
+    let reference = AttentionReference(
+      source: AttentionSource(
+        serviceEpoch: ServerInstanceID(),
+        pane: PaneID(),
+        terminalEpoch: TerminalEpochID(),
+        recordPath: "",
+        recordIncarnation: 1
+      ),
+      occurrence: OccurrenceID()
+    )
+    if advertised {
+      let reply = try await gateway.attention(.inbox(InboxQuery()))
+      guard case .inbox = reply else {
+        Issue.record("unexpected reply \(reply)")
+        return
+      }
+      do {
+        _ = try await gateway.attention(.locate(reference))
+        Issue.record("a mismatched reply was accepted")
+      } catch let error as MuxError { #expect(error.code == .invalidRequest) }
+      #expect(commands.withLock { $0.count } == 2)
+      return
+    }
+    do {
+      _ = try await gateway.attention(.locate(reference))
+      Issue.record("an attention request reached an older gateway")
+    } catch let error as MuxError {
+      #expect(error.code == .incompatibleVersion)
+      #expect(error.message == GatewayControlFeatures.attentionUpdateRequired)
+    }
+    // Nothing was sent, and the connection still serves other requests.
+    #expect(commands.withLock { $0.isEmpty })
+    #expect(try await gateway.listWorkspaces().isEmpty)
+    #expect(commands.withLock { $0 } == [.listWorkspaces])
   }
 
   private final class State: Sendable {

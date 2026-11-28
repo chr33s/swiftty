@@ -3,19 +3,21 @@ import ScreenProtocol
 import SwiftMuxProtocol
 import SwiftUI
 
-/// The attention inbox across this device's configured Macs (spec.inbox.md
-/// §3, §4). Program text is untrusted: shown verbatim as plain text,
-/// never as markup or a link. Opening an item goes through the link
-/// navigator, so the exact occurrence is checked and a held workspace
-/// asks for explicit takeover.
-struct AttentionInboxView: View {
+/// The one attention inbox: this device's configured Macs and, in the
+/// native Mac app, this Mac's own workspaces (spec.inbox.md §3.5, §3.6).
+/// Program text is untrusted: shown verbatim as plain text, never as
+/// markup or a link. Opening an item goes through a link navigator, so
+/// the exact occurrence is checked and a held workspace asks for explicit
+/// takeover.
+public struct AttentionInboxView: View {
   @Bindable
   var inbox: RoamingInboxModel
-  let model: RoamingAppModel
   @Environment(AttentionRouter.self)
   private var router: AttentionRouter?
 
-  var body: some View {
+  public init(inbox: RoamingInboxModel) { self.inbox = inbox }
+
+  public var body: some View {
     List {
       if inbox.entries.isEmpty {
         Text(emptyText).foregroundStyle(.secondary)
@@ -59,13 +61,7 @@ struct AttentionInboxView: View {
 
   @ViewBuilder
   private var hostProblems: some View {
-    let failures = model.hosts.compactMap {
-      host -> (id: UUID, name: String, reason: String)? in
-      if case let .failed(reason) = inbox.hostStates[host.id] {
-        return (host.id, host.nickname, reason)
-      }
-      return nil
-    }
+    let failures = inbox.hostProblems
     if !failures.isEmpty {
       Section(.localized("Unavailable")) {
         ForEach(failures, id: \.id) { failure in
@@ -88,7 +84,7 @@ private struct AttentionInboxRow: View {
     let item = entry.item
     let snoozed = item.isSnoozed(at: .now)
     Button {
-      router?.open(inbox.destination(for: entry))
+      inbox.open(entry, router: router)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
         HStack {

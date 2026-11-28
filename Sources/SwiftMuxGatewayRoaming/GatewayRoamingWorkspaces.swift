@@ -12,10 +12,9 @@ import TerminalHost
 /// The roaming host's view of a durable gateway: each roaming workspace is
 /// a guardian-supervised worker. Sessions drive their worker directly
 /// (`SMXRoamingMux`) with remote trust; workspace-wide requests go to each
-/// worker's local control client, which never holds a lease.
+/// gateway's lease-free worker control clients (`GatewayRuntime`).
 package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
   private let runtime: GatewayRuntime
-  private let controls = ControlClients()
   /// Session connections per workspace, dropped when its worker is replaced.
   private let sessions = Mutex<[WorkspaceID: [WeakMux]]>([:])
   package let instance: SwiftMuxProtocol.ServerInstanceID
@@ -66,10 +65,8 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
 
   package var pendingControlRequestCount: Int { 0 }
 
-  package func close() {
-    let controls = controls
-    Task { await controls.closeAll() }
-  }
+  /// The runtime owns the worker control clients and closes them.
+  package func close() {}
 
   // MARK: Workspaces
 
@@ -92,14 +89,11 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
     case let .endWorkspace(.id(workspace), _):
       do {
         try await runtime.endWorkspace(.id(workspace))
-        await controls.drop(workspace)
         return .success(.ok)
       } catch { return .failure(Self.muxError(error)) }
-    case let .inbox(query): return await inbox(query)
-    case let .locateAttention(reference): return await owner(reference, command)
-    case let .markSeen(reference): return await owner(reference, command)
-    case let .snooze(reference, _): return await owner(reference, command)
-    case let .markReviewed(reference): return await owner(reference, command)
+    case .inbox, .locateAttention, .markSeen, .snooze, .markReviewed:
+      // Attention lives with the worker that recorded it.
+      return await runtime.attentionControl(command)
     default:
       return .failure(
         MuxError(.invalidRequest, "not a roaming gateway request")
@@ -118,85 +112,7 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
     guard case .success = checked else { return false }
     // The worker ended its workspace; retire the worker process too.
     try? await runtime.endWorkspace(.id(workspace))
-    await controls.drop(workspace)
     return true
-  }
-
-  // MARK: Attention
-
-  /// Attention lives with the worker that recorded it, named by the
-  /// reference's service epoch. Every other worker would answer for an
-  /// item it does not hold (`missing`, or a no-op acknowledgement).
-  private func owner(
-    _ reference: AttentionReference,
-    _ command: MuxCommand
-  ) async -> MuxResult {
-    let epoch = reference.source.serviceEpoch
-    let workspaces = await runtime.summaries.map(\.id)
-    let servers = await withTaskGroup(
-      of: (WorkspaceID, SwiftMuxProtocol.ServerInstanceID?).self
-    ) { group in
-      for workspace in workspaces {
-        group.addTask { (workspace, await self.server(of: workspace)) }
-      }
-      var found: [WorkspaceID: SwiftMuxProtocol.ServerInstanceID] = [:]
-      for await (workspace, server) in group { found[workspace] = server }
-      return found
-    }
-    guard let workspace = servers.first(where: { $0.value == epoch })?.key
-    else {
-      if case .locateAttention = command {
-        return .success(.attention(AttentionLocation(availability: .missing)))
-      }
-      return .failure(MuxError(.notFound, "attention"))
-    }
-    return await execute(command, in: workspace)
-  }
-
-  /// One page across every worker's inbox, newest first, asked of all
-  /// workers at once. Paging across workers is not supported: the merged
-  /// page has no next cursor.
-  private func inbox(_ query: InboxQuery) async -> MuxResult {
-    var single = query
-    single.cursor = nil
-    let request = single
-    let workspaces = await runtime.summaries.map(\.id)
-    let pages = await withTaskGroup(of: InboxPage?.self) { group in
-      for workspace in workspaces {
-        group.addTask {
-          guard
-            case let .success(.inbox(page)) = await self.execute(
-              .inbox(request),
-              in: workspace
-            )
-          else { return nil }
-          return page
-        }
-      }
-      var pages: [InboxPage] = []
-      for await page in group { if let page { pages.append(page) } }
-      return pages
-    }
-    var items: [AttentionItem] = []
-    var counts = InboxCounts()
-    var revision: UInt64 = 0
-    for page in pages {
-      items += page.items
-      counts.needsYou += page.counts.needsYou
-      counts.results += page.counts.results
-      revision = max(revision, page.revision)
-    }
-    items.sort { $0.updatedAt > $1.updatedAt }
-    return .success(
-      .inbox(
-        InboxPage(
-          items: Array(items.prefix(max(query.limit, 1))),
-          counts: counts,
-          revision: revision,
-          nextCursor: nil
-        )
-      )
-    )
   }
 
   // MARK: Sessions
@@ -236,51 +152,19 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
     Task { _ = await self.execute(command, in: workspace) }
   }
 
-  /// The workspace's processes moved to another worker: clients of the
-  /// retired one reconnect (sessions reattach; control clients reopen).
+  /// The workspace's processes moved to another worker: sessions of the
+  /// retired one reattach (the runtime reopens its control clients).
   func workerReplaced(_ workspace: WorkspaceID) async {
-    await controls.drop(workspace)
     let replaced = sessions.withLock { $0.removeValue(forKey: workspace) }
     for mux in replaced ?? [] {
       mux.value?.invalidate("workspace moved to another worker")
     }
   }
 
-  // MARK: Control clients
-
-  private func server(
-    of workspace: WorkspaceID
-  ) async -> SwiftMuxProtocol.ServerInstanceID? {
-    guard let connection = try? await control(workspace) else { return nil }
-    return await connection.welcome?.server
-  }
-
-  private func control(_ workspace: WorkspaceID) async throws -> MuxConnection {
-    let runtime = runtime
-    return try await controls.connection(for: workspace) {
-      try await runtime.connectWorker(
-        for: workspace,
-        role: .observer,
-        frontend: .control,
-        transport: .local
-      )
-    }
-  }
-
   private func execute(
     _ command: MuxCommand,
     in workspace: WorkspaceID
-  ) async -> MuxResult {
-    do {
-      let connection = try await control(workspace)
-      do { return .success(try await connection.execute(command)) } catch {
-        if (error as? MuxError)?.code == .connectionLost {
-          await controls.drop(workspace)
-        }
-        return .failure(Self.muxError(error))
-      }
-    } catch { return .failure(Self.muxError(error)) }
-  }
+  ) async -> MuxResult { await runtime.workerControl(command, in: workspace) }
 
   private static func muxError(_ error: any Error) -> MuxError {
     (error as? MuxError) ?? MuxError(.connectionLost, "\(error)")
@@ -301,32 +185,4 @@ private struct WeakMux: Sendable {
   }
 }
 
-/// One lease-free control client per worker, opened on first use.
-private actor ControlClients {
-  private var clients: [WorkspaceID: MuxConnection] = [:]
-
-  func connection(
-    for workspace: WorkspaceID,
-    open: @Sendable () async throws -> MuxConnection
-  ) async throws -> MuxConnection {
-    if let client = clients[workspace] { return client }
-    let client = try await open()
-    if let raced = clients[workspace] {
-      await client.close()
-      return raced
-    }
-    clients[workspace] = client
-    return client
-  }
-
-  func drop(_ workspace: WorkspaceID) async {
-    await clients.removeValue(forKey: workspace)?.close()
-  }
-
-  func closeAll() async {
-    let all = clients.values
-    clients = [:]
-    for client in all { await client.close() }
-  }
-}
 #endif

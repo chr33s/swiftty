@@ -13,7 +13,7 @@ func gatewayCommand(service: String) async -> Never {
     options = parseArguments(values: ["-s", "-c"], flags: ["-d"]).options
   case "attach", "a", "end", "kill":
     options = parseArguments(values: ["-t"]).options
-  case "", "list", "ls", "status":
+  case "", "list", "ls", "status", "inbox":
     validateArguments();
     options = [:]
   case "restore":
@@ -64,6 +64,7 @@ func gatewayCommand(service: String) async -> Never {
           )
         }
       case "end", "kill": try await control.endWorkspace(selector)
+      case "inbox": try await gatewayInbox(control)
       case "restore":
         let id = try await gatewayRestore(
           control,
@@ -112,6 +113,43 @@ func gatewayCommand(service: String) async -> Never {
       throw error
     }
   } catch { fail("gateway \(service): \(error)", code: 69) }
+}
+
+/// This Mac's attention inbox across every workspace (spec.inbox.md §3.7),
+/// each item resolved through the gateway as a link to it would be.
+/// Program text is untrusted: printed sanitized, as plain text.
+private func gatewayInbox(_ control: MuxGatewayConnection) async throws {
+  var items: [AttentionItem] = []
+  for section in [InboxQuery.Section.needsYou, .results] {
+    guard
+      case let .inbox(page) = try await control.attention(
+        .inbox(InboxQuery(section: section))
+      )
+    else { throw MuxError(.invalidRequest, "unexpected inbox reply") }
+    items += page.items
+  }
+  if items.isEmpty { print("nothing needs you") }
+  for item in items {
+    let reference = AttentionReference(
+      source: item.source,
+      occurrence: item.occurrence
+    )
+    guard
+      case let .location(location) = try await control.attention(
+        .locate(reference)
+      )
+    else { throw MuxError(.invalidRequest, "unexpected locate reply") }
+    let text = [item.status.app, item.status.title, item.status.message]
+      .compactMap { $0.map { DisplayText.sanitize($0, limit: 120) } }
+      .filter { !$0.isEmpty }.joined(separator: " — ")
+    let place =
+      location.workspace.map {
+        "workspace \($0) pane \(location.pane.map(\.description) ?? "?")"
+      } ?? "no workspace"
+    print(
+      "\(item.category.rawValue) \(item.occurrence): \(location.availability.rawValue), \(place)\(text.isEmpty ? "" : ": \(text)")"
+    )
+  }
 }
 
 private func gatewayCreate(

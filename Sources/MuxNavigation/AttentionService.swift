@@ -76,6 +76,14 @@ public enum AttentionServiceError: Error, Sendable, Equatable {
 public protocol AttentionService: Sendable {
   /// The service instance this connection authenticated to.
   func serviceEpoch() async throws(AttentionServiceError) -> ServerInstanceID
+  /// The instance that would answer for `reference` (step 3). A service
+  /// with one instance answers `serviceEpoch()`; a gateway routing to one
+  /// worker per workspace answers the reference's own epoch, because it
+  /// sends the reference only to the worker of that epoch (and reports
+  /// `missing` when none has it).
+  func serviceEpoch(
+    for reference: AttentionReference
+  ) async throws(AttentionServiceError) -> ServerInstanceID
   /// Reads an occurrence without taking an interactive lease.
   func locate(
     _ reference: AttentionReference
@@ -95,6 +103,32 @@ public protocol AttentionService: Sendable {
     _ reference: AttentionReference
   ) async throws(AttentionServiceError)
   func close() async
+}
+
+extension AttentionService {
+  public func serviceEpoch(
+    for reference: AttentionReference
+  ) async throws(AttentionServiceError) -> ServerInstanceID {
+    try await serviceEpoch()
+  }
+}
+
+/// An attention service that also lists and acknowledges its inbox, all
+/// without a lease. A page may hold items of several service instances
+/// (a gateway's workers); each item's reference names its own.
+public protocol AttentionInboxService: AttentionService {
+  func inbox(
+    _ query: InboxQuery
+  ) async throws(AttentionServiceError) -> InboxPage
+  /// Nil `until` clears the snooze.
+  func snooze(
+    _ reference: AttentionReference,
+    until: Date?
+  ) async throws(AttentionServiceError)
+  /// Failures and results only; a request is refused.
+  func markReviewed(
+    _ reference: AttentionReference
+  ) async throws(AttentionServiceError)
 }
 
 /// Authenticates to a configured host (local XPC or remote SSH/RST).

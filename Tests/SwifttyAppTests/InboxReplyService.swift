@@ -75,17 +75,18 @@ final class InboxReplyService: Sendable {
   func script(revision: UInt64, cursor: String? = nil, holdNext: Bool = false) {
     state.withLock {
       $0.pages = Dictionary(
-        uniqueKeysWithValues: MuxInboxModel.sections.map { section in
-          (
-            section,
-            InboxPage(
-              items: [],
-              counts: .init(),
-              revision: revision,
-              nextCursor: section == .needsYou ? cursor : nil
+        uniqueKeysWithValues: [InboxQuery.Section.needsYou, .results]
+          .map { section in
+            (
+              section,
+              InboxPage(
+                items: [],
+                counts: .init(),
+                revision: revision,
+                nextCursor: section == .needsYou ? cursor : nil
+              )
             )
-          )
-        }
+          }
       )
       $0.holdNext = holdNext
     }
@@ -327,4 +328,12 @@ final class InboxReplyService: Sendable {
     }
   }
   deinit { listener.cancel() }
+}
+
+extension MuxWorkspaceController {
+  /// One lease-free request on this window's connection, as a barrier
+  /// (a failure, after detach, is expected and ignored).
+  func roundTrip() async {
+    _ = try? await connection.execute(.inbox(InboxQuery()))
+  }
 }

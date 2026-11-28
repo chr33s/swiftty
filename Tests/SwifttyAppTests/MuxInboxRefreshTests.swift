@@ -52,7 +52,7 @@ struct MuxInboxRefreshTests {
       connection: connection
     )
     defer { controller.close() }
-    await controller.reloadInbox()
+    await controller.roundTrip()
     let item = service.attentionItem(workspace: WorkspaceID())
     service.state.withLock {
       $0.attentionLocation = .init(
@@ -68,7 +68,7 @@ struct MuxInboxRefreshTests {
       notices.append(message);
       return false
     }
-    controller.openAttention(item)
+    controller.confirmTakeover(item.workspace, moved: false) { _ in }
     try #require(
       await until { service.state.withLock { $0.workspaceLookup != nil } }
     )
@@ -96,8 +96,7 @@ struct MuxInboxRefreshTests {
       return
     }
     let error = respond ? MuxError(.notFound) : MuxError(.connectionLost)
-    #expect(controller.inboxMessage == MuxInboxModel.describe(error))
-    #expect(notices == [MuxInboxModel.describe(error)])
+    #expect(notices == [MuxWorkspaceController.describeFailure(error)])
     if !respond {
       // Caller timeout must retain the on-wire reservation until its reply.
       #expect(await connection.pendingCommandCountForTesting == 1)
@@ -109,9 +108,12 @@ struct MuxInboxRefreshTests {
     { try await Task.sleep(for: .milliseconds(10)) }
     #expect(await connection.pendingCommandCountForTesting == 0)
     #expect(notices.count == 1)
+    // The window's connection still answers lease-free metadata.
     service.script(revision: 9)
-    await controller.reloadInbox()
-    #expect(controller.inbox.revision == 9)
+    guard
+      case let .inbox(page) = try await connection.execute(.inbox(InboxQuery()))
+    else { throw MuxError(.invalidRequest, "missing inbox page") }
+    #expect(page.revision == 9)
     #expect(controller.holdsLease)
     await controller.detach()
   }
@@ -132,7 +134,7 @@ struct MuxInboxRefreshTests {
       connection: connection
     )
     defer { controller.close() }
-    await controller.reloadInbox()
+    await controller.roundTrip()
     let item = service.attentionItem(workspace: WorkspaceID())
     service.state.withLock {
       $0.attentionLocation = .init(
@@ -148,7 +150,7 @@ struct MuxInboxRefreshTests {
       notices.append(message);
       return false
     }
-    controller.openAttention(item)
+    controller.confirmTakeover(item.workspace, moved: false) { _ in }
     try #require(
       await until { service.state.withLock { $0.workspaceLookup != nil } }
     )
@@ -169,8 +171,7 @@ struct MuxInboxRefreshTests {
       unexpected
       ? MuxError(.invalidRequest, "unexpected workspace-list reply")
       : MuxError(.notFound)
-    #expect(controller.inboxMessage == MuxInboxModel.describe(error))
-    #expect(notices == [MuxInboxModel.describe(error)])
+    #expect(notices == [MuxWorkspaceController.describeFailure(error)])
     #expect(controller.holdsLease)
     await controller.detach()
   }
@@ -602,7 +603,7 @@ struct MuxInboxRefreshTests {
         )
       )
     )
-    #expect(await until { controller.inbox.revision == 7 })
+    #expect(await until { controller.inboxRevision == 7 })
     if inputFinished && pasteFinished {
       service.state.withLock { $0.acknowledgeInputs = true }
       _ = try await connection.execute(
@@ -712,7 +713,7 @@ struct MuxInboxRefreshTests {
     }
     controller.layoutView.frame = NSRect(x: 0, y: 0, width: 900, height: 600)
     try await controller.revealAttention(pane: PaneID(), tab: nil)
-    await controller.reloadInbox()
+    await controller.roundTrip()
     service.state.withLock { $0.holdNextTab = true }
     controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
@@ -785,10 +786,10 @@ struct MuxInboxRefreshTests {
     }
     view.frame = NSRect(x: 0, y: 0, width: 500, height: 250)
     controller.geometryChanged()
-    await controller.reloadInbox()
+    await controller.roundTrip()
     view.frame = NSRect(x: 0, y: 0, width: 700, height: 400)
     controller.geometryChanged()
-    await controller.reloadInbox()
+    await controller.roundTrip()
     let latest = view.gridSize
     #expect(service.state.withLock { $0.geometry.count } == previousCount)
     service.releaseTab()
@@ -810,7 +811,7 @@ struct MuxInboxRefreshTests {
     #expect(final.columns == latest.columns)
     #expect(final.rows == latest.rows)
     controller.geometryChanged()
-    await controller.reloadInbox()
+    await controller.roundTrip()
     try await controller.revealAttention(pane: PaneID(), tab: nil)
     #expect(service.state.withLock { $0.geometry.count } == previousCount + 1)
     await controller.detach()
@@ -899,7 +900,7 @@ struct MuxInboxRefreshTests {
         )
       )
     )
-    #expect(await until { controller.inbox.revision == 7 })
+    #expect(await until { controller.inboxRevision == 7 })
     await controller.detach()
   }
 
@@ -950,7 +951,7 @@ struct MuxInboxRefreshTests {
         )
       )
     )
-    try #require(await until { controller.inbox.revision == 12 })
+    try #require(await until { controller.inboxRevision == 12 })
     #expect(controller.window?.title == notice)
     #expect(controller.tabStrip.buttons.first?.item?.title == label)
     #expect(!controller.holdsLease)
@@ -1027,7 +1028,7 @@ struct MuxInboxRefreshTests {
         )
       )
     )
-    try #require(await until { controller.inbox.revision == 14 })
+    try #require(await until { controller.inboxRevision == 14 })
     if detached {
       #expect(controller.activity.isEmpty)
       #expect(controller.window?.subtitle == subtitle)

@@ -1,599 +1,92 @@
 import AppKit
 import MuxNavigation
 import MuxNavigationSMX
+import RoamingApp
+import RoamingStore
 import SwiftMuxClient
 import SwiftMuxProtocol
+import SwiftMuxXPC
 @testable import Swiftty
 import SwifttyCore
 import Testing
 import TestSupport
 
-/// The native attention inbox: toolbar badge, popover rows, seen versus
-/// resolved, and review of results (spec.inbox.md §3; acceptance 15).
+/// The workspace window's attention inbox: the app's one inbox
+/// (`AppInbox`) in its toolbar, and opening a pane through the link
+/// navigator, including in a window detached by a takeover
+/// (spec.inbox.md §3.5, §4).
 extension MuxNativeTests {
-  @Test(arguments: ["reset", "append", "update"])
-  func `removal history overflow never resurrects an old occurrence`(
-    _ delivery: String
-  ) {
-    let source = AttentionSource(
-      serviceEpoch: ServerInstanceID(),
-      pane: PaneID(),
-      terminalEpoch: TerminalEpochID(),
-      recordPath: "",
-      recordIncarnation: 1
-    )
-    let item = AttentionItem(
-      occurrence: OccurrenceID(),
-      source: source,
-      workspace: WorkspaceID(),
-      tab: nil,
-      category: .needsYou,
-      resolution: .open,
-      status: AttentionStatus(
-        source: source,
-        state: .blocked,
-        updatedAt: Date()
-      ),
-      createdAt: Date(),
-      updatedAt: Date(),
-      revision: 1
-    )
-    let old = InboxPage(
-      items: [item],
-      counts: InboxCounts(needsYou: 1),
-      revision: 1,
-      nextCursor: "old"
-    )
-    var model = MuxInboxModel()
-    model.reset([.needsYou: old])
-    _ = model.apply(
-      InboxUpdate(
-        revision: 2,
-        counts: InboxCounts(),
-        changed: [],
-        removed: [item.occurrence]
-      )
-    )
-    for index in 0 ..< MuxInboxModel.tombstoneLimit {
-      _ = model.apply(
-        InboxUpdate(
-          revision: UInt64(index + 3),
-          counts: InboxCounts(),
-          changed: [],
-          removed: [OccurrenceID()]
-        )
-      )
-    }
-    switch delivery {
-    case "reset": model.reset([.needsYou: old])
-    case "append": model.append(old, section: .needsYou)
-    default:
-      _ = model.apply(
-        InboxUpdate(
-          revision: 1,
-          counts: old.counts,
-          changed: [item],
-          removed: []
-        )
-      )
-    }
-    #expect(model.items.isEmpty)
-    #expect(model.counts == InboxCounts())
-    // A current authoritative page can still adopt the occurrence.
-    let fresh = InboxPage(
-      items: [item],
-      counts: old.counts,
-      revision: UInt64(MuxInboxModel.tombstoneLimit + 3),
-      nextCursor: nil
-    )
-    model.reset([.needsYou: fresh])
-    #expect(model.items[item.occurrence] == item)
-    #expect(model.counts == old.counts)
-  }
-
   static func osc(_ body: String) -> String {
     "printf '\\033]7501;\(body)\\007'\r"
   }
 
-  @Test(.enabled(if: hasMetal))
-  func `inbox badge, open marks seen and review clears results`() async throws {
-    let f = try await open()
-    defer { f.controller.close() }
-    let c = f.controller
-    let pane = try #require(c.activePane)
-    c.send(
-      .text(Self.osc("state=blocked:kind=question:app=tool:msg=T2s/")),
-      to: pane
-    )
-    let request = try await waitForRequest(in: c, from: pane)
-    #expect(c.workspaceToolbar.item.badge == .count(1))
-    #expect(MuxInboxModel.text(request).heading == "Needs an answer: tool")
-    #expect(MuxInboxModel.text(request).detail == "Ok?")
-
-    // Opening marks seen; it stays a request (acceptance 15).
-    c.openAttention(request)
-    #expect(await until { c.inbox.sorted.first?.seen == true })
-    #expect(c.inbox.counts.needsYou == 1)
-    #expect(c.activePane == pane)
-
-    // The program moving on resolves it; a result is kept for review.
-    c.send(.text(Self.osc("state=working")), to: pane)
-    c.send(.text(Self.osc("state=done:msg=ZmluaXNoZWQ=")), to: pane)
-    #expect(
-      await until { c.inbox.counts == InboxCounts(needsYou: 0, results: 1) }
-    )
-    #expect(c.workspaceToolbar.item.badge == nil)
-    c.toggleInbox()
-    let result = try #require(c.inbox.sorted.first)
-    #expect(result.category == .result)
-    c.markReviewed(result)
-    #expect(await until { c.inbox.items.isEmpty })
-    // Counts arrive with the service's coalesced update, after the item
-    // leaves the local list.
-    #expect(await until { c.inbox.counts == InboxCounts() })
-  }
-
-  @Test
-  func `inbox model drops stale deltas and closed items`() {
-    let source = AttentionSource(
-      serviceEpoch: ServerInstanceID(),
-      pane: PaneID(),
-      terminalEpoch: TerminalEpochID(),
-      recordPath: "",
-      recordIncarnation: 1
-    )
-    let occurrence = OccurrenceID()
-    func item(
-      _ revision: UInt64,
-      _ resolution: AttentionResolution
-    ) -> AttentionItem {
-      AttentionItem(
-        occurrence: occurrence,
-        source: source,
-        workspace: WorkspaceID(),
-        tab: nil,
-        category: .needsYou,
-        resolution: resolution,
-        status: AttentionStatus(
-          source: source,
-          state: .blocked,
-          message: "\u{202E}evil\u{1B}[31m",
-          updatedAt: Date()
-        ),
-        createdAt: Date(),
-        updatedAt: Date(),
-        revision: revision
-      )
+  /// A stub of this Mac's gateway inbox: one waiting request.
+  struct StubLocalInbox: AttentionInboxService, AttentionServiceConnector {
+    let item: AttentionItem?
+    func connect(
+      to host: NavigationHost
+    ) async throws(AttentionServiceError) -> any AttentionService { self }
+    func serviceEpoch() async throws(AttentionServiceError) -> ServerInstanceID
+    { item?.source.serviceEpoch ?? ServerInstanceID() }
+    func locate(
+      _ reference: AttentionReference
+    ) async throws(AttentionServiceError) -> AttentionLocation {
+      AttentionLocation(availability: .missing)
     }
-    var model = MuxInboxModel()
-    let first = model.apply(
-      InboxUpdate(
-        revision: 2,
-        counts: InboxCounts(needsYou: 1),
-        changed: [item(2, .open)],
-        removed: []
-      )
-    )
-    #expect(!first)
-    #expect(model.items.count == 1)
-    // Program text is sanitized: no bidi overrides or escapes.
-    #expect(MuxInboxModel.text(item(2, .open)).detail == "evil[31m")
-    // An older delta never overwrites a newer item.
-    _ = model.apply(
-      InboxUpdate(
+    func leaseState(
+      of workspace: WorkspaceID
+    ) async throws(AttentionServiceError) -> LeaseState { throw .notFound }
+    func open(
+      _ target: PaneTarget,
+      takeover expectedLease: UInt64?
+    ) async throws(AttentionServiceError) {}
+    func markSeen(
+      _ reference: AttentionReference
+    ) async throws(AttentionServiceError) {}
+    func inbox(
+      _ query: InboxQuery
+    ) async throws(AttentionServiceError) -> InboxPage {
+      let listed = query.section == .needsYou ? [item].compactMap { $0 } : []
+      return InboxPage(
+        items: listed,
+        counts: InboxCounts(needsYou: item == nil ? 0 : 1),
         revision: 1,
-        counts: InboxCounts(),
-        changed: [item(1, .resolved)],
-        removed: []
-      )
-    )
-    #expect(model.items.count == 1)
-    #expect(model.counts.needsYou == 1)
-    _ = model.apply(
-      InboxUpdate(
-        revision: 3,
-        counts: InboxCounts(),
-        changed: [item(3, .resolved)],
-        removed: []
-      )
-    )
-    #expect(model.items.isEmpty)
-    let resync = model.apply(
-      InboxUpdate(
-        revision: 4,
-        counts: InboxCounts(),
-        changed: [],
-        removed: [],
-        resync: true
-      )
-    )
-    #expect(resync)
-  }
-
-  @Test(.enabled(if: hasMetal))
-  func `snooze hides a request from the badge until unsnoozed`() async throws {
-    let f = try await open()
-    defer { f.controller.close() }
-    let c = f.controller
-    let pane = try #require(c.activePane)
-    c.send(.text(Self.osc("state=blocked:kind=permission:app=tool")), to: pane)
-    let request = try await waitForRequest(in: c, from: pane)
-    #expect(MuxInboxModel.canSnooze(request))
-    #expect(MuxInboxModel.snoozeText(request, at: Date()) == nil)
-
-    c.snooze(request, until: Date().addingTimeInterval(3600))
-    #expect(
-      await until {
-        c.inbox.counts.needsYou == 0
-          && c.inbox.sorted.first?.snoozedUntil != nil
-      }
-    )
-    #expect(c.workspaceToolbar.item.badge == nil)
-    let snoozed = try #require(c.inbox.sorted.first)
-    #expect(
-      MuxInboxModel.snoozeText(snoozed, at: Date())?.hasPrefix("Snoozed until ")
-        == true
-    )
-
-    c.snooze(snoozed, until: nil)
-    #expect(
-      await until {
-        c.inbox.counts.needsYou == 1
-          && c.inbox.sorted.first?.snoozedUntil == nil
-      }
-    )
-    #expect(c.inboxMessage == nil)
-  }
-
-  @Test(.enabled(if: hasMetal))
-  func `stale and missing items are reported and the list reread`() async throws
-  {
-    let f = try await open()
-    defer { f.controller.close() }
-    let c = f.controller
-    var told: [String] = []
-    c.confirmDestructive = { message in
-      told.append(message)
-      return false
-    }
-    let pane = try #require(c.activePane)
-    c.send(.text(Self.osc("state=blocked:kind=question:app=tool")), to: pane)
-    let request = try await waitForRequest(in: c, from: pane)
-    c.send(.text(Self.osc("state=working")), to: pane)
-    #expect(await until { c.inbox.items.isEmpty })
-
-    // A request the program already resolved: stale, never snoozed.
-    c.snooze(request, until: Date().addingTimeInterval(900))
-    #expect(await until { told.count == 1 })
-    #expect(told.first == "The program has already moved on from this request.")
-    #expect(c.inboxMessage == told.first)
-
-    // An occurrence the service never had: missing.
-    var unknown = request
-    unknown.occurrence = OccurrenceID()
-    unknown.category = .result
-    c.markReviewed(unknown)
-    #expect(await until { told.count == 2 })
-    #expect(told.last == "This item is no longer available.")
-
-    // Opening it reports the same, without touching any pane.
-    c.openAttention(unknown)
-    #expect(await until { told.count == 3 })
-    #expect(told.last == "This item is no longer available.")
-    #expect(c.activePane == pane)
-
-    // While the popover is open, failures appear inline, not as alerts.
-    c.toggleInbox()
-    let view = try #require(c.inboxView)
-    #expect(
-      view.messageLabel.stringValue == "This item is no longer available."
-    )
-    c.snooze(request, until: Date().addingTimeInterval(900))
-    #expect(
-      await until {
-        view.messageLabel.stringValue
-          == "The program has already moved on from this request."
-      }
-    )
-    #expect(view.messageLabel.superview != nil)
-    #expect(told.count == 3)
-    c.toggleInbox()
-  }
-
-  @Test(.enabled(if: hasMetal))
-  func `load more reads the pages beyond the first`() async throws {
-    let f = try await open()
-    defer { f.controller.close() }
-    let c = f.controller
-    c.inboxPageLimit = 2
-    let pane = try #require(c.activePane)
-    for id in ["a", "b", "c"] {
-      c.send(
-        .text(Self.osc("id=\(id):state=blocked:kind=question:app=\(id)")),
-        to: pane
+        nextCursor: nil
       )
     }
-    #expect(await until { c.inbox.counts.needsYou == 3 })
-    // Items held before the reload depend on whether the window's first
-    // page load (two rows) ran before or after the reports; the reload
-    // below is the deterministic start.
-    await c.reloadInbox()
-    #expect(c.inbox.items.count == 2)
-    #expect(c.inbox.hasMore)
-    await c.loadMoreInbox()
-    #expect(c.inbox.items.count == 3)
-    #expect(!c.inbox.hasMore)
-    #expect(c.inboxMessage == nil)
+    func snooze(
+      _ reference: AttentionReference,
+      until: Date?
+    ) async throws(AttentionServiceError) {}
+    func markReviewed(
+      _ reference: AttentionReference
+    ) async throws(AttentionServiceError) {}
+    func close() async {}
   }
 
   @Test(.enabled(if: hasMetal))
-  func `opening a workspace held elsewhere asks again when control moves`()
-    async throws
-  {
+  func `the workspace inbox shows the app's one inbox`() async throws {
     try await withFixture { f in
       let c = f.controller
-      let other = try await MuxConnection.connect(
-        endpoint: f.endpoint,
-        frontend: .native
+      let pane = try #require(c.activePane)
+      c.send(
+        .text(Self.osc("state=blocked:kind=question:app=tool:msg=T2s/")),
+        to: pane
       )
-      try await RuntimeFixture.withCleanup {
-        let launch = LaunchSpec(
-          command: ["/bin/sh"],
-          workingDirectory: "/tmp",
-          environment: [
-            "PATH": "/usr/bin:/bin", "PS1": "$ ",
-            "HOME": NSTemporaryDirectory(),
-          ]
-        )
-        guard
-          case let .created(created) = try await other.execute(
-            .newWorkspace(NewWorkspaceRequest(launch: launch))
-          ),
-          case let .attached(_, ws) = try await other.execute(
-            .attach(AttachRequest(.id(created.id)))
-          ), let pane = ws.activeTabSnapshot?.activePane
-        else {
-          Issue.record("no second workspace")
-          return
-        }
-        await other.post(
-          .text(Self.osc("state=blocked:kind=question:app=far")),
-          to: pane
-        )
-        #expect(
-          await until { c.inbox.sorted.contains { $0.workspace == ws.id } }
-        )
-        let item = try #require(c.inbox.sorted.first { $0.workspace == ws.id })
-
-        // The holder reattaches while the user decides: the first takeover
-        // is refused as stale and the user is asked again.
-        // `other` stands in for another device in use: always asked.
-        c.decideTakeControl = { .ask($0.leaseGeneration) }
-        var asked: [String] = []
-        c.confirmDestructive = { message in
-          asked.append(message)
-          if asked.count == 1 {
-            _ = try? await other.execute(.detach)
-            _ = try? await other.execute(.attach(AttachRequest(.id(ws.id))))
-          }
-          return true
-        }
-        c.openAttention(item)
-        #expect(await until { c.workspace?.id == ws.id })
-        #expect(asked.count == 2)
-        #expect(asked.first?.hasPrefix("Take control of workspace") == true)
-        #expect(asked.last?.contains("changed while you were deciding") == true)
-        #expect(await until { c.activePane == pane })
-      } cleanup: {
-        await other.close()
-      }
+      let item = try await waitForRequest(at: f.endpoint, from: pane)
+      let host = NavigationHost(id: UUID(), name: "This Mac")
+      let app = makeStubAppInbox(item, host: host)
+      app.adopt(c)
+      #expect(c.appInbox === app)
+      #expect(c.workspaceToolbar.item.badge == nil)
+      app.start()
+      #expect(await until { c.workspaceToolbar.item.badge == .count(1) })
+      #expect(app.inbox.entries.map(\.item) == [item])
+      #expect(app.inbox.entries.first?.host == host)
+      // A worker's update rereads this Mac's inbox.
+      app.localChanged()
+      #expect(await until { app.inbox.refreshedAt != nil })
     }
-  }
-
-  @Test
-  func `snooze choices, wording and paging cursors`() throws {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
-    let now = try #require(
-      calendar.date(
-        from: DateComponents(
-          year: 2026,
-          month: 10,
-          day: 10,
-          hour: 14,
-          minute: 30
-        )
-      )
-    )
-    let choices = MuxInboxModel.snoozeChoices(at: now, calendar: calendar)
-    #expect(
-      choices.map(\.title) == ["15 Minutes", "1 Hour", "Tomorrow at 9:00"]
-    )
-    #expect(choices[0].until == now.addingTimeInterval(900))
-    #expect(choices[1].until == now.addingTimeInterval(3600))
-    #expect(
-      choices[2].until
-        == calendar.date(
-          from: DateComponents(year: 2026, month: 10, day: 11, hour: 9)
-        )
-    )
-
-    #expect(
-      MuxInboxModel.describe(MuxError(.staleRevision))
-        .contains("changed while you were deciding")
-    )
-    #expect(
-      MuxInboxModel.describe(MuxError(.leaseHeld))
-        .hasPrefix("Another window or device controls this workspace.")
-    )
-    #expect(
-      MuxInboxModel.describe(MuxError(.invalidRequest, "inbox cursor"))
-        == "SwiftMux refused the request: inbox cursor"
-    )
-    #expect(MuxInboxModel.describe(.available) == nil)
-    #expect(MuxInboxModel.describe(.paneExited) == nil)
-    #expect(MuxInboxModel.describe(.stale) != nil)
-
-    let source = AttentionSource(
-      serviceEpoch: ServerInstanceID(),
-      pane: PaneID(),
-      terminalEpoch: TerminalEpochID(),
-      recordPath: "",
-      recordIncarnation: 1
-    )
-    func item(snoozed: Date?, created: Date) -> AttentionItem {
-      AttentionItem(
-        occurrence: OccurrenceID(),
-        source: source,
-        workspace: WorkspaceID(),
-        tab: nil,
-        category: .needsYou,
-        resolution: .open,
-        status: AttentionStatus(
-          source: source,
-          state: .blocked,
-          updatedAt: created
-        ),
-        createdAt: created,
-        updatedAt: created,
-        snoozedUntil: snoozed,
-        revision: 1
-      )
-    }
-    // The snoozed request is the newer one, yet sorts last.
-    let later = item(snoozed: now.addingTimeInterval(3600), created: now)
-    let waiting = item(snoozed: nil, created: now.addingTimeInterval(-60))
-    #expect(MuxInboxModel.snoozeText(waiting, at: now) == nil)
-    #expect(
-      MuxInboxModel.snoozeText(later, at: now, calendar: calendar)?
-        .hasPrefix("Snoozed until ") == true
-    )
-    #expect(
-      MuxInboxModel.snoozeText(later, at: now.addingTimeInterval(7200)) == nil
-    )
-
-    var model = MuxInboxModel()
-    model.reset([
-      .needsYou: InboxPage(
-        items: [later],
-        counts: InboxCounts(needsYou: 1),
-        revision: 1,
-        nextCursor: "next"
-      ),
-      .results: InboxPage(
-        items: [],
-        counts: InboxCounts(needsYou: 1),
-        revision: 1,
-        nextCursor: nil
-      ),
-    ])
-    #expect(model.hasMore)
-    #expect(model.cursors == [.needsYou: "next"])
-    model.append(
-      InboxPage(
-        items: [waiting],
-        counts: InboxCounts(needsYou: 1),
-        revision: 1,
-        nextCursor: nil
-      ),
-      section: .needsYou
-    )
-    #expect(!model.hasMore)
-    #expect(
-      model.sorted(at: now).map(\.occurrence) == [
-        waiting.occurrence, later.occurrence,
-      ]
-    )
-    model.forget(waiting.occurrence)
-    #expect(model.items.count == 1)
-  }
-
-  @Test
-  func `a page read before a removal never resurrects the item`() {
-    let source = AttentionSource(
-      serviceEpoch: ServerInstanceID(),
-      pane: PaneID(),
-      terminalEpoch: TerminalEpochID(),
-      recordPath: "",
-      recordIncarnation: 1
-    )
-    func item(
-      _ occurrence: OccurrenceID,
-      _ revision: UInt64,
-      _ resolution: AttentionResolution = .open
-    ) -> AttentionItem {
-      AttentionItem(
-        occurrence: occurrence,
-        source: source,
-        workspace: WorkspaceID(),
-        tab: nil,
-        category: .needsYou,
-        resolution: resolution,
-        status: AttentionStatus(
-          source: source,
-          state: .blocked,
-          updatedAt: Date()
-        ),
-        createdAt: Date(),
-        updatedAt: Date(),
-        revision: revision
-      )
-    }
-    func page(_ items: [AttentionItem], at revision: UInt64) -> InboxPage {
-      InboxPage(
-        items: items,
-        counts: InboxCounts(needsYou: items.count),
-        revision: revision,
-        nextCursor: nil
-      )
-    }
-    let removed = OccurrenceID()
-    let resolved = OccurrenceID()
-    let kept = OccurrenceID()
-    var model = MuxInboxModel()
-    _ = model.apply(
-      InboxUpdate(
-        revision: 2,
-        counts: InboxCounts(needsYou: 3),
-        changed: [item(removed, 2), item(resolved, 2), item(kept, 2)],
-        removed: []
-      )
-    )
-    #expect(model.items.count == 3)
-    // Revision 3 removes one item and resolves another…
-    _ = model.apply(
-      InboxUpdate(
-        revision: 3,
-        counts: InboxCounts(needsYou: 1),
-        changed: [item(resolved, 3, .resolved)],
-        removed: [removed]
-      )
-    )
-    #expect(Set(model.items.keys) == [kept])
-    // …then pages read at revision 2 arrive: neither comes back.
-    let stale = page(
-      [item(removed, 2), item(resolved, 2), item(kept, 2)],
-      at: 2
-    )
-    model.reset([.needsYou: stale, .results: page([], at: 2)])
-    #expect(Set(model.items.keys) == [kept])
-    #expect(model.counts.needsYou == 1)
-    model.append(stale, section: .needsYou)
-    #expect(Set(model.items.keys) == [kept])
-    // An item older than the one held never replaces it.
-    _ = model.apply(
-      InboxUpdate(
-        revision: 4,
-        counts: InboxCounts(needsYou: 1),
-        changed: [item(kept, 5)],
-        removed: []
-      )
-    )
-    model.append(page([item(kept, 4, .resolved)], at: 4), section: .needsYou)
-    #expect(model.items[kept]?.revision == 5)
-    // A page read after the removal is authoritative again.
-    model.reset([.needsYou: page([item(removed, 6)], at: 6)])
-    #expect(model.items[removed] != nil)
   }
 
   @Test(.enabled(if: hasMetal))
@@ -627,16 +120,9 @@ extension MuxNativeTests {
           Issue.record("no second workspace")
           return
         }
-        await other.post(
-          .text(Self.osc("state=blocked:kind=question:app=far")),
-          to: pane
-        )
-        #expect(
-          await until { c.inbox.sorted.contains { $0.workspace == ws.id } }
-        )
-        let item = try #require(c.inbox.sorted.first { $0.workspace == ws.id })
+        _ = pane
         _ = try await other.execute(.detach)
-        c.openAttention(item)
+        c.command(.switchWorkspace(.id(ws.id)))
         #expect(await until { c.workspace?.id == ws.id })
         #expect(c.attachedWorkspace == ws.id)
 
@@ -717,7 +203,6 @@ extension MuxNativeTests {
       }
     }
   }
-
   /// A window on workspace W with an open request, then detached because
   /// `phone` took W over: the window still shows W but holds no lease.
   struct DetachedFixture {
@@ -728,19 +213,29 @@ extension MuxNativeTests {
     let host = NavigationHost(id: UUID(), name: "This Mac")
   }
 
-  /// Counts may arrive on a resync before the asynchronous page reload.
-  /// Capture the request in the same observation that proves readiness.
+  /// Reads the service's inbox (as the gateway would) until `pane`'s
+  /// request is listed.
   private func waitForRequest(
-    in controller: MuxWorkspaceController,
+    at endpoint: SMXEndpoint,
     from pane: PaneID
   ) async throws -> AttentionItem {
+    let metadata = try await MuxConnection.connect(
+      endpoint: endpoint,
+      frontend: .native
+    )
+    defer { Task { await metadata.close() } }
     var readyItem: AttentionItem?
     try #require(
       await until {
-        readyItem = controller.inbox.sorted.first {
+        guard
+          case let .inbox(page)? = try? await metadata.execute(
+            .inbox(InboxQuery(section: .needsYou))
+          )
+        else { return false }
+        readyItem = page.items.first {
           $0.source.pane == pane && $0.category == .needsYou
         }
-        return controller.inbox.counts.needsYou == 1 && readyItem != nil
+        return readyItem != nil
       }
     )
     return try #require(readyItem)
@@ -753,7 +248,7 @@ extension MuxNativeTests {
     do {
       let pane = try #require(c.activePane)
       c.send(.text(Self.osc("state=blocked:kind=question:app=tool")), to: pane)
-      let item = try await waitForRequest(in: c, from: pane)
+      let item = try await waitForRequest(at: f.endpoint, from: pane)
       try #require(c.holdsLease)
       let phone = try await MuxConnection.connect(
         endpoint: f.endpoint,
@@ -933,57 +428,36 @@ extension MuxNativeTests {
       #expect(c.window?.isVisible != true)
     }
   }
+}
 
-  /// The in-window inbox "Open" in a window that lost its lease sends no
-  /// commands on that connection: it reattaches like an attention link,
-  /// taking over only after confirmation.
-  @Test(.enabled(if: hasMetal))
-  func `inbox open in a detached window reattaches after confirmation`()
-    async throws
-  {
-    try await withDetachedFixture { d in
-      let c = d.fixture.controller
-      var shown: MuxWorkspaceController?
-      defer { shown?.close() }
-      let endpoint = d.fixture.endpoint
-      c.connectService = {
-        try await MuxConnection.connect(endpoint: endpoint, frontend: .native)
-      }
-      c.onReplaced = { shown = $0 }
-      // The phone stands in for another device in use: always asked.
-      c.decideTakeControl = { .ask($0.leaseGeneration) }
-      var asked: [String] = []
-      var answer = false
-      c.confirmDestructive = { message in
-        asked.append(message)
-        return answer
-      }
-
-      // Declined: nothing changes hands.
-      c.openAttention(d.item)
-      #expect(await until { asked.count == 1 })
-      #expect(asked.first?.hasPrefix("Take control of workspace") == true)
-      try await Task.sleep(for: .milliseconds(200))
-      #expect(shown == nil)
-      #expect(c.window?.isVisible == true)
-      #expect(
-        (try? await d.phone.execute(.newTab(name: nil, launch: nil))) != nil
+/// An app inbox over a stub of this Mac's gateway (no remote hosts).
+@MainActor
+func makeStubAppInbox(
+  _ item: AttentionItem? = nil,
+  host: NavigationHost = NavigationHost(id: UUID(), name: "This Mac")
+) -> AppInbox {
+  let stub = MuxNativeTests.StubLocalInbox(item: item)
+  let links = AttentionLinkRouter(
+    navigator: AttentionNavigator(
+      configuration: AttentionLinkConfiguration(),
+      hosts: StaticHostDirectory([host]),
+      connector: stub
+    ),
+    ownsWorkspace: { _ in false },
+    present: { _ in .alertSecondButtonReturn }
+  )
+  return AppInbox(
+    local: LocalAttentionSource(host: host, connector: stub),
+    links: links,
+    // An empty saved-hosts store of the test's own: never the user's.
+    makeRemoteModel: {
+      RoamingAppModel(
+        store: ConnectionStore(
+          fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("swiftty-inbox-\(UUID())")
+            .appendingPathComponent("hosts.json")
+        )
       )
-
-      // Confirmed: a new window takes the workspace over and shows the pane.
-      answer = true
-      c.openAttention(d.item)
-      #expect(await until { shown != nil })
-      let window = try #require(shown)
-      #expect(asked.count == 2)
-      #expect(window !== c)
-      #expect(window.holdsLease)
-      #expect(window.attachedWorkspace == d.fixture.workspace)
-      #expect(await until { window.activePane == d.pane })
-      #expect(c.window?.isVisible != true)
-      await #expect {
-        try await d.phone.execute(.newTab(name: nil, launch: nil))
-      } throws: { ($0 as? MuxError)?.code == .notAttached }
     }
-  }
+  )
 }

@@ -189,6 +189,66 @@ private actor InboxConnector: AttentionServiceConnector {
   }
 }
 
+/// This Mac's gateway inbox in the native app: items of several workers
+/// (service epochs) on one page, acknowledged without a lease.
+private actor LocalInbox: AttentionInboxService, AttentionServiceConnector {
+  var items: [AttentionItem]
+  var reviewed: [AttentionReference] = []
+  var failing = false
+  init(_ items: [AttentionItem]) { self.items = items }
+  func fail() { failing = true }
+  func connect(
+    to host: NavigationHost
+  ) async throws(AttentionServiceError) -> any AttentionService {
+    if failing { throw .unsupported("Update required") }
+    return self
+  }
+  func inbox(
+    _ query: InboxQuery
+  ) async throws(AttentionServiceError) -> InboxPage {
+    let listed = items.filter {
+      query.section == .results
+        ? $0.category == .result : $0.category != .result
+    }
+    return InboxPage(
+      items: listed,
+      counts: InboxCounts(
+        needsYou: items.filter { $0.category != .result }.count,
+        results: items.filter { $0.category == .result }.count
+      ),
+      revision: 1,
+      nextCursor: nil
+    )
+  }
+  func snooze(
+    _ reference: AttentionReference,
+    until: Date?
+  ) async throws(AttentionServiceError) {}
+  func markReviewed(
+    _ reference: AttentionReference
+  ) async throws(AttentionServiceError) {
+    reviewed.append(reference)
+    items.removeAll { $0.occurrence == reference.occurrence }
+  }
+  func serviceEpoch() async throws(AttentionServiceError)
+    -> SwiftMuxProtocol.ServerInstanceID
+  { SwiftMuxProtocol.ServerInstanceID(rawValue: UUID()) }
+  func locate(
+    _ reference: AttentionReference
+  ) async throws(AttentionServiceError) -> AttentionLocation { throw .notFound }
+  func leaseState(
+    of workspace: WorkspaceID
+  ) async throws(AttentionServiceError) -> LeaseState { throw .notFound }
+  func open(
+    _ target: PaneTarget,
+    takeover expectedLease: UInt64?
+  ) async throws(AttentionServiceError) { throw .notFound }
+  func markSeen(
+    _ reference: AttentionReference
+  ) async throws(AttentionServiceError) {}
+  func close() async {}
+}
+
 @MainActor
 private func inboxEventually(_ condition: () async -> Bool) async throws -> Bool
 {
@@ -537,6 +597,70 @@ extension MainActorIntegrationTests {
       )
       #expect(inbox.hostStates[host.id] == .failed("Action failed"))
       #expect(await connector.calls.count == 2)
+    }
+
+    /// The native Mac app's one inbox: this Mac's entries (from several
+    /// workers) beside a remote host's, one count, actions routed to the
+    /// entry's own host, and a failing local source reported without
+    /// dropping the remote entries.
+    @Test
+    func localAndRemoteEntriesShareOneInbox() async throws {
+      let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let remote = InboxService()
+      let remoteItem = item(epoch: remote.epoch)
+      await remote.configure([.needsYou: [page([remoteItem], count: 1)]])
+      let connector = InboxConnector([remote])
+      let host = host("other")
+      let model = try app(at: directory, hosts: [host])
+      var result = item(
+        epoch: SwiftMuxProtocol.ServerInstanceID(rawValue: UUID())
+      )
+      result.category = .result
+      let request = item(
+        epoch: SwiftMuxProtocol.ServerInstanceID(rawValue: UUID())
+      )
+      let localItems = [request, result]
+      let local = LocalInbox(localItems)
+      let thisMac = NavigationHost(id: UUID(), name: "This Mac")
+      let inbox = RoamingInboxModel(
+        model: nil,
+        local: LocalAttentionSource(host: thisMac, connector: local),
+        connectorFactory: { _ in connector }
+      )
+      // This Mac alone until the saved hosts are attached.
+      await inbox.refresh().value
+      #expect(Set(inbox.entries.map(\.item)) == Set(localItems))
+      #expect(inbox.entries.allSatisfy { $0.host == thisMac })
+      #expect(await connector.calls.isEmpty)
+      inbox.attach(model)
+      await inbox.refresh().value
+      #expect(Set(inbox.entries.map(\.item)) == Set(localItems + [remoteItem]))
+      #expect(inbox.needsYouCount == 2)
+      #expect(inbox.resultsCount == 1)
+      #expect(
+        inbox.hostStates[thisMac.id]
+          == .loaded(InboxCounts(needsYou: 1, results: 1))
+      )
+      #expect(inbox.resultEntries.map(\.item) == [result])
+      // Reviewing a local result goes to this Mac, then rereads it.
+      let entry = try #require(inbox.resultEntries.first)
+      let reference = AttentionReference(
+        source: result.source,
+        occurrence: result.occurrence
+      )
+      inbox.perform(.markReviewed(reference), on: entry)
+      #expect(try await inboxEventually { inbox.resultEntries.isEmpty })
+      #expect(await local.reviewed == [reference])
+      #expect(await connector.calls.count == 1)
+      // A local failure is this Mac's alone.
+      await local.fail()
+      await inbox.refresh(hostIDs: [thisMac.id]).value
+      #expect(inbox.hostStates[thisMac.id] == .failed("Update required"))
+      #expect(inbox.entries.map(\.item) == [remoteItem])
+      #expect(inbox.hostProblems.map(\.name) == ["This Mac"])
+      #expect(await connector.calls.count == 1)
     }
 
     @Test(arguments: ["count", "cursor", "epoch", "page", "text"])
