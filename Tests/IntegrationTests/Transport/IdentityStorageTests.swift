@@ -8,7 +8,7 @@ import Testing
 private struct OwnedIdentityFixture {
   let base: URL
   let directory: URL
-  let identity: HostIdentity
+  let identity: HostTLSIdentity
 
   init() throws {
     base = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -21,7 +21,7 @@ private struct OwnedIdentityFixture {
     )
     directory = base.appendingPathComponent("tls")
     do {
-      identity = try HostIdentity.loadOrCreate(
+      identity = try HostTLSIdentity.loadOrCreate(
         directory: directory,
         hostnames: ["owned.example"]
       )
@@ -31,7 +31,7 @@ private struct OwnedIdentityFixture {
     }
   }
 
-  func url(_ file: HostIdentityStorage.File) -> URL {
+  func url(_ file: HostTLSIdentityStorage.File) -> URL {
     directory.appendingPathComponent(file.name)
   }
 
@@ -41,18 +41,18 @@ private struct OwnedIdentityFixture {
 @Suite(.timeLimit(.minutes(1)))
 struct IdentityStorageTests {
   @Test(
-    arguments: [HostIdentityStorage.File.key, .certificate],
+    arguments: [HostTLSIdentityStorage.File.key, .certificate],
     ["short", "excess", "directory", "symlink", "permissions"]
   )
   func invalidFilesAreRejectedBeforeReading(
-    _ file: HostIdentityStorage.File,
+    _ file: HostTLSIdentityStorage.File,
     _ fault: String
   ) throws {
     let fixture = try OwnedIdentityFixture()
     defer { fixture.cleanup() }
-    let storage = try HostIdentityStorage(directory: fixture.directory)
+    let storage = try HostTLSIdentityStorage(directory: fixture.directory)
     let url = fixture.url(file)
-    let error: HostIdentityError
+    let error: HostTLSIdentityError
     switch fault {
     case "short", "excess":
       let count =
@@ -84,13 +84,13 @@ struct IdentityStorageTests {
     #expect(throws: error) { try storage.read(file) { reachedRead = true } }
     #expect(!reachedRead)
     #expect(throws: error) {
-      try HostIdentity.load(directory: fixture.directory)
+      try HostTLSIdentity.load(directory: fixture.directory)
     }
   }
 
-  @Test(arguments: [HostIdentityStorage.File.key, .certificate])
+  @Test(arguments: [HostTLSIdentityStorage.File.key, .certificate])
   func fifoRefusalAndReplacementNeverWaitForAWriter(
-    _ file: HostIdentityStorage.File
+    _ file: HostTLSIdentityStorage.File
   ) throws {
     let fixture = try OwnedIdentityFixture()
     defer { fixture.cleanup() }
@@ -108,16 +108,16 @@ struct IdentityStorageTests {
         completion.leave()
       }
     defer { completion.wait() }
-    #expect(throws: HostIdentityError.insecureStorage(file.name)) {
-      try HostIdentity.load(directory: fixture.directory)
+    #expect(throws: HostTLSIdentityError.insecureStorage(file.name)) {
+      try HostTLSIdentity.load(directory: fixture.directory)
     }
-    let replacement = try HostIdentity.loadOrCreate(
+    let replacement = try HostTLSIdentity.loadOrCreate(
       directory: fixture.directory,
       hostnames: ["owned.example"]
     )
     #expect(replacement.certificateDER != fixture.identity.certificateDER)
     #expect(
-      try HostIdentity.load(directory: fixture.directory).certificateDER
+      try HostTLSIdentity.load(directory: fixture.directory).certificateDER
         == replacement.certificateDER
     )
     var info = stat()
@@ -127,16 +127,16 @@ struct IdentityStorageTests {
   }
 
   @Test(
-    arguments: [HostIdentityStorage.File.key, .certificate],
+    arguments: [HostTLSIdentityStorage.File.key, .certificate],
     ["grow", "shrink", "replace"]
   )
   func readsRemainBoundedAndUseTheValidatedDescriptor(
-    _ file: HostIdentityStorage.File,
+    _ file: HostTLSIdentityStorage.File,
     _ change: String
   ) throws {
     let fixture = try OwnedIdentityFixture()
     defer { fixture.cleanup() }
-    let storage = try HostIdentityStorage(directory: fixture.directory)
+    let storage = try HostTLSIdentityStorage(directory: fixture.directory)
     let original = Data(repeating: 7, count: file.byteRange.upperBound)
     try storage.write(original, to: file)
     let url = fixture.url(file)
@@ -160,13 +160,12 @@ struct IdentityStorageTests {
         try storage.read(file, afterValidationForTesting: changeFile)
           == original
       )
-      #expect(throws: HostIdentityError.insecureStorage(file.name)) {
+      #expect(throws: HostTLSIdentityError.insecureStorage(file.name)) {
         try storage.read(file)
       }
     } else {
-      #expect(throws: HostIdentityError.storage("invalid size " + file.name)) {
-        try storage.read(file, afterValidationForTesting: changeFile)
-      }
+      #expect(throws: HostTLSIdentityError.storage("invalid size " + file.name))
+      { try storage.read(file, afterValidationForTesting: changeFile) }
     }
   }
 
@@ -188,12 +187,12 @@ struct IdentityStorageTests {
         try Data([7]).write(to: fixture.directory)
       }
     }
-    let error = HostIdentityError.insecureStorage("tls")
+    let error = HostTLSIdentityError.insecureStorage("tls")
     #expect(throws: error) {
-      try HostIdentity.load(directory: fixture.directory)
+      try HostTLSIdentity.load(directory: fixture.directory)
     }
     #expect(throws: error) {
-      try HostIdentity.loadOrCreate(directory: fixture.directory)
+      try HostTLSIdentity.loadOrCreate(directory: fixture.directory)
     }
   }
 
@@ -201,13 +200,13 @@ struct IdentityStorageTests {
   func readsAndWritesStayWithinTheOpenedDirectory() throws {
     let fixture = try OwnedIdentityFixture()
     defer { fixture.cleanup() }
-    let storage = try HostIdentityStorage(directory: fixture.directory)
+    let storage = try HostTLSIdentityStorage(directory: fixture.directory)
     let retired = fixture.base.appendingPathComponent("retired")
     try FileManager.default.moveItem(at: fixture.directory, to: retired)
     let replacementDirectory = fixture.base.appendingPathComponent(
       "replacement"
     )
-    let replacement = try HostIdentity.loadOrCreate(
+    let replacement = try HostTLSIdentity.loadOrCreate(
       directory: replacementDirectory,
       hostnames: ["replacement.example"]
     )
@@ -217,38 +216,39 @@ struct IdentityStorageTests {
     )
     #expect(try storage.read(.certificate) == fixture.identity.certificateDER)
     try storage.write(replacement.certificateDER, to: .certificate)
-    let retiredStorage = try HostIdentityStorage(directory: retired)
+    let retiredStorage = try HostTLSIdentityStorage(directory: retired)
     #expect(try retiredStorage.read(.certificate) == replacement.certificateDER)
     #expect(
-      try HostIdentity.load(directory: replacementDirectory).certificateDER
+      try HostTLSIdentity.load(directory: replacementDirectory).certificateDER
         == replacement.certificateDER
     )
-    #expect(throws: HostIdentityError.insecureStorage("tls")) {
-      try HostIdentity.load(directory: fixture.directory)
+    #expect(throws: HostTLSIdentityError.insecureStorage("tls")) {
+      try HostTLSIdentity.load(directory: fixture.directory)
     }
   }
 
-  @Test(arguments: [HostIdentityStorage.File.key, .certificate])
+  @Test(arguments: [HostTLSIdentityStorage.File.key, .certificate])
   func invalidWritesLeaveTheCurrentIdentityAndNoTemporaryFiles(
-    _ file: HostIdentityStorage.File
+    _ file: HostTLSIdentityStorage.File
   ) throws {
     let fixture = try OwnedIdentityFixture()
     defer { fixture.cleanup() }
-    let storage = try HostIdentityStorage(directory: fixture.directory)
+    let storage = try HostTLSIdentityStorage(directory: fixture.directory)
     for count in [file.byteRange.lowerBound - 1, file.byteRange.upperBound + 1]
     {
-      #expect(throws: HostIdentityError.storage("invalid size " + file.name)) {
-        try storage.write(Data(repeating: 7, count: count), to: file)
-      }
+      #expect(throws: HostTLSIdentityError.storage("invalid size " + file.name))
+      { try storage.write(Data(repeating: 7, count: count), to: file) }
     }
     #expect(
-      try HostIdentity.load(directory: fixture.directory).certificateDER
+      try HostTLSIdentity.load(directory: fixture.directory).certificateDER
         == fixture.identity.certificateDER
     )
     let files = try FileManager.default.contentsOfDirectory(
       atPath: fixture.directory.path
     )
-    #expect(Set(files) == [HostIdentity.keyFile, HostIdentity.certificateFile])
+    #expect(
+      Set(files) == [HostTLSIdentity.keyFile, HostTLSIdentity.certificateFile]
+    )
   }
 
   @Test
@@ -260,17 +260,17 @@ struct IdentityStorageTests {
         String(repeating: "a", count: 60) + "."
           + String(repeating: "b", count: 60) + ".\($0).example"
       }
-    #expect(throws: HostIdentityError.certificateEncoding) {
-      try HostIdentity.generate(hostnames: names)
+    #expect(throws: HostTLSIdentityError.certificateEncoding) {
+      try HostTLSIdentity.generate(hostnames: names)
     }
-    #expect(throws: HostIdentityError.certificateEncoding) {
-      try HostIdentity.loadOrCreate(
+    #expect(throws: HostTLSIdentityError.certificateEncoding) {
+      try HostTLSIdentity.loadOrCreate(
         directory: fixture.directory,
         hostnames: names
       )
     }
     #expect(
-      try HostIdentity.load(directory: fixture.directory).certificateDER
+      try HostTLSIdentity.load(directory: fixture.directory).certificateDER
         == fixture.identity.certificateDER
     )
   }

@@ -123,9 +123,11 @@ struct ActionDispatchTests {
   @Test
   func `actions on terminal state`() {
     let session = TerminalSession(columns: 20, rows: 4)
-    var shell = DemoShell()
-    session.feed(DemoShell.prompt)
-    for _ in 0 ..< 6 { session.feed(shell.input(Array("echo x\r".utf8))) }
+    let prompt = "\u{1B}]133;A\u{7}$ \u{1B}]133;B\u{7}"
+    let command = "echo x\r\n\u{1B}]133;C\u{7}x\r\n\u{1B}]133;D;0\u{7}"
+    session.feed(
+      Array((prompt + String(repeating: command + prompt, count: 6)).utf8)
+    )
     session.mutate { state in
       let history = state.addressableRows - state.rows
       state.scrollViewport(

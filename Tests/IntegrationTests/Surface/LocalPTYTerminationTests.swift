@@ -3,12 +3,11 @@ import Darwin
 import Foundation
 import SwifttyCore
 import Synchronization
-import TerminalSurface
 import Testing
 
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct LocalPTYTerminationTests {
-  enum Disposal: CaseIterable, Sendable { case close, deinitialize }
+  enum Disposal: CaseIterable, Sendable { case stop, deinitialize }
   enum Child: String, CaseIterable, Sendable {
     case cooperative, ignoring, descendant
   }
@@ -55,8 +54,6 @@ struct LocalPTYTerminationTests {
     session?.onProgramOutput = { bytes in
       received.withLock { $0 += bytes.count }
     }
-    let backend =
-      try disposal == .close ? LocalPTYBackend(session: #require(session)) : nil
     var configuration = SessionConfiguration()
     configuration.command = [
       "/usr/bin/python3", "-u", "-c", program, pidFile.path, child.rawValue,
@@ -65,11 +62,7 @@ struct LocalPTYTerminationTests {
         + "open(sys.argv[1]+'.tmp','w').write(str(os.getpid())); "
         + "os.replace(sys.argv[1]+'.tmp',sys.argv[1]); time.sleep(8)",
     ]
-    if let backend {
-      try backend.start(configuration)
-    } else {
-      try session?.start(configuration)
-    }
+    try session?.start(configuration)
     #expect(await eventually { received.withLock { $0 } == 5 })
     let pid = try #require(pid_t(String(contentsOf: pidFile, encoding: .utf8)))
     let descendant =
@@ -82,10 +75,9 @@ struct LocalPTYTerminationTests {
     session?.withState { _ in }
     weak let weakSession = session
     let disposalStarted = ContinuousClock.now
-    if let backend {
-      await backend.close()
-      #expect(backend.lifecycle == .closed)
-      #expect(!backend.session.isRunning)
+    if disposal == .stop {
+      session?.stop()
+      #expect(session?.isRunning == false)
     } else {
       session = nil
       #expect(weakSession == nil)

@@ -5,7 +5,7 @@ import Security
 import SessionCore
 import X509
 
-public enum HostIdentityError: Error, Equatable, Sendable {
+public enum HostTLSIdentityError: Error, Equatable, Sendable {
   case invalidValidity
   case certificateEncoding
   case keyImport(Int32)
@@ -46,7 +46,7 @@ public enum HostIdentityError: Error, Equatable, Sendable {
 ///
 /// Sendable: immutable after init; the retained `SecIdentity` is an
 /// immutable, thread-safe CF object.
-public struct HostIdentity: @unchecked Sendable {
+public struct HostTLSIdentity: @unchecked Sendable {
   public let certificateDER: Data
   /// Lowercase hex SHA-256 of `certificateDER` for the bootstrap grant.
   public let certificateSHA256: String
@@ -87,7 +87,7 @@ public struct HostIdentity: @unchecked Sendable {
     ipAddresses: [String] = [],
     validity: TimeInterval = defaultValidity,
     now: Date = Date()
-  ) throws -> HostIdentity {
+  ) throws -> HostTLSIdentity {
     let key = P256.Signing.PrivateKey()
     let der = try makeCertificate(
       key: key,
@@ -96,7 +96,7 @@ public struct HostIdentity: @unchecked Sendable {
       validity: validity,
       now: now
     )
-    return try HostIdentity(key: key, certificateDER: der)
+    return try HostTLSIdentity(key: key, certificateDER: der)
   }
 
   /// Loads the persisted identity from `directory`, generating and
@@ -108,8 +108,8 @@ public struct HostIdentity: @unchecked Sendable {
     ipAddresses: [String] = [],
     validity: TimeInterval = defaultValidity,
     now: Date = Date()
-  ) throws -> HostIdentity {
-    let storage = try HostIdentityStorage(directory: directory, create: true)
+  ) throws -> HostTLSIdentity {
+    let storage = try HostTLSIdentityStorage(directory: directory, create: true)
     if let existing = try? load(storage: storage),
       existing.notValidBefore <= now,
       existing.notValidAfter.timeIntervalSince(now) > renewalMargin,
@@ -125,43 +125,44 @@ public struct HostIdentity: @unchecked Sendable {
       validity: validity,
       now: now
     )
-    let identity = try HostIdentity(key: key, certificateDER: der)
+    let identity = try HostTLSIdentity(key: key, certificateDER: der)
     try storage.write(key.rawRepresentation, to: .key)
     try storage.write(der, to: .certificate)
     return identity
   }
 
   /// Loads a persisted identity, verifying owner-only permissions.
-  public static func load(directory: URL) throws -> HostIdentity {
-    try load(storage: HostIdentityStorage(directory: directory))
+  public static func load(directory: URL) throws -> HostTLSIdentity {
+    try load(storage: HostTLSIdentityStorage(directory: directory))
   }
 
-  private static func load(storage: HostIdentityStorage) throws -> HostIdentity
-  {
+  private static func load(
+    storage: HostTLSIdentityStorage
+  ) throws -> HostTLSIdentity {
     do {
       let key = try P256.Signing.PrivateKey(
         rawRepresentation: try storage.read(.key)
       )
-      return try HostIdentity(
+      return try HostTLSIdentity(
         key: key,
         certificateDER: try storage.read(.certificate)
       )
-    } catch let error as HostIdentityError { throw error } catch {
-      throw HostIdentityError.storage("unreadable identity")
+    } catch let error as HostTLSIdentityError { throw error } catch {
+      throw HostTLSIdentityError.storage("unreadable identity")
     }
   }
 
   init(key: P256.Signing.PrivateKey, certificateDER: Data) throws {
     guard !certificateDER.isEmpty,
       certificateDER.count <= Self.maxCertificateBytes
-    else { throw HostIdentityError.certificateEncoding }
+    else { throw HostTLSIdentityError.certificateEncoding }
     let certificate: Certificate
     do {
       certificate = try Certificate(derEncoded: Array(certificateDER))
-    } catch { throw HostIdentityError.certificateEncoding }
+    } catch { throw HostTLSIdentityError.certificateEncoding }
     // The certificate must certify this key.
     guard certificate.publicKey == Certificate.PublicKey(key.publicKey) else {
-      throw HostIdentityError.identityCreation
+      throw HostTLSIdentityError.identityCreation
     }
 
     let attributes: [CFString: Any] = [
@@ -178,22 +179,22 @@ public struct HostIdentity: @unchecked Sendable {
       )
     else {
       let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? 0
-      throw HostIdentityError.keyImport(Int32(truncatingIfNeeded: code))
+      throw HostTLSIdentityError.keyImport(Int32(truncatingIfNeeded: code))
     }
     guard
       let secCertificate = SecCertificateCreateWithData(
         nil,
         certificateDER as CFData
       )
-    else { throw HostIdentityError.certificateImport }
+    else { throw HostTLSIdentityError.certificateImport }
     guard let identity = SecIdentityCreate(nil, secCertificate, secKey) else {
-      throw HostIdentityError.identityCreation
+      throw HostTLSIdentityError.identityCreation
     }
 
     self.certificateDER = certificateDER
     self.certificateSHA256 = CertificatePin.fingerprint(certificateDER)
     guard let spkiSHA256 = try? CertificatePin.spkiFingerprint(certificateDER)
-    else { throw HostIdentityError.certificateEncoding }
+    else { throw HostTLSIdentityError.certificateEncoding }
     self.spkiSHA256 = spkiSHA256
     self.notValidBefore = certificate.notValidBefore
     self.notValidAfter = certificate.notValidAfter
@@ -220,7 +221,7 @@ public struct HostIdentity: @unchecked Sendable {
     var names = hostnames.map { GeneralName.dnsName($0) }
     for text in ipAddresses {
       guard let bytes = ipBytes(text) else {
-        throw HostIdentityError.certificateEncoding
+        throw HostTLSIdentityError.certificateEncoding
       }
       names.append(.ipAddress(.init(contentBytes: ArraySlice(bytes))))
     }
@@ -235,7 +236,7 @@ public struct HostIdentity: @unchecked Sendable {
     now: Date
   ) throws -> Data {
     guard validity > 0, validity <= 397 * 24 * 3600 else {
-      throw HostIdentityError.invalidValidity
+      throw HostTLSIdentityError.invalidValidity
     }
     let names = try subjectAlternativeNames(
       hostnames: hostnames,
@@ -268,7 +269,7 @@ public struct HostIdentity: @unchecked Sendable {
       issuerPrivateKey: Certificate.PrivateKey(key)
     )
     do { return Data(try certificate.serializeAsPEM().derBytes) } catch {
-      throw HostIdentityError.certificateEncoding
+      throw HostTLSIdentityError.certificateEncoding
     }
   }
 

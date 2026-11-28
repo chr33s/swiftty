@@ -278,7 +278,7 @@ public final class ConnectionSyncCoordinator {
   @discardableResult
   public func setTrustSync(
     _ enabled: Bool,
-    trustedKeys: [HostIdentity: String]
+    trustedKeys: [SSHHostAddress: String]
   ) -> Bool {
     guard enabled else {
       pendingTrustDisable = true
@@ -919,7 +919,7 @@ public final class ConnectionSyncCoordinator {
       else { return }
       // Received trust remains quarantined with its originating account.
       guard snapshot.isVisible(name) else { continue }
-      guard let endpoint = HostIdentity(host: remote.host, port: remote.port)
+      guard let endpoint = SSHHostAddress(host: remote.host, port: remote.port)
       else {
         settled.append((name, remote, false, nil))
         continue
@@ -997,7 +997,7 @@ public final class ConnectionSyncCoordinator {
     let generation = generation
     guard let app, !Task.isCancelled, snapshot.isVisible(review.recordName),
       snapshot.trustReviews[review.recordName] == review,
-      let endpoint = HostIdentity(host: review.host, port: review.port)
+      let endpoint = SSHHostAddress(host: review.host, port: review.port)
     else { return }
     let store = app.trustFile
     if trustRemote, case .conflictingKey(let key, let fingerprint) = review.kind

@@ -220,11 +220,11 @@ struct SSHConnectionTests {
     defer { Task { await server.shutdown() } }
     // Same address, different configured name: a separate identity.
     let store = InMemoryHostTrustStore(keys: [
-      HostIdentity(host: "LocalHost", port: server.port)!: server.hostKeyLine
+      SSHHostAddress(host: "LocalHost", port: server.port)!: server.hostKeyLine
     ])
     #expect(
-      HostIdentity(host: "localhost", port: server.port)
-        == HostIdentity(host: "LOCALHOST", port: server.port)
+      SSHHostAddress(host: "localhost", port: server.port)
+        == SSHHostAddress(host: "LOCALHOST", port: server.port)
     )
     await #expect(throws: SSHClientError.self) {
       _ = try await SSHConnection.connect(
@@ -234,9 +234,9 @@ struct SSHConnectionTests {
         trustDecider: RejectUnknownHostKeys()
       )
     }
-    #expect(HostIdentity(host: "", port: 22) == nil)
-    #expect(HostIdentity(host: "a b", port: 22) == nil)
-    #expect(HostIdentity(host: "host", port: 0) == nil)
+    #expect(SSHHostAddress(host: "", port: 22) == nil)
+    #expect(SSHHostAddress(host: "a b", port: 22) == nil)
+    #expect(SSHHostAddress(host: "host", port: 0) == nil)
   }
 
   @Test
@@ -248,7 +248,7 @@ struct SSHConnectionTests {
     let file = dir.appendingPathComponent("known_hosts.json")
     let key = NIOSSHPrivateKey(ed25519Key: .init()).publicKey
     let line = String(openSSHPublicKey: key)
-    let id = HostIdentity(host: "Example.com", port: 2222)!
+    let id = SSHHostAddress(host: "Example.com", port: 2222)!
 
     let store = FileHostTrustStore(fileURL: file)
     try await store.setTrustedKey(line, for: id)
@@ -256,7 +256,7 @@ struct SSHConnectionTests {
     #expect(try await reloaded.trustedKey(for: id) == line)
     #expect(
       try await reloaded.trustedKey(
-        for: HostIdentity(host: "example.com", port: 22)!
+        for: SSHHostAddress(host: "example.com", port: 22)!
       ) == nil
     )
     let json = try String(contentsOf: file, encoding: .utf8)
@@ -312,7 +312,7 @@ struct SSHConnectionTests {
     let file = dir.appendingPathComponent("known_hosts.json")
     let key = NIOSSHPrivateKey(ed25519Key: .init()).publicKey
     let line = String(openSSHPublicKey: key)
-    let id = try #require(HostIdentity(host: "example.com", port: 22))
+    let id = try #require(SSHHostAddress(host: "example.com", port: 22))
     let store = FileHostTrustStore(fileURL: file)
     try await store.setTrustedKey(line, for: id)
     let original = try Data(contentsOf: file)

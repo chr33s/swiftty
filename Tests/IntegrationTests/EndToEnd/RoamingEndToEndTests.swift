@@ -44,7 +44,7 @@ struct RoamingEndToEndTests {
     let relay: RebindingUDPRelay?
 
     init(loginShell: Bool = false, throughRelay: Bool = false) async throws {
-      let identity = try AppleTransport.HostIdentity.generate(ipAddresses: [
+      let identity = try AppleTransport.HostTLSIdentity.generate(ipAddresses: [
         "127.0.0.1"
       ])
       listener = QUICRSTListener(
@@ -65,7 +65,7 @@ struct RoamingEndToEndTests {
       let home = NSTemporaryDirectory()
       let registry = SessionRegistry(
         service: try makeService(),
-        identity: TerminalHost.HostIdentity(
+        identity: TerminalHost.AdvertisedHost(
           endpoint: BootstrapEndpoint(
             host: "127.0.0.1",
             port: relayPort ?? listener.port
@@ -461,7 +461,7 @@ struct RoamingEndToEndTests {
       return
     }
     #expect(grant.serverSPKISHA256 != nil)
-    let other = try AppleTransport.HostIdentity.generate(ipAddresses: [
+    let other = try AppleTransport.HostTLSIdentity.generate(ipAddresses: [
       "127.0.0.1"
     ])
 

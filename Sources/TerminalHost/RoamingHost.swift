@@ -193,7 +193,7 @@ public final class RoamingHost: Sendable {
     now: Date,
     factory: TransportFactory,
     accept: @escaping @Sendable (any RSTConnection) -> Void
-  ) async throws -> (Transport, HostIdentity) {
+  ) async throws -> (Transport, AdvertisedHost) {
     let (listener, certificate, notValidAfter) = try factory(config, now)
     do {
       try Task.checkCancellation()
@@ -203,7 +203,7 @@ public final class RoamingHost: Sendable {
       listener.stop()
       throw error
     }
-    let identity = HostIdentity(
+    let identity = AdvertisedHost(
       endpoint: BootstrapEndpoint(
         host: config.advertisedHost,
         port: listener.port
@@ -233,7 +233,7 @@ public final class RoamingHost: Sendable {
     let current = transport.withLock { $0 }
     guard
       current.notValidAfter.timeIntervalSince(now)
-        <= AppleTransport.HostIdentity.renewalMargin
+        <= AppleTransport.HostTLSIdentity.renewalMargin
     else { return false }
     // The new listener binds the same configured port, so the old one
     // goes first.
@@ -302,7 +302,7 @@ func makeTransport(
   let advertised = config.advertisedHost
   let isAddress =
     IPv4Address(advertised) != nil || IPv6Address(advertised) != nil
-  let identity = try AppleTransport.HostIdentity.loadOrCreate(
+  let identity = try AppleTransport.HostTLSIdentity.loadOrCreate(
     directory: config.stateDirectoryURL.appendingPathComponent("tls"),
     hostnames: isAddress ? [] : [advertised],
     ipAddresses: isAddress ? [advertised] : [],

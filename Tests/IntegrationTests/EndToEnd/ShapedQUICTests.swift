@@ -483,7 +483,7 @@ struct ShapedQUICRig: RoamingTestRig {
     stripFromAttach: RSTFeatures = [],
     _ body: (ShapedQUICRig) async throws -> Void
   ) async throws {
-    let identity = try AppleTransport.HostIdentity.generate(ipAddresses: [
+    let identity = try AppleTransport.HostTLSIdentity.generate(ipAddresses: [
       "127.0.0.1"
     ])
     let listener = QUICRSTListener(
@@ -492,7 +492,7 @@ struct ShapedQUICRig: RoamingTestRig {
     )
     let registry = SessionRegistry(
       service: try makeService(),
-      identity: TerminalHost.HostIdentity(
+      identity: TerminalHost.AdvertisedHost(
         endpoint: BootstrapEndpoint(
           host: "127.0.0.1",
           port: ShapedQUICTests.port

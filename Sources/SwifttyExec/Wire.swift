@@ -1,3 +1,5 @@
+import Base64Codec
+
 #if canImport(CryptoKit)
 import CryptoKit
 #else
@@ -194,7 +196,7 @@ package enum Wire {
         )
       }
       guard text.utf8.count / 4 * 3 <= remaining + 2 else { throw exceeded }
-      guard let decoded = Base64.decode(text) else {
+      guard let decoded = Base64.decode(text.utf8) else {
         throw Rejection.invalid("\(name): invalid base64")
       }
       bytes = decoded

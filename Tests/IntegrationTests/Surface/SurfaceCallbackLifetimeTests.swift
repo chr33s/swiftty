@@ -21,7 +21,6 @@ struct SurfaceCallbackLifetimeTests {
   enum RoamingField: CaseIterable, Sendable {
     case lifecycle, status, invalidate
   }
-  enum LocalField: CaseIterable, Sendable { case lifecycle, event }
   enum QUICField: CaseIterable, Sendable {
     case viability, betterPath, terminated
   }
@@ -138,26 +137,4 @@ struct SurfaceCallbackLifetimeTests {
       }
     )
   }
-
-  #if os(macOS)
-  @Test(arguments: LocalField.allCases)
-  func localReplacementReleasesOutsideLock(field: LocalField) {
-    let backend = LocalPTYBackend()
-    verifyReplacement(
-      install: { callback in
-        switch field {
-        case .lifecycle: backend.onLifecycleChange = Self.forward(callback)
-        case .event: backend.onEvent = Self.forward(callback)
-        }
-      },
-      read: { _ = backend.lifecycle },
-      invoke: {
-        switch field {
-        case .lifecycle: backend.onLifecycleChange?(.active)
-        case .event: backend.onEvent?(.bell)
-        }
-      }
-    )
-  }
-  #endif
 }

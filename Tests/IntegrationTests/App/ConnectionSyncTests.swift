@@ -262,7 +262,9 @@ extension MainActorIntegrationTests {
       let model = device("a", cloud: cloud)
       try await enable(model)
       let coordinator = try #require(model.sync)
-      let endpoint = try #require(HostIdentity(host: "server.local", port: 22))
+      let endpoint = try #require(
+        SSHHostAddress(host: "server.local", port: 22)
+      )
       let key = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
       )
@@ -308,7 +310,9 @@ extension MainActorIntegrationTests {
       try await enable(model)
       let coordinator = try #require(model.sync)
       #expect(coordinator.setTrustSync(true, trustedKeys: [:]))
-      let endpoint = try #require(HostIdentity(host: "remote.local", port: 22))
+      let endpoint = try #require(
+        SSHHostAddress(host: "remote.local", port: 22)
+      )
       let key = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
       )
@@ -359,10 +363,10 @@ extension MainActorIntegrationTests {
       let key = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
       )
-      var trusted: [HostIdentity: String] = [:]
+      var trusted: [SSHHostAddress: String] = [:]
       for index in 0 ... ConnectionSyncCoordinator.batchSize {
         trusted[
-          try #require(HostIdentity(host: "host-\(index).local", port: 22))
+          try #require(SSHHostAddress(host: "host-\(index).local", port: 22))
         ] = key
       }
       coordinator.setTrustSync(true, trustedKeys: trusted)
@@ -386,7 +390,7 @@ extension MainActorIntegrationTests {
       let writer = device("writer", cloud: cloud)
       let reader = device("reader", cloud: cloud)
       let endpoint = try #require(
-        HostIdentity(host: "account-a.local", port: 22)
+        SSHHostAddress(host: "account-a.local", port: 22)
       )
       let key = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
@@ -472,7 +476,7 @@ extension MainActorIntegrationTests {
     func matchingTrustEndpointsRetainEachAccountsDeferredRecord() async throws {
       defer { try? FileManager.default.removeItem(at: root) }
       let cloud = FakeCloud()
-      let endpoint = try #require(HostIdentity(host: "same.local", port: 22))
+      let endpoint = try #require(SSHHostAddress(host: "same.local", port: 22))
       let keyA = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
       )
@@ -1051,7 +1055,7 @@ extension MainActorIntegrationTests {
       let a = device("a", cloud: cloud)
       let b = device("b", cloud: cloud)
       try await enable(a, b)
-      let endpoint = try #require(HostIdentity(host: "mac.local", port: 22))
+      let endpoint = try #require(SSHHostAddress(host: "mac.local", port: 22))
       let keyA = SSHEd25519Key.authorizedKeysLine(
         for: SSHEd25519Key.generate().publicKey
       )

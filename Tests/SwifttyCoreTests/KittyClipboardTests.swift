@@ -1,3 +1,4 @@
+import Base64Codec
 @testable import SwifttyCore
 @testable import SwifttyEngine
 import Synchronization

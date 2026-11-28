@@ -58,13 +58,13 @@ public final class QUICRSTListener: RSTListener {
   }
 
   public let configuration: Configuration
-  private let identity: HostIdentity
+  private let identity: HostTLSIdentity
   private let queue = DispatchQueue(label: "rst.quic.listener")
   private let state: Mutex<State>
   private let beforeReportForTesting: (@Sendable (QUICRSTConnection) -> Void)?
 
   public convenience init(
-    identity: HostIdentity,
+    identity: HostTLSIdentity,
     configuration: Configuration = .init()
   ) {
     self.init(
@@ -75,7 +75,7 @@ public final class QUICRSTListener: RSTListener {
   }
 
   init(
-    identity: HostIdentity,
+    identity: HostTLSIdentity,
     configuration: Configuration,
     beforeReportForTesting: (@Sendable (QUICRSTConnection) -> Void)?
   ) {

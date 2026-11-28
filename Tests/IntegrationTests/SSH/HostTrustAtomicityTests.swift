@@ -19,7 +19,7 @@ struct HostTrustAtomicityTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     let target = directory.appendingPathComponent("target.json")
     let alias = directory.appendingPathComponent("alias.json")
-    let host = try #require(HostIdentity(host: "bounds.example", port: 22))
+    let host = try #require(SSHHostAddress(host: "bounds.example", port: 22))
     let line = String(
       openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey
     )
@@ -65,7 +65,7 @@ struct HostTrustAtomicityTests {
     let file = fifo ? directory.appendingPathComponent("fifo") : directory
     if fifo { try #require(mkfifo(file.path, 0o600) == 0) }
     let store = FileHostTrustStore(fileURL: file)
-    let host = try #require(HostIdentity(host: "bounds.example", port: 22))
+    let host = try #require(SSHHostAddress(host: "bounds.example", port: 22))
     await #expect(throws: FileHostTrustStore.StoreError.corrupt) {
       _ = try await store.trustedKey(for: host)
     }
@@ -79,7 +79,7 @@ struct HostTrustAtomicityTests {
       .appendingPathComponent("host-trust-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let url = directory.appendingPathComponent("known_hosts.json")
-    let host = try #require(HostIdentity(host: "race.example", port: 22))
+    let host = try #require(SSHHostAddress(host: "race.example", port: 22))
     let memory = InMemoryHostTrustStore()
     let lines = (0 ..< 32)
       .map { _ in
@@ -123,7 +123,7 @@ struct HostTrustAtomicityTests {
       openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey
     )
     let hosts = (0 ..< 32)
-      .map { HostIdentity(host: "host-\($0).example", port: 22, )! }
+      .map { SSHHostAddress(host: "host-\($0).example", port: 22, )! }
     try await withThrowingTaskGroup(of: Void.self) { group in
       for host in hosts {
         group.addTask {
@@ -143,7 +143,7 @@ struct HostTrustAtomicityTests {
       .appendingPathComponent("host-trust-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let file = directory.appendingPathComponent("known_hosts.json")
-    let host = try #require(HostIdentity(host: "race.example", port: 22))
+    let host = try #require(SSHHostAddress(host: "race.example", port: 22))
     let line = String(
       openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey
     )
@@ -164,7 +164,7 @@ struct HostTrustAtomicityTests {
   @Test
   func concurrentApprovalsCannotRememberDifferentKeysForOneHost() async throws {
     let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-    let host = try #require(HostIdentity(host: "race.example", port: 22))
+    let host = try #require(SSHHostAddress(host: "race.example", port: 22))
     let store = SnapshotRaceStore()
     let barrier = ApprovalBarrier()
     let keys = [
@@ -214,8 +214,8 @@ struct HostTrustAtomicityTests {
     let first = FileHostTrustStore(fileURL: file)
     let second = FileHostTrustStore(fileURL: file)
     let hosts = try [
-      #require(HostIdentity(host: "first.example", port: 22)),
-      #require(HostIdentity(host: "second.example", port: 22)),
+      #require(SSHHostAddress(host: "first.example", port: 22)),
+      #require(SSHHostAddress(host: "second.example", port: 22)),
     ]
     let line = String(
       openSSHPublicKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey
@@ -237,13 +237,13 @@ struct HostTrustAtomicityTests {
 /// Both unknown-key prompts resolve together. On the old verifier, both
 /// subsequent reads capture nil before either separate write is allowed.
 private actor SnapshotRaceStore: HostTrustStore {
-  var keys: [HostIdentity: String] = [:]
+  var keys: [SSHHostAddress: String] = [:]
   var reads = 0
   var heldRead: CheckedContinuation<Void, Never>?
   var commits: [String] = []
   var atomicCommitUsed = false
 
-  func trustedKey(for host: HostIdentity) async -> String? {
+  func trustedKey(for host: SSHHostAddress) async -> String? {
     let snapshot = keys[host]
     if atomicCommitUsed { return snapshot }
     reads += 1
@@ -256,19 +256,19 @@ private actor SnapshotRaceStore: HostTrustStore {
     return snapshot
   }
 
-  func setTrustedKey(_ line: String, for host: HostIdentity) {
+  func setTrustedKey(_ line: String, for host: SSHHostAddress) {
     keys[host] = line
     commits.append(line)
   }
 
-  func trustKeyIfAbsent(_ line: String, for host: HostIdentity) -> String {
+  func trustKeyIfAbsent(_ line: String, for host: SSHHostAddress) -> String {
     atomicCommitUsed = true
     if let existing = keys[host] { return existing }
     setTrustedKey(line, for: host)
     return line
   }
 
-  func removeTrustedKey(for host: HostIdentity) { keys[host] = nil }
+  func removeTrustedKey(for host: SSHHostAddress) { keys[host] = nil }
 }
 
 private actor ApprovalBarrier: HostTrustDecider {

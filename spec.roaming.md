@@ -1030,8 +1030,8 @@ Use the project-owned `TerminalSurfaceBackend` abstraction with these responsibi
 | Capabilities | State whether scrollback, search, mouse reporting, and local PTY actions are supported |
 | Lifecycle | Distinguish temporary attachment failure from actual session exit |
 
-`LocalPTYBackend` serves native macOS, and `SSHStreamBackend`/`RoamingScreenBackend`
-serve direct-client platforms. These are implemented package types. The public
+`SSHStreamBackend`/`RoamingScreenBackend` serve direct-client platforms; native
+macOS panes drive a `TerminalSession` directly. These are implemented package types. The public
 direct-session embedding API remains supported; no universal public backend ABI
 or replacement of every RST presentation session with a new frame type is required.
 Use a separate read-only companion store, not a terminal backend, on watchOS.

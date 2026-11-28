@@ -14,7 +14,7 @@ package struct HostDataOwner: Codable, Hashable, Sendable {
   package init(host: HostProfile, account: String?) {
     hostID = host.id
     self.account = account
-    hostname = HostIdentity(host: host.host, port: host.port)?.host ?? host.host
+    hostname = SSHHostAddress(host: host.host, port: host.port)?.host ?? host.host
     port = host.port
     username = host.username
   }

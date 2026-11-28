@@ -13,7 +13,8 @@ import Glibc
 /// The configured host identity and port that trust is scoped to
 /// (spec §5.1). Never a resolved IP address unless the user configured
 /// one.
-public struct HostIdentity: Hashable, Sendable, Codable, CustomStringConvertible
+public struct SSHHostAddress: Hashable, Sendable, Codable,
+  CustomStringConvertible
 {
   /// Lowercased configured host name or address literal.
   public let host: String
@@ -72,16 +73,16 @@ public enum SSHPublicKeyFormat {
   }
 }
 
-/// Trusted SSH host public keys keyed by `HostIdentity`. Stores public
+/// Trusted SSH host public keys keyed by `SSHHostAddress`. Stores public
 /// keys only.
 public protocol HostTrustStore: Sendable {
   /// The trusted OpenSSH public-key line (`"<type> <base64>"`), if any.
-  func trustedKey(for host: HostIdentity) async throws -> String?
+  func trustedKey(for host: SSHHostAddress) async throws -> String?
   /// Records an explicitly approved key. Callers replace an existing key
   /// only after an explicit user decision.
   func setTrustedKey(
     _ openSSHPublicKey: String,
-    for host: HostIdentity,
+    for host: SSHHostAddress,
   ) async throws
   /// Atomically records an approved unknown key only if no key is present.
   /// Returns the existing key or the newly recorded key. A concurrent
@@ -89,32 +90,34 @@ public protocol HostTrustStore: Sendable {
   /// coordinate this operation with reads, replacement and removal.
   func trustKeyIfAbsent(
     _ openSSHPublicKey: String,
-    for host: HostIdentity,
+    for host: SSHHostAddress,
   ) async throws -> String
-  func removeTrustedKey(for host: HostIdentity) async throws
+  func removeTrustedKey(for host: SSHHostAddress) async throws
 }
 
 /// Volatile trust store for tests and "trust once" sessions.
 public actor InMemoryHostTrustStore: HostTrustStore {
-  private var keys: [HostIdentity: String]
+  private var keys: [SSHHostAddress: String]
 
-  public init(keys: [HostIdentity: String] = [:]) { self.keys = keys }
+  public init(keys: [SSHHostAddress: String] = [:]) { self.keys = keys }
 
-  public func trustedKey(for host: HostIdentity) -> String? { keys[host] }
+  public func trustedKey(for host: SSHHostAddress) -> String? { keys[host] }
 
-  public func setTrustedKey(_ openSSHPublicKey: String, for host: HostIdentity)
-  { keys[host] = openSSHPublicKey }
+  public func setTrustedKey(
+    _ openSSHPublicKey: String,
+    for host: SSHHostAddress
+  ) { keys[host] = openSSHPublicKey }
 
   public func trustKeyIfAbsent(
     _ openSSHPublicKey: String,
-    for host: HostIdentity,
+    for host: SSHHostAddress,
   ) -> String {
     if let existing = keys[host] { return existing }
     keys[host] = openSSHPublicKey
     return openSSHPublicKey
   }
 
-  public func removeTrustedKey(for host: HostIdentity) { keys[host] = nil }
+  public func removeTrustedKey(for host: SSHHostAddress) { keys[host] = nil }
 }
 
 /// JSON-file trust store holding public keys only. Writes are atomic;
@@ -145,13 +148,13 @@ public actor FileHostTrustStore: HostTrustStore {
 
   public init(fileURL: URL) { self.fileURL = fileURL }
 
-  public func trustedKey(for host: HostIdentity) throws -> String? {
+  public func trustedKey(for host: SSHHostAddress) throws -> String? {
     try Self.fileAccess.withLock { try load()[host] }
   }
 
   public func setTrustedKey(
     _ openSSHPublicKey: String,
-    for host: HostIdentity,
+    for host: SSHHostAddress,
   ) throws {
     try Self.fileAccess.withLock {
       var keys = try load()
@@ -165,7 +168,7 @@ public actor FileHostTrustStore: HostTrustStore {
 
   public func trustKeyIfAbsent(
     _ openSSHPublicKey: String,
-    for host: HostIdentity,
+    for host: SSHHostAddress,
   ) throws -> String {
     try Self.fileAccess.withLock {
       var keys = try load()
@@ -180,11 +183,11 @@ public actor FileHostTrustStore: HostTrustStore {
   }
 
   /// Every trusted key, for opt-in trust sync.
-  public func entries() throws -> [HostIdentity: String] {
+  public func entries() throws -> [SSHHostAddress: String] {
     try Self.fileAccess.withLock { try load() }
   }
 
-  public func removeTrustedKey(for host: HostIdentity) throws {
+  public func removeTrustedKey(for host: SSHHostAddress) throws {
     try Self.fileAccess.withLock {
       var keys = try load()
       keys[host] = nil
@@ -192,14 +195,14 @@ public actor FileHostTrustStore: HostTrustStore {
     }
   }
 
-  private func load() throws -> [HostIdentity: String] {
+  private func load() throws -> [SSHHostAddress: String] {
     guard let data = try readContents() else { return [:] }
     guard let contents = try? JSONDecoder().decode(Contents.self, from: data),
       contents.version == 1, contents.entries.count <= Self.maxEntries
     else { throw StoreError.corrupt }
-    var keys: [HostIdentity: String] = [:]
+    var keys: [SSHHostAddress: String] = [:]
     for entry in contents.entries {
-      guard let id = HostIdentity(host: entry.host, port: entry.port),
+      guard let id = SSHHostAddress(host: entry.host, port: entry.port),
         SSHPublicKeyFormat.keyBlob(openSSHPublicKey: entry.publicKey) != nil
       else { throw StoreError.corrupt }
       keys[id] = entry.publicKey
@@ -256,7 +259,7 @@ public actor FileHostTrustStore: HostTrustStore {
     }
   }
 
-  private func save(_ keys: [HostIdentity: String]) throws {
+  private func save(_ keys: [SSHHostAddress: String]) throws {
     var contents = Contents()
     contents.entries =
       keys.map {
@@ -277,7 +280,7 @@ public actor FileHostTrustStore: HostTrustStore {
 
 /// Presented to the user when a host key is not yet trusted.
 public struct HostTrustRequest: Sendable, Hashable {
-  public let host: HostIdentity
+  public let host: SSHHostAddress
   /// Key algorithm, e.g. `ssh-ed25519`.
   public let keyType: String
   /// OpenSSH `SHA256:<base64>` fingerprint.
@@ -325,7 +328,7 @@ public struct RejectUnknownHostKeys: HostTrustDecider {
 /// approve, so user authentication never starts for an untrusted key.
 final class HostKeyVerifier: NIOSSHClientServerAuthenticationDelegate, Sendable
 {
-  let host: HostIdentity
+  let host: SSHHostAddress
   let store: any HostTrustStore
   let decider: any HostTrustDecider
   /// Pairing-code fingerprints the presented key must match, if any.
@@ -350,7 +353,7 @@ final class HostKeyVerifier: NIOSSHClientServerAuthenticationDelegate, Sendable
   private let lifetime = Mutex(Lifetime())
 
   init(
-    host: HostIdentity,
+    host: SSHHostAddress,
     store: any HostTrustStore,
     decider: any HostTrustDecider,
     expected: Set<String>? = nil

@@ -59,7 +59,7 @@ final class HandoverRunner {
       let password = env["RST_HANDOVER_PASSWORD"],
       let hostKey = env["RST_HANDOVER_HOSTKEY"],
       let logPath = env["RST_HANDOVER_LOG"],
-      let identity = SSHClient.HostIdentity(host: host, port: port)
+      let identity = SSHClient.SSHHostAddress(host: host, port: port)
     else {
       headline = "missing configuration"
       return

@@ -1,3 +1,5 @@
+import Base64Codec
+
 /// Kitty drag-and-drop protocol (OSC 72) as a drop target, ported from
 /// Ghostty's libghostty-vt. Like Ghostty:
 ///

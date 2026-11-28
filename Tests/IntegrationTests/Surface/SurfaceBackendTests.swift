@@ -277,24 +277,6 @@ struct SSHStreamBackendTests {
   }
 }
 
-#if os(macOS)
-struct LocalPTYBackendTests {
-  @Test
-  func `local PTY backend runs a shell with full capabilities`() async throws {
-    let backend = LocalPTYBackend(
-      session: TerminalSession(columns: 40, rows: 5)
-    )
-    #expect(backend.capabilities == .full)
-    var configuration = SessionConfiguration()
-    configuration.command = ["/bin/sh"]
-    try backend.start(configuration)
-    #expect(backend.lifecycle == .active)
-    #expect(await backend.submit(.text("exit 7\n")) == .accepted(sequence: nil))
-    #expect(await eventually { backend.lifecycle == .exited(7) })
-  }
-}
-#endif
-
 struct FakeByteChannelTests {
   @Test(arguments: [false, true])
   func exitWaitsForCreditHeldOutputAndIsDeliveredOnce(_ beforeStart: Bool) {

@@ -185,7 +185,9 @@ final class TestSSHServer: Sendable {
 
   var hostKeyLine: String { String(openSSHPublicKey: hostKey.publicKey) }
 
-  var identity: HostIdentity { HostIdentity(host: "127.0.0.1", port: port)! }
+  var identity: SSHHostAddress {
+    SSHHostAddress(host: "127.0.0.1", port: port)!
+  }
 
   static func start(
     hostKey: NIOSSHPrivateKey = NIOSSHPrivateKey(ed25519Key: .init()),

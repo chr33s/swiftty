@@ -80,13 +80,16 @@ let package = Package(
     // The execution service's protocol, planner, and broker. No dependency
     // beyond SHA-256 on Linux: request handling cannot reach the shell runtime
     // or the app.
-    .target(name: "SwifttyExec", dependencies: [linuxCrypto]),
+    .target(name: "SwifttyExec", dependencies: ["Base64Codec", linuxCrypto]),
+    // Strict base64 shared by the execution wire format and the kitty
+    // clipboard protocol.
+    .target(name: "Base64Codec"),
     .testTarget(
       name: "SwifttyExecTests",
       dependencies: ["SwifttyExec", "SwshAgent"]
     ),
     // swsh's headless interface; it holds no grants and no backend.
-    .target(name: "SwshAgent", dependencies: ["SwifttyExec"]),
+    .target(name: "SwshAgent", dependencies: ["SwifttyExec", "Base64Codec"]),
     .executableTarget(name: "SwshCLI", dependencies: ["Swsh", "SwshAgent"]),
     .target(name: "SwifttyConfig"),
     .testTarget(name: "SwifttyConfigTests", dependencies: ["SwifttyConfig"]),
@@ -101,8 +104,8 @@ let package = Package(
     .target(
       name: "SwifttyEngine",
       dependencies: [
-        "Checksum", "TerminalProcess", "ZlibCodec", "CKittyBase64",
-        "CTerminalSIMD",
+        "Base64Codec", "Checksum", "TerminalProcess", "ZlibCodec",
+        "CKittyBase64", "CTerminalSIMD",
       ],
       swiftSettings: core
     ), .target(name: "TerminalProcess"),
@@ -452,7 +455,7 @@ let package = Package(
       name: "SwifttyCoreTests",
       dependencies: [
         "CoreTestSupport", "SwifttyCore", "SwifttyEngine", "CAllocCounter",
-        "TestSupport", "StorageBoundsProbe", "Checksum",
+        "TestSupport", "StorageBoundsProbe", "Checksum", "Base64Codec",
       ],
       swiftSettings: core,
     ),
@@ -556,7 +559,7 @@ where target.type != .system && target.name != "CScrollbackChecksum"
 #if os(Linux)
 let shell: Set<String> = [
   "Swsh", "CSwshSupport", "SwifttyExec", "SwshAgent", "SwshCLI", "SwshTests",
-  "SwifttyExecTests",
+  "SwifttyExecTests", "Base64Codec",
 ]
 package.targets.removeAll { !shell.contains($0.name) }
 package.products.removeAll { $0.name != "swsh" }

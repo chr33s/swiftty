@@ -169,10 +169,8 @@ events on the main actor after built-in handling, alongside `onTitle` and
 `onExit`. Metadata can be coalesced or forged by terminal programs; it is not an
 authoritative command-completion API.
 
-`TerminalUIView(session:configuration:fontSize:)` hosts a session. An iOS app
-target can use `SwifttyMobileAppDelegate` and `SwifttyMobileSceneDelegate` for
-the reference demo. `SwifttyMobile` includes no app project or network
-client; the roaming SSH clients under `Apps/` provide both (see Roaming SSH).
+`TerminalUIView(session:configuration:fontSize:)` hosts a session.
+`SwifttyMobile` includes no app delegate, app project or network client; the roaming SSH clients under `Apps/` provide both (see Roaming SSH).
 visionOS omits accessory views, input clicks, haptics and screen-coordinate
 keyboard avoidance. tvOS additionally omits the clipboard, edit menus,
 pointer, hover, pinch, long-press and pan gestures: the focus engine can focus

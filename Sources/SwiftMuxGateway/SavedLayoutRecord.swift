@@ -261,17 +261,9 @@ extension SavedLayoutContent {
   /// Pane to slot, in the same depth-first order the content uses.
   package static func slots(_ state: SavedLayoutState) -> [PaneID: Int] {
     var slots: [PaneID: Int] = [:]
-    func visit(_ node: LayoutNode) {
-      switch node {
-      case let .pane(id): if slots[id] == nil { slots[id] = slots.count }
-      case let .split(_, _, first, second):
-        visit(first)
-        visit(second)
-      }
-    }
     for tab in state.graph?.tabs ?? [] {
-      if let layout = tab.layout { visit(layout) }
-      for layer in tab.layers { visit(layer.layout) }
+      let panes = (tab.layout?.panes ?? []) + tab.layers.flatMap(\.layout.panes)
+      for id in panes where slots[id] == nil { slots[id] = slots.count }
     }
     return slots
   }

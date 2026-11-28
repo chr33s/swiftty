@@ -1,3 +1,5 @@
+import Base64Codec
+
 /// Kitty clipboard protocol (OSC 5522) packets and paste events, served
 /// through `kittyClipboardReader` and `kittyClipboardWriter`. Responses
 /// echo the request's terminator, as Ghostty does.

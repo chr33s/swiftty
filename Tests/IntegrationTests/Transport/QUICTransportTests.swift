@@ -1451,7 +1451,7 @@ struct QUICTransportTests {
   func `wrong pin fails closed before application data`() async throws {
     let (listener, accepted) = try await startListener()
     defer { listener.stop() }
-    let other = try HostIdentity.generate(hostnames: ["localhost"])
+    let other = try HostTLSIdentity.generate(hostnames: ["localhost"])
 
     await #expect(throws: RSTTransportError.pinMismatch) {
       _ = try await connector()
@@ -1471,7 +1471,7 @@ struct QUICTransportTests {
     // The grant names another key: the server's leaf fails the SPKI
     // check in the verify block, so no connection (and no Attach with
     // the token) ever reaches the server.
-    let other = try HostIdentity.generate(hostnames: ["localhost"])
+    let other = try HostTLSIdentity.generate(hostnames: ["localhost"])
     let pin = try CertificatePin(
       certificateDER: other.certificateDER,
       sha256: other.certificateSHA256,
@@ -1491,7 +1491,7 @@ struct QUICTransportTests {
 
   @Test
   func `pin with matching hash but different DER cannot be built`() throws {
-    let other = try HostIdentity.generate()
+    let other = try HostTLSIdentity.generate()
     #expect(throws: CertificatePinError.inconsistentPin) {
       try CertificatePin(
         certificateDER: other.certificateDER,

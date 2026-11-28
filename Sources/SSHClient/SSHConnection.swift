@@ -68,8 +68,8 @@ public struct SSHClientConfiguration: Hashable, Sendable, Codable {
   }
 
   /// Identity host trust is scoped to; `nil` if host or port is invalid.
-  public var hostIdentity: HostIdentity? {
-    HostIdentity(host: host, port: port)
+  public var hostIdentity: SSHHostAddress? {
+    SSHHostAddress(host: host, port: port)
   }
 
   var isValidUsername: Bool {
@@ -231,14 +231,14 @@ final class ConnectionEventsHandler: ChannelInboundHandler {
 /// Thread-safe: every NIO object is touched only on its event loop.
 public final class SSHConnection: Sendable {
   public let configuration: SSHClientConfiguration
-  public let hostIdentity: HostIdentity
+  public let hostIdentity: SSHHostAddress
   /// OpenSSH `SHA256:` fingerprint of the verified host key.
   public let hostKeyFingerprint: String
   let channel: any Channel
 
   init(
     configuration: SSHClientConfiguration,
-    hostIdentity: HostIdentity,
+    hostIdentity: SSHHostAddress,
     hostKeyFingerprint: String,
     channel: any Channel
   ) {
@@ -395,7 +395,7 @@ public final class SSHConnection: Sendable {
 
   private static func performEstablishment(
     configuration: SSHClientConfiguration,
-    identity: HostIdentity,
+    identity: SSHHostAddress,
     credential: SSHCredential?,
     trustStore: any HostTrustStore,
     trustDecider: any HostTrustDecider,

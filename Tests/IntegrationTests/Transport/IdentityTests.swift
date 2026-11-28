@@ -12,7 +12,7 @@ struct IdentityTests {
   @Test
   func `generated certificate matches its fingerprint and validity`() throws {
     let now = Date()
-    let identity = try HostIdentity.generate(
+    let identity = try HostTLSIdentity.generate(
       hostnames: ["mac.example"],
       ipAddresses: ["127.0.0.1", "::1"],
       now: now
@@ -32,7 +32,7 @@ struct IdentityTests {
     #expect(certificate.notValidBefore <= now)
     #expect(certificate.notValidAfter > now)
     #expect(
-      certificate.notValidAfter.timeIntervalSince(now) <= HostIdentity
+      certificate.notValidAfter.timeIntervalSince(now) <= HostTLSIdentity
         .defaultValidity + 1
     )
     #expect(certificate.issuer == certificate.subject)
@@ -49,8 +49,8 @@ struct IdentityTests {
   @Test
   func `pin validation is exact and date bounded`() throws {
     let now = Date()
-    let identity = try HostIdentity.generate(validity: 3600, now: now)
-    let other = try HostIdentity.generate(now: now)
+    let identity = try HostTLSIdentity.generate(validity: 3600, now: now)
+    let other = try HostTLSIdentity.generate(now: now)
     let pin = try CertificatePin(
       certificateDER: identity.certificateDER,
       sha256: identity.certificateSHA256.uppercased()
@@ -83,7 +83,7 @@ struct IdentityTests {
   @Test
   func `SPKI pin is the hash of the certificate's SubjectPublicKeyInfo`() throws
   {
-    let identity = try HostIdentity.generate(ipAddresses: ["127.0.0.1"])
+    let identity = try HostTLSIdentity.generate(ipAddresses: ["127.0.0.1"])
     // Independent derivation: the fixed P-256 SPKI header followed by the
     // uncompressed point the Security framework reports for the key.
     let certificate = try #require(
@@ -114,8 +114,8 @@ struct IdentityTests {
   @Test
   func `SPKI pin is verified before the exact certificate`() throws {
     let now = Date()
-    let identity = try HostIdentity.generate(now: now)
-    let other = try HostIdentity.generate(now: now)
+    let identity = try HostTLSIdentity.generate(now: now)
+    let other = try HostTLSIdentity.generate(now: now)
     let pin = try CertificatePin(
       certificateDER: identity.certificateDER,
       sha256: identity.certificateSHA256,
@@ -171,13 +171,13 @@ struct IdentityTests {
       withIntermediateDirectories: true
     )
 
-    let first = try HostIdentity.loadOrCreate(
+    let first = try HostTLSIdentity.loadOrCreate(
       directory: directory,
       hostnames: ["a.example"]
     )
     for (name, mode) in [
-      (".", 0o700), (HostIdentity.keyFile, 0o600),
-      (HostIdentity.certificateFile, 0o600),
+      (".", 0o700), (HostTLSIdentity.keyFile, 0o600),
+      (HostTLSIdentity.certificateFile, 0o600),
     ] {
       let attributes = try FileManager.default.attributesOfItem(
         atPath: directory.appending(path: name).path(percentEncoded: false)
@@ -185,25 +185,25 @@ struct IdentityTests {
       #expect((attributes[.posixPermissions] as? Int) == mode)
     }
 
-    let again = try HostIdentity.loadOrCreate(
+    let again = try HostTLSIdentity.loadOrCreate(
       directory: directory,
       hostnames: ["a.example"]
     )
     #expect(again.certificateDER == first.certificateDER)
 
-    let renamed = try HostIdentity.loadOrCreate(
+    let renamed = try HostTLSIdentity.loadOrCreate(
       directory: directory,
       hostnames: ["b.example"]
     )
     #expect(renamed.certificateDER != first.certificateDER)
 
     // A widened key file is refused, never silently used.
-    let keyPath = directory.appending(path: HostIdentity.keyFile)
+    let keyPath = directory.appending(path: HostTLSIdentity.keyFile)
       .path(percentEncoded: false)
     chmod(keyPath, 0o644)
-    #expect(throws: HostIdentityError.insecureStorage(HostIdentity.keyFile)) {
-      try HostIdentity.load(directory: directory)
-    }
+    #expect(
+      throws: HostTLSIdentityError.insecureStorage(HostTLSIdentity.keyFile)
+    ) { try HostTLSIdentity.load(directory: directory) }
   }
 
   @Test

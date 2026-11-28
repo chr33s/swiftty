@@ -234,7 +234,7 @@ Use Swiftty's own container (default `iCloud.dev.chr33s.swiftty`, selected per b
 | `SwifttySSHIdentityV1` | UUID, name, algorithm, public key, fingerprint, storage policy, creation/revision metadata, tombstone. |
 | `SwifttyKnownHostV1` | Canonical host/port identity, algorithm and public key, fingerprint, trust provenance, revision, tombstone. |
 
-Use deterministic record names based on entity type and UUID; derive known-host record names from a versioned canonical endpoint encoding, not display text. Define DNS case normalization, IPv6 handling, and ports consistently with `HostIdentity`; do not merge DNS aliases through resolution.
+Use deterministic record names based on entity type and UUID; derive known-host record names from a versioned canonical endpoint encoding, not display text. Define DNS case normalization, IPv6 handling, and ports consistently with `SSHHostAddress`; do not merge DNS aliases through resolution.
 
 Cloud payloads, offline queues, and local metadata MUST NOT contain private keys, import passphrases, passwords, RST grants, attachment tokens, QUIC/TLS private identities, live sessions, terminal contents, scrollback, command history, or device-local Keychain references. Keychain is the only secret-sync channel. Public metadata is not automatically entitled to the same security claims as iCloud Keychain; avoid a blanket claim that every CloudKit field is end-to-end encrypted. [S1, A4, A5]
 

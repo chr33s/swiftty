@@ -8,9 +8,9 @@ import Testing
 
 /// One identity per test process: generation is cheap, but sharing keeps
 /// the loopback tests focused on transport behavior.
-let loopbackIdentity: HostIdentity = {
+let loopbackIdentity: HostTLSIdentity = {
   do {
-    return try HostIdentity.generate(
+    return try HostTLSIdentity.generate(
       hostnames: ["localhost"],
       ipAddresses: ["127.0.0.1"]
     )
@@ -123,7 +123,7 @@ func transportEventually(
 /// Starts a loopback listener on an ephemeral port.
 func startListener(
   _ configuration: QUICRSTListener.Configuration = .init(host: "127.0.0.1"),
-  identity: HostIdentity = loopbackIdentity
+  identity: HostTLSIdentity = loopbackIdentity
 ) async throws -> (QUICRSTListener, Accepted) {
   let listener = QUICRSTListener(
     identity: identity,

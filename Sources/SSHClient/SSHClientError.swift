@@ -4,12 +4,12 @@ public enum SSHClientError: Error, Equatable, Sendable {
   /// The presented host key differs from the trusted key for this host
   /// identity. Fails closed and blocks automatic reconnection until the
   /// user explicitly replaces the trusted key.
-  case hostKeyChanged(host: HostIdentity, expected: String, presented: String)
+  case hostKeyChanged(host: SSHHostAddress, expected: String, presented: String)
   /// An unknown host key was not approved by the trust decider.
-  case hostKeyRejected(host: HostIdentity, fingerprint: String)
+  case hostKeyRejected(host: SSHHostAddress, fingerprint: String)
   /// The presented key is not one a confirmed pairing code named. Fails
   /// closed before the trust store or any credential is consulted.
-  case hostKeyMismatch(host: HostIdentity, presented: String)
+  case hostKeyMismatch(host: SSHHostAddress, presented: String)
   /// The trust store could not be read or updated.
   case trustStoreUnavailable
   /// The server rejected every offered credential.

@@ -1,3 +1,4 @@
+import Base64Codec
 import SwifttyExec
 
 /// Hard bounds of runner protocol version 1.
@@ -163,7 +164,8 @@ struct RunnerResult: Equatable, Sendable {
     if let text = String(validating: bytes, as: UTF8.self) {
       return "{\"text\":" + Wire.quote(text) + "}"
     }
-    return "{\"base64\":" + Wire.quote(Base64.encode(bytes)) + "}"
+    return "{\"base64\":"
+      + Wire.quote(String(decoding: Base64.encode(bytes), as: UTF8.self)) + "}"
   }
 
   /// One line of ASCII JSON. Nothing started for any result this build can

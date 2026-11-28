@@ -317,17 +317,8 @@ public final class TerminalSession: @unchecked Sendable {
 
   #if os(macOS)
   public func start(_ configuration: SessionConfiguration) throws {
-    try start(configuration, if: { true })
-  }
-
-  /// Checks transport ownership on the session queue before spawning.
-  package func start(
-    _ configuration: SessionConfiguration,
-    if shouldStart: @Sendable () -> Bool
-  ) throws {
     precondition(!isPresentation, "a presentation session has no process")
     try queue.sync {
-      guard shouldStart() else { throw CancellationError() }
       precondition(process == nil, "session already started")
       state.rectangleChecksumsEnabled = configuration.rectangleChecksumsEnabled
       // The program runs on this Mac: it may name its own files.
@@ -423,26 +414,13 @@ public final class TerminalSession: @unchecked Sendable {
   /// only proposes the grid to `gridProposalHandler`; the displayed frame
   /// keeps its size until the remote terminal sends one at the new size.
   public func resize(columns: Int, rows: Int) {
-    resize(columns: columns, rows: rows, if: { true })
-  }
-
-  /// Checks transport ownership when the queued geometry change runs.
-  package func resize(
-    columns: Int,
-    rows: Int,
-    if shouldResize: @escaping @Sendable () -> Bool
-  ) {
     if isPresentation {
       let columns = max(1, columns)
       let rows = max(1, rows)
-      queue.async { [self] in
-        guard shouldResize() else { return }
-        callbacks.gridProposal?(columns, rows)
-      }
+      queue.async { [self] in callbacks.gridProposal?(columns, rows) }
       return
     }
     queue.async { [self] in
-      guard shouldResize() else { return }
       state.resize(columns: columns, rows: rows)
       #if os(macOS)
       process?
@@ -489,8 +467,6 @@ public final class TerminalSession: @unchecked Sendable {
   /// In presentation mode routes `.text`, `.key`, `.paste` and wheel
   /// presses to
   /// `semanticInputHandler` instead and never reaches `onWrite`.
-  /// Standalone PTY input has no admission limit. Frontends needing bounded
-  /// input and refusal feedback should use `TerminalSurface.LocalPTYBackend`.
   public func send(_ input: TerminalInput) {
     if !isPresentation, let handler = callbacks.inputHandler {
       switch input {
@@ -548,23 +524,6 @@ public final class TerminalSession: @unchecked Sendable {
   package var inputHandler: (@Sendable (TerminalInput) -> Void)? {
     get { callbacks.inputHandler }
     set { callbacks.inputHandler = newValue }
-  }
-
-  package var ptyInputAdmission: PTYInputAdmission? {
-    callbacks.ptyInputAdmission
-  }
-
-  package func installPTYInputAdmission(
-    _ admission: PTYInputAdmission,
-    handler: @escaping @Sendable (TerminalInput) -> Void
-  ) { callbacks.installPTYInputAdmission(admission, handler: handler) }
-
-  /// Queues already admitted native input without entering its handler again.
-  package func sendToPTY(_ input: TerminalInput, reservation: Int) {
-    precondition(!isPresentation)
-    sendInput(input) { [self] bytes in
-      writeToChild(bytes, reservation: reservation)
-    }
   }
 
   /// Delivers this input's encoding to an external transport instead of
@@ -1103,17 +1062,10 @@ public final class TerminalSession: @unchecked Sendable {
 
   private func writeToChild(
     _ bytes: [UInt8],
-    reservation: Int = 0,
     viewReservation: Int = 0,
     isReply: Bool = false
   ) {
-    let admission = callbacks.ptyInputAdmission
     _ = viewInputAdmission.encoded(bytes.count, reservation: viewReservation)
-    if let admission, !admission.encoded(bytes.count, reservation: reservation)
-    {
-      viewInputAdmission.consumed(bytes.count)
-      return
-    }
     guard !bytes.isEmpty else {
       #if os(macOS)
       updateReadPressure()
@@ -1122,7 +1074,6 @@ public final class TerminalSession: @unchecked Sendable {
     }
     #if os(macOS)
     guard let process else {
-      admission?.consumed(bytes.count)
       viewInputAdmission.consumed(bytes.count)
       onWrite?(bytes);
       return
@@ -1140,7 +1091,6 @@ public final class TerminalSession: @unchecked Sendable {
     }
     let written =
       bytes.withUnsafeBytes { process.master.writeAvailable($0) } ?? bytes.count
-    admission?.consumed(written)
     viewInputAdmission.consumed(written)
     if written < bytes.count {
       pendingWrite.append(contentsOf: bytes[written...])
@@ -1149,7 +1099,6 @@ public final class TerminalSession: @unchecked Sendable {
     }
     updateReadPressure()
     #else
-    admission?.consumed(bytes.count)
     viewInputAdmission.consumed(bytes.count)
     onWrite?(bytes)
     #endif
@@ -1163,7 +1112,6 @@ public final class TerminalSession: @unchecked Sendable {
       ?? pendingWrite.count
     pendingWrite.removeFirst(written)
     pendingReplies.consumed(written)
-    callbacks.ptyInputAdmission?.consumed(written)
     viewInputAdmission.consumed(written)
     if pendingWrite.isEmpty {
       pendingWrite = []  // Release the consumed slice's backing storage.
@@ -1175,12 +1123,11 @@ public final class TerminalSession: @unchecked Sendable {
   /// One complete command's reply can cross the threshold. Pause only for
   /// reply bytes: user input ahead of or behind a small reply must still
   /// allow the child to print output before it reads stdin. Standalone
-  /// sessions use a 64 KiB threshold; backends supply their write limit.
+  /// sessions use a 64 KiB threshold.
   @discardableResult
   private func updateReadPressure() -> Bool {
-    let admission = callbacks.ptyInputAdmission
-    let limit = admission?.limit ?? Self.readBufferSize
-    let paused = !childIsExiting && pendingReplies.byteCount > limit
+    let paused =
+      !childIsExiting && pendingReplies.byteCount > Self.readBufferSize
     setReadSourceActive(!paused)
     return paused
   }
@@ -1228,7 +1175,6 @@ public final class TerminalSession: @unchecked Sendable {
   private func childExited() {
     guard let process else { return }
     childIsExiting = true
-    callbacks.ptyInputAdmission?.close()
     readAvailable()  // exit can wait for the controlling terminal to drain
     // NOTE_EXIT can precede waitability. Keep draining on later queue
     // turns rather than block every input, resize and disposal operation.
@@ -1272,7 +1218,6 @@ public final class TerminalSession: @unchecked Sendable {
   }
 
   private func teardown() {
-    callbacks.ptyInputAdmission?.close()
     setReadSourceActive(true)  // a suspended source must not be released
     readSource?.cancel()
     readSource = nil

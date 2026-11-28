@@ -54,13 +54,13 @@ func hostEventuallyAsync<T>(
 /// A real self-signed certificate so grants carry an SPKI pin.
 private let testCertificateDER: Data = {
   do {
-    return try AppleTransport.HostIdentity.generate(ipAddresses: ["127.0.0.1"])
-      .certificateDER
+    return try AppleTransport.HostTLSIdentity
+      .generate(ipAddresses: ["127.0.0.1"]).certificateDER
   } catch { fatalError("test certificate: \(error)") }
 }()
 
-func testIdentity() -> TerminalHost.HostIdentity {
-  TerminalHost.HostIdentity(
+func testIdentity() -> TerminalHost.AdvertisedHost {
+  TerminalHost.AdvertisedHost(
     endpoint: BootstrapEndpoint(host: "127.0.0.1", port: 51222),
     certificate: HostCertificate(der: testCertificateDER)
   )

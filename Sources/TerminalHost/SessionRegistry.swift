@@ -40,7 +40,7 @@ public struct HostCertificate: Sendable, Hashable {
 }
 
 /// What every grant advertises: the approved endpoint and certificate.
-public struct HostIdentity: Sendable, Hashable {
+public struct AdvertisedHost: Sendable, Hashable {
   public var endpoint: BootstrapEndpoint
   public var certificate: HostCertificate
 
@@ -141,8 +141,8 @@ public final class SessionRegistry: @unchecked Sendable {
   public let serverInstanceID: SessionCore.ServerInstanceID
   /// The endpoint and certificate every new grant advertises; replaced
   /// when the QUIC certificate is renewed.
-  public var identity: HostIdentity { identityBox.withLock { $0 } }
-  private let identityBox: Mutex<HostIdentity>
+  public var identity: AdvertisedHost { identityBox.withLock { $0 } }
+  private let identityBox: Mutex<AdvertisedHost>
   public let policy: RegistryPolicy
   private let backend: any RoamingWorkspaces
   /// The in-process SwiftMux service of a local registry
@@ -165,7 +165,7 @@ public final class SessionRegistry: @unchecked Sendable {
 
   public convenience init(
     service: MuxService,
-    identity: HostIdentity,
+    identity: AdvertisedHost,
     policy: RegistryPolicy = RegistryPolicy(),
     launch: @escaping @Sendable () -> LaunchSpec = { LaunchSpec() }
   ) {
@@ -183,7 +183,7 @@ public final class SessionRegistry: @unchecked Sendable {
   /// The same control frontend, supplied explicitly for connection-lifetime tests.
   convenience init(
     service: MuxService,
-    identity: HostIdentity,
+    identity: AdvertisedHost,
     policy: RegistryPolicy = RegistryPolicy(),
     launch: @escaping @Sendable () -> LaunchSpec = { LaunchSpec() },
     control: MuxLocalSession
@@ -199,7 +199,7 @@ public final class SessionRegistry: @unchecked Sendable {
   /// Sessions through any SwiftMux topology (a durable gateway's workers).
   package init(
     workspaces: any RoamingWorkspaces,
-    identity: HostIdentity,
+    identity: AdvertisedHost,
     policy: RegistryPolicy = RegistryPolicy(),
     launch: @escaping @Sendable () -> LaunchSpec = { LaunchSpec() }
   ) {
@@ -909,7 +909,7 @@ public final class SessionRegistry: @unchecked Sendable {
   /// Advertises a renewed certificate (and endpoint) in later grants.
   /// Grants already issued keep their pin; their clients fetch a fresh
   /// grant when the old pin stops matching.
-  public func replaceIdentity(_ identity: HostIdentity) {
+  public func replaceIdentity(_ identity: AdvertisedHost) {
     identityBox.withLock { $0 = identity }
   }
 

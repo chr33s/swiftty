@@ -58,8 +58,8 @@ struct RealOpenSSHTests {
         == false ? MultiThreadedEventLoopGroup.singleton : nil
     }
 
-    var identity: SSHClient.HostIdentity {
-      SSHClient.HostIdentity(host: host, port: port, )!
+    var identity: SSHClient.SSHHostAddress {
+      SSHClient.SSHHostAddress(host: host, port: port, )!
     }
 
     var key: Curve25519.Signing.PrivateKey {
