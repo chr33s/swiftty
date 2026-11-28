@@ -309,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// Workspace commands have no target: the responder chain delivers them
   /// to the focused window's controller, which validates them.
-  private func makeMenu() -> NSMenu {
+  func makeMenu() -> NSMenu {
     let main = NSMenu()
     @discardableResult
     func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
@@ -509,26 +509,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let workspace = MuxWorkspaceController.self
     return [
       item("New Workspace", #selector(newWorkspace(_:)), key: "n"),
-      item("New Tab", #selector(workspace.newTerminalTab(_:)), key: "t"),
+      item(.newTab),
       item(
         "Open Workspace…",
         #selector(openWorkspace(_:)),
         key: "o",
         modifiers: [.command, .shift]
-      ), .separator(),
-      item("Split Right", #selector(workspace.splitRight(_:)), key: "d"),
-      item(
-        "Split Below",
-        #selector(workspace.splitDown(_:)),
-        key: "d",
-        modifiers: [.command, .shift]
-      ),
-      item(
-        "Float Pane",
-        #selector(workspace.floatActivePane(_:)),
-        key: "f",
-        modifiers: [.command, .control]
-      ), item("Dock Pane", #selector(workspace.dockActivePane(_:))),
+      ), .separator(), item(.splitRight), item(.splitDown), item(.floatPane),
+      item(.dockPane),
       item(
         "Minimize Floating Layer",
         #selector(workspace.minimizeActiveLayer(_:))
@@ -546,48 +534,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #selector(workspace.discardPreviousOutput(_:))
       ), .separator(),
       item("Close Window", #selector(NSWindow.performClose(_:)), key: "w"),
-      item(
-        "End Pane…",
-        #selector(workspace.endActivePane(_:)),
-        key: "w",
-        modifiers: [.command, .option]
-      ),
-      item(
-        "End Tab…",
-        #selector(workspace.endActiveTab(_:)),
-        key: "w",
-        modifiers: [.command, .control]
-      ), item("End Workspace…", #selector(workspace.endCurrentWorkspace(_:))),
+      item(.closePane), item(.closeTab),
+      item("End Workspace…", #selector(workspace.endCurrentWorkspace(_:))),
     ]
   }
 
   private func windowMenuItems() -> [NSMenuItem] {
-    let workspace = MuxWorkspaceController.self
-    func arrow(_ key: Int) -> String {
-      String(UnicodeScalar(UInt16(key)).map(Character.init) ?? " ")
-    }
-    let arrows = [
-      ("Left", NSLeftArrowFunctionKey), ("Right", NSRightArrowFunctionKey),
-      ("Up", NSUpArrowFunctionKey), ("Down", NSDownArrowFunctionKey),
-    ]
-    func directional(
-      _ verb: String,
-      _ selector: Selector,
-      _ modifiers: NSEvent.ModifierFlags
-    ) -> [NSMenuItem] {
-      arrows.enumerated()
-        .map { i, a in
-          let menuItem = item(
-            "\(verb) \(a.0)",
-            selector,
-            key: arrow(a.1),
-            modifiers: modifiers
-          )
-          menuItem.tag = i
-          return menuItem
-        }
-    }
-    return [
+    [
       item("Minimize", #selector(NSWindow.performMiniaturize(_:)), key: "m"),
       .separator(),
       item(
@@ -595,36 +548,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #selector(showRemoteHosts(_:)),
         key: "r",
         modifiers: [.command, .shift]
-      ), .separator(),
-      item(
-        "Next Tab",
-        #selector(workspace.selectNextTab(_:)),
-        key: "]",
-        modifiers: [.command, .shift]
-      ),
-      item(
-        "Previous Tab",
-        #selector(workspace.selectPreviousTab(_:)),
-        key: "[",
-        modifiers: [.command, .shift]
-      ),
-      item(
-        "Zoom Pane",
-        #selector(workspace.toggleZoomPane(_:)),
-        key: "\r",
-        modifiers: [.command, .shift]
-      ), .separator(),
+      ), .separator(), item(.nextTab), item(.previousTab), item(.zoomPane),
+      .separator(), item(.focusLeft), item(.focusRight), item(.focusUp),
+      item(.focusDown), .separator(), item(.resizeLeft), item(.resizeRight),
+      item(.resizeUp), item(.resizeDown), .separator(),
     ]
-      + directional(
-        "Focus Pane",
-        #selector(workspace.focusPaneInDirection(_:)),
-        [.command, .option]
-      ) + [.separator()]
-      + directional(
-        "Resize Pane",
-        #selector(workspace.resizePaneInDirection(_:)),
-        [.command, .control]
-      ) + [.separator()]
+  }
+
+  /// A workspace action's item: its title (an ellipsis when it asks
+  /// first) and the key its binding names.
+  private func item(_ action: WorkspaceAction) -> NSMenuItem {
+    let item = item(
+      action.title + (action.isDestructive ? "…" : ""),
+      #selector(MuxWorkspaceController.performWorkspaceAction(_:)),
+      action: .workspace(action)
+    )
+    item.representedObject = action.rawValue
+    return item
   }
 
   private func item(

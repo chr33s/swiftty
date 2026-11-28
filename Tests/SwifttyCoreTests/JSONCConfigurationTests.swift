@@ -62,7 +62,8 @@ struct JSONCConfigurationTests {
     #expect(config.windowHeight == 700)
     #expect(config.scrollbackLimitLines == 50_000)
     #expect(
-      config.keybindings.trigger(for: .newTab) == KeyTrigger(parsing: "cmd+t")
+      config.keybindings.trigger(for: .workspace(.newTab))
+        == KeyTrigger(parsing: "cmd+t")
     )
     #expect(
       config.sessionConfiguration().command?.last

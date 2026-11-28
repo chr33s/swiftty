@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import SwiftMuxProtocol
 import SwifttyCore
 import UIKit
 
@@ -100,7 +101,9 @@ extension TerminalUIView {
       modifiers: mods,
       base: base,
       characters: characters
-    ), let binding = configuration.keybindings.binding(for: identity) {
+    ), let binding = configuration.keybindings.binding(for: identity),
+      binding.applies(to: workspaceActions)
+    {
       let performed = performBinding(binding)
       if binding.consumesInput, !binding.requiresPerformable || performed {
         _ = consumeSticky()
@@ -262,6 +265,7 @@ extension TerminalUIView {
       // pressesBegan so the terminal receives the original key too.
       guard let binding = configuration.keybindings.binding(for: trigger),
         binding.consumesInput, !binding.requiresPerformable,
+        binding.applies(to: workspaceActions),
         // Unavailable actions are left out of the discoverability HUD.
         effectiveCapabilities.allows(
           action,
@@ -352,56 +356,7 @@ extension TerminalUIView {
     guard
       effectiveCapabilities.allows(action, presentation: session.isPresentation)
     else { return false }
-    if ActionDispatch.viewportDelta(for: action, rows: 0, history: 0) != nil {
-      stopMomentum()
-      return session.mutate { state in
-        let before = state.viewportOffset
-        let history = state.addressableRows - state.rows
-        if let delta = ActionDispatch.viewportDelta(
-          for: action,
-          rows: state.rows,
-          history: history
-        ) {
-          state.scrollViewport(by: delta)
-        }
-        return state.viewportOffset != before
-      }
-    }
-    switch action {
-    case .newTab: return false
-    case .copyToClipboard: return copySelection()
-    case .pasteFromClipboard: return pasteClipboard()
-    case let .increaseFontSize(n): setFontSize(fontSize + CGFloat(n))
-    case let .decreaseFontSize(n): setFontSize(fontSize - CGFloat(n))
-    case .resetFontSize: setFontSize(nil)
-    case .selectAll: selectAll(nil)
-    case let .jumpToPrompt(n):
-      stopMomentum()
-      return session.mutate { $0.jumpToPrompt(n) }
-    case .startSearch: showSearch(text: nil)
-    case .searchSelection:
-      guard let text = session.withState({ $0.selectionText }), !text.isEmpty
-      else { return false }
-      showSearch(text: text)
-    case let .navigateSearch(next): return navigateSearch(next: next)
-    case .endSearch:
-      guard isSearchVisible else { return false }
-      hideSearch()
-    case .clearScreen:
-      stopMomentum()
-      clearSelection()
-      session.mutate { $0.clearScreenKeepingCursorLine() }
-    case .reset:
-      stopMomentum()
-      clearSelection()
-      session.reset()
-    case .text, .textBytes, .csi, .esc:
-      if let bytes = action.bytes { send([.bytes(bytes)]) }
-    case .ignore, .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-      .scrollPageLines:
-      break
-    }
-    return true
+    return KeyActionPerformer.perform(action, on: self)
   }
 
   // MARK: Accessory bar
@@ -548,7 +503,7 @@ extension TerminalUIView {
 
   public override func copy(_ sender: Any?) { _ = copySelection() }
 
-  private func copySelection() -> Bool {
+  public func copySelection() -> Bool {
     #if os(tvOS)
     return false
     #else
@@ -570,7 +525,7 @@ extension TerminalUIView {
 
   public override func paste(_ sender: Any?) { _ = pasteClipboard() }
 
-  private func pasteClipboard() -> Bool {
+  public func pasteClipboard() -> Bool {
     #if os(tvOS)
     return false
     #else
@@ -1027,6 +982,70 @@ extension TerminalUIView: UITextInput {
       cell.width.isFinite, cell.width > 0
     else { return nil }
     return (point.x - cell.minX) / cell.width
+  }
+}
+
+/// Key-binding primitives over the local session (`KeyActionPerformer`).
+extension TerminalUIView: KeyActionTarget {
+  public func adjustFontSize(by points: Double) {
+    setFontSize(fontSize + CGFloat(points))
+  }
+
+  public func resetFontSize() { setFontSize(nil) }
+
+  public func selectAllText() { selectAll(nil) }
+
+  public func scrollViewport(_ scroll: ViewportScroll) -> Bool {
+    stopMomentum()
+    return session.mutate { state in
+      let before = state.viewportOffset
+      let history = state.addressableRows - state.rows
+      state.scrollViewport(by: scroll.delta(rows: state.rows, history: history))
+      return state.viewportOffset != before
+    }
+  }
+
+  public func jumpToPrompt(_ offset: Int) -> Bool {
+    stopMomentum()
+    return session.mutate { $0.jumpToPrompt(offset) }
+  }
+
+  public func startSearch(text: String?) { showSearch(text: text) }
+
+  public var selectedSearchText: String? {
+    session.withState { $0.selectionText }
+  }
+
+  public func endSearch() -> Bool {
+    guard isSearchVisible else { return false }
+    hideSearch()
+    return true
+  }
+
+  public func clearScreen() -> Bool {
+    stopMomentum()
+    clearSelection()
+    session.mutate { $0.clearScreenKeepingCursorLine() }
+    return true
+  }
+
+  public func resetTerminal() -> Bool {
+    stopMomentum()
+    clearSelection()
+    session.reset()
+    return true
+  }
+
+  public func sendBindingBytes(_ bytes: [UInt8]) -> Bool {
+    send([.bytes(bytes)])
+    return true
+  }
+
+  public func performWorkspaceAction(_ action: WorkspaceAction) -> Bool {
+    guard let workspaceActions, workspaceActions.actions.contains(action) else {
+      return false
+    }
+    return workspaceActions.perform(action)
   }
 }
 #endif

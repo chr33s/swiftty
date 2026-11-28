@@ -1,4 +1,5 @@
 import Foundation
+import SwiftMuxProtocol
 import JavaScriptCore
 import Synchronization
 
@@ -77,6 +78,10 @@ public final class JavaScriptRuntime: @unchecked Sendable {
       context.setObject(
         identifier,
         forKeyedSubscript: "__identifier" as NSString
+      )
+      context.setObject(
+        WorkspaceAction.allCases.map(\.rawValue),
+        forKeyedSubscript: "__actions" as NSString
       )
       installJSONCBridge(in: context, directory: configurationDirectory)
       context.evaluateScript(

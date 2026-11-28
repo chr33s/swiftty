@@ -13,10 +13,9 @@ import SwifttyCore
 /// - Environment: this frontend's, snapshotted; the service still sets the
 ///   terminal variables it requires (`TERM`, `COLORTERM`, …) over it.
 ///
-/// Until a window has used an explicit shell profile, new tabs reuse the
-/// workspace spec and splits keep the pane directory and environment with a
-/// login shell. Selected profiles, including a subsequent reset to the
-/// configuration default, supply a fresh spec for each future tab or split.
+/// Only a new workspace carries a spec. New tabs and splits send none: the
+/// service applies the preferred shell and the inherited directory for
+/// every entry point (`WorkspaceAction`, `Workspace.defaultLaunch`).
 /// `scrollback-limit` is not carried: the service applies its own history
 /// limits to every pane, whichever frontend created it.
 enum WorkspaceLaunch {

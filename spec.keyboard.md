@@ -88,6 +88,12 @@ Keep the pad outside a horizontally scrolling key container so its directional s
 
 Use the actual accessory width and system keyboard geometry. Account for floating/undocked keyboards, rotation and multitasking. Hardware keyboard users can retain or collapse the accessory; physical arrow keys continue through the existing hardware path. [Keyboard layout guide][A-LAYOUT]
 
+### Key bindings and workspace actions
+
+Hardware-keyboard shortcuts are the configuration's `keybindings`, the same table as on the Mac (`Keybindings.defaults`, then the user's entries). Each binding with a modifier becomes a `UIKeyCommand`; the discoverability HUD titles each action once, at its preferred trigger, with `ActionDispatch.title`. One performer (`KeyActionPerformer` in SwifttyCore) maps every `KeyAction` onto the surface's primitives; the UIKit view, the AppKit view and the SwiftMux pane each implement only those primitives.
+
+[Workspace actions](README.md#workspace-actions) (`split_right`, `new_tab`, `close_pane`, …) are performed by the surface's host (`TerminalUIView.workspaceActions`): a roaming client takes the ones RST/1 carries (new, close, next and previous tab; split right and down; close pane) as layout actions, and ending a pane or tab confirms as its menu item does. A binding for an action the host does not take is left out of the HUD and its key goes to the terminal.
+
 ## 3. Visual behavior and animation
 
 Use the accessory's native material, semantic foreground colors and appearance adaptation.

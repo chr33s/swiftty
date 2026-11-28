@@ -714,19 +714,40 @@ public final class TerminalClient {
     return line
   }
 
-  private static let help = [
-    "swmux — prefix then:",
-    "c new tab        n/p next/prev tab   0-9 select tab",
-    "% split ←→       \" split ↑↓         o next pane",
-    "arrows focus     M-arrows resize     z zoom pane",
-    "f float pane     F dock pane         m hide/show float",
-    "S-arrows move a float", "x end pane       & end tab           d detach",
-    "[ copy mode      ] paste buffer      / search",
-    ", rename tab     $ rename workspace  w switch workspace",
-    "? help           prefix twice sends the prefix",
-    "copy mode: hjkl/arrows move, v/V select, y copy,",
-    "  PgUp/PgDn scroll, g/G top/bottom, n/N search, q quit",
-  ]
+  /// The prefix keys: each workspace action's (`WorkspaceAction.prefixKey`),
+  /// then the terminal's own.
+  static let help: [String] = {
+    func key(_ name: String) -> String {
+      name.replacingOccurrences(of: "left", with: "←")
+        .replacingOccurrences(of: "right", with: "→")
+        .replacingOccurrences(of: "up", with: "↑")
+        .replacingOccurrences(of: "down", with: "↓")
+    }
+    let entries =
+      WorkspaceAction.allCases.compactMap { action in
+        action.prefixKey.map { key($0) + " " + action.title.lowercased() }
+      } + [
+        "0-9 select tab", "o next pane", "m hide/show float",
+        "S-arrows move float", "d detach", "[ copy mode", "] paste buffer",
+        "/ search", ", rename tab", "$ rename workspace", "w switch workspace",
+        "? help",
+      ]
+    let width = (entries.map(\.count).max() ?? 0) + 2
+    var lines = ["swmux — prefix then:"]
+    stride(from: 0, to: entries.count, by: 3)
+      .forEach { start in
+        let row = entries[start ..< min(start + 3, entries.count)]
+        lines.append(
+          row.map { $0.padding(toLength: width, withPad: " ", startingAt: 0) }
+            .joined().trimmingCharacters(in: .whitespaces)
+        )
+      }
+    return lines + [
+      "prefix twice sends the prefix",
+      "copy mode: hjkl/arrows move, v/V select, y copy,",
+      "  PgUp/PgDn scroll, g/G top/bottom, n/N search, q quit",
+    ]
+  }()
 
   private func drawHelp(into screen: inout ScreenBuffer) {
     let width = min(size.columns - 2, (Self.help.map(\.count).max() ?? 0) + 4)
@@ -937,44 +958,29 @@ public final class TerminalClient {
     where k == settings.prefixKey.0 && m == settings.prefixKey.1:
       connection.enqueue(.key(k, m), to: pane, rejected: rejectedInput)
     case let .key(dir, mods) where [.up, .down, .left, .right].contains(dir):
-      let direction: Direction =
+      let name =
         switch dir {
-        case .up: .up
-        case .down: .down
-        case .left: .left
-        default: .right
+        case .up: "up"
+        case .down: "down"
+        case .left: "left"
+        default: "right"
         }
       if mods.contains(.shift), let layer = tab.layer(containing: pane) {
+        let direction = Direction(rawValue: name) ?? .right
         nudge(layer, direction: direction)
-      } else if mods.contains(.alt) || mods.contains(.control) {
-        resize(pane: pane, tab: tab, direction: direction)
-      } else if let target = LayoutGeometry.focusNeighbor(
-        of: pane,
-        direction: direction,
-        tab: tab,
-        frames: compositor.frames(for: tab)
-      ) {
-        command(.focusPane(target))
+      } else {
+        let meta = mods.contains(.alt) || mods.contains(.control)
+        WorkspaceAction(prefixKey: (meta ? "M-" : "") + name)
+          .map { perform($0) }
       }
+    case let .text(s) where WorkspaceAction(prefixKey: s) != nil:
+      WorkspaceAction(prefixKey: s).map { perform($0) }
     case let .text(s):
       switch s {
-      case "c": command(.newTab(name: nil, launch: nil))
-      case "n", "p":
-        guard let i = workspace.tabs.firstIndex(where: { $0.id == tab.id })
-        else { return }
-        let n = workspace.tabs.count
-        command(.selectTab(workspace.tabs[(i + (s == "n" ? 1 : n - 1)) % n].id))
       case "0", "1", "2", "3", "4", "5", "6", "7", "8", "9":
         let i = Int(s)!
         if i < workspace.tabs.count {
           command(.selectTab(workspace.tabs[i].id))
-        }
-      case "%": command(.split(pane: pane, axis: .leftRight, launch: nil))
-      case "\"": command(.split(pane: pane, axis: .topBottom, launch: nil))
-      case "f": command(.floatPane(pane: pane, bounds: .standard))
-      case "F":
-        if tab.layer(containing: pane) != nil {
-          command(.dockPane(pane: pane, beside: nil, axis: .leftRight))
         }
       case "m":
         // From a float, hide it; otherwise show the front-most hidden one.
@@ -990,15 +996,6 @@ public final class TerminalClient {
         let order = tab.visiblePanes
         if let i = order.firstIndex(of: pane), order.count > 1 {
           command(.focusPane(order[(i + 1) % order.count]))
-        }
-      case "z": command(.toggleZoom(tab.id))
-      case "x":
-        mode = .confirm("end pane") { [weak self] in
-          self?.command(.endPane(pane))
-        }
-      case "&":
-        mode = .confirm("end tab \(tab.name)") { [weak self] in
-          self?.command(.endTab(tab.id))
         }
       case "d":
         finish(.detached("detached from \(workspace.name)"), detach: true)
@@ -1038,19 +1035,22 @@ public final class TerminalClient {
     }
   }
 
-  private func resize(pane: PaneID, tab: TabSnapshot, direction: Direction) {
-    let axis: SplitAxis =
-      direction == .left || direction == .right ? .leftRight : .topBottom
-    guard
-      let split = tab.tree(containing: pane)?
-        .enclosingSplit(of: pane, axis: axis)
-    else { return }
-    let delta = direction == .right || direction == .down ? 0.05 : -0.05
-    let ratio = min(0.95, max(0.05, split.ratio + delta))
-    if let layer = tab.layer(containing: pane) {
-      command(.setLayerRatio(layer: layer.id, path: split.path, ratio: ratio))
-    } else {
-      command(.setSplitRatio(tab: tab.id, path: split.path, ratio: ratio))
+  /// A workspace action from its prefix key (`WorkspaceAction.prefixKey`).
+  /// Ending a pane or tab asks first.
+  private func perform(_ action: WorkspaceAction) {
+    guard let tab = activeTab else { return }
+    let commands = action.commands(
+      in: workspace,
+      WorkspaceActionTarget(frames: compositor.frames(for: tab))
+    )
+    guard !commands.isEmpty else { return }
+    guard action.isDestructive else {
+      for command in commands { self.command(command) }
+      return
+    }
+    let what = action == .closeTab ? "end tab \(tab.name)" : "end pane"
+    mode = .confirm(what) { [weak self] in
+      for command in commands { self?.command(command) }
     }
   }
 

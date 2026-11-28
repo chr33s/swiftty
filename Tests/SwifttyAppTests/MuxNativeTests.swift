@@ -300,7 +300,7 @@ struct MuxNativeTests {
     let first = try #require(c.activePane)
     let firstView = try #require(c.views[first])
     let full = try #require(await waitPresented(firstView) { _ in true })
-    c.split(.leftRight)
+    c.perform(.splitRight)
     var second: PaneID?
     for _ in 0 ..< 200 where second == nil {
       if c.views.count == 2 { second = c.views.keys.first { $0 != first } }

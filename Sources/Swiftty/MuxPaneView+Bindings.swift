@@ -46,61 +46,102 @@ extension MuxPaneView {
 
   @discardableResult
   func perform(_ action: KeyAction) -> Bool {
+    KeyActionPerformer.perform(action, on: self)
+  }
+}
+
+/// Key-binding primitives through the workspace's service
+/// (`KeyActionPerformer`).
+extension MuxPaneView: KeyActionTarget {
+  func copySelection() -> Bool {
+    guard controller != nil, selection != nil else { return false }
+    copy(nil)
+    return true
+  }
+
+  func pasteClipboard() -> Bool {
+    guard controller != nil,
+      NSPasteboard.general.string(forType: .string) != nil
+    else { return false }
+    paste(nil)
+    return true
+  }
+
+  func adjustFontSize(by points: Double) {
+    controller?.adjustFontSize(by: points)
+  }
+
+  func resetFontSize() { controller?.setFontSize(nil) }
+
+  func selectAllText() { selectAll(nil) }
+
+  /// Positive requests scroll toward older history.
+  func scrollViewport(_ scroll: ViewportScroll) -> Bool {
     guard let controller else { return false }
-    switch action {
-    case .newTab: controller.newTab()
-    case .copyToClipboard:
-      guard selection != nil else { return false }
-      copy(nil)
-    case .pasteFromClipboard:
-      guard NSPasteboard.general.string(forType: .string) != nil else {
-        return false
-      }
-      paste(nil)
-    case let .increaseFontSize(n): controller.adjustFontSize(by: n)
-    case let .decreaseFontSize(n): controller.adjustFontSize(by: -n)
-    case .resetFontSize: controller.setFontSize(nil)
-    case .selectAll: selectAll(nil)
-    case .scrollToBottom: controller.scroll(pane, .bottom)
-    // Positive requests scroll toward older history.
-    case .scrollPageUp: controller.scroll(pane, .pages(1))
-    case .scrollPageDown: controller.scroll(pane, .pages(-1))
-    case let .scrollPageLines(n): controller.scroll(pane, .lines(-n))
-    case .startSearch: controller.showSearch()
-    case .searchSelection:
-      guard let text = selectedText, !text.isEmpty else { return false }
-      controller.showSearch(text: text)
-    case let .navigateSearch(next):
-      controller.performFind(next ? .next : .previous)
-    case .endSearch:
-      guard controller.searchBar?.isHidden == false else { return false }
-      controller.hideSearch()
-    case .scrollToTop:
+    switch scroll {
+    case .top:
       guard controller.features.contains(.historyJumps) else { return false }
       controller.scroll(pane, .oldest)
-    case let .jumpToPrompt(n):
-      guard controller.features.contains(.historyJumps),
-        presented?.frame.modes.contains(.alternateScreen) == false
-      else { return false }
-      controller.scroll(pane, .prompt(n))
-    case .clearScreen:
-      guard controller.holdsLease,
-        controller.features.contains(.terminalControl)
-      else { return false }
-      controller.clearScreen(pane)
-    case .reset:
-      guard controller.holdsLease,
-        controller.features.contains(.terminalControl)
-      else { return false }
-      controller.resetTerminal(pane)
-    case .text, .textBytes, .csi, .esc:
-      guard let bytes = action.bytes,
-        let text = String(validating: bytes, as: UTF8.self)
-      else { return false }
-      clearSelection()
-      controller.send(.text(text), to: pane)
-    case .ignore: break
+    case .bottom: controller.scroll(pane, .bottom)
+    case .pageUp: controller.scroll(pane, .pages(1))
+    case .pageDown: controller.scroll(pane, .pages(-1))
+    case let .lines(n): controller.scroll(pane, .lines(-n))
     }
     return true
+  }
+
+  func jumpToPrompt(_ offset: Int) -> Bool {
+    guard let controller, controller.features.contains(.historyJumps),
+      presented?.frame.modes.contains(.alternateScreen) == false
+    else { return false }
+    controller.scroll(pane, .prompt(offset))
+    return true
+  }
+
+  func startSearch(text: String?) { controller?.showSearch(text: text) }
+
+  var selectedSearchText: String? { selectedText }
+
+  func navigateSearch(next: Bool) -> Bool {
+    guard let controller else { return false }
+    controller.performFind(next ? .next : .previous)
+    return true
+  }
+
+  func endSearch() -> Bool {
+    guard let controller, controller.searchBar?.isHidden == false else {
+      return false
+    }
+    controller.hideSearch()
+    return true
+  }
+
+  func clearScreen() -> Bool {
+    guard let controller, controller.holdsLease,
+      controller.features.contains(.terminalControl)
+    else { return false }
+    controller.clearScreen(pane)
+    return true
+  }
+
+  func resetTerminal() -> Bool {
+    guard let controller, controller.holdsLease,
+      controller.features.contains(.terminalControl)
+    else { return false }
+    controller.resetTerminal(pane)
+    return true
+  }
+
+  func sendBindingBytes(_ bytes: [UInt8]) -> Bool {
+    guard let controller, let text = String(validating: bytes, as: UTF8.self)
+    else { return false }
+    clearSelection()
+    controller.send(.text(text), to: pane)
+    return true
+  }
+
+  /// The workspace window performs every workspace action on this pane.
+  func performWorkspaceAction(_ action: WorkspaceAction) -> Bool {
+    controller?.perform(action, pane: pane) ?? false
   }
 }

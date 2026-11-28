@@ -61,28 +61,35 @@ export interface UIController {
   refreshStatusItem(id: string): void;
 }
 
+/** Workspace actions, named as in `keybindings` (README "Workspace actions"). */
+export type WorkspaceAction =
+  | "new_tab" | "close_tab" | "next_tab" | "previous_tab"
+  | "split_right" | "split_down" | "close_pane" | "zoom_pane"
+  | "float_pane" | "dock_pane"
+  | "focus_left" | "focus_right" | "focus_up" | "focus_down"
+  | "resize_left" | "resize_right" | "resize_up" | "resize_down";
+
+export interface LayerBounds { x: number; y: number; w: number; h: number; }
+
 export interface PaneController {
   readonly id: string;
 
   /** Write raw text or ANSI sequences directly to this pane's PTY */
   write(text: string): void;
 
-  /** Split this pane horizontally or vertically */
-  split(direction: "horizontal" | "vertical"): PaneController;
-
   /**
-   * Lift this pane into a floating layer. Bounds are fractions of the tab,
-   * origin at the top left. Omitted bounds use a centered layer.
+   * Perform a workspace action on this pane, by the name key bindings use.
+   * Splits return the new pane.
    */
-  float(bounds?: {x: number; y: number; w: number; h: number}): void;
-
+  action(name: "split_right" | "split_down"): PaneController;
+  /** Lift this pane into a floating layer; bounds are fractions of the tab, origin top left. */
+  action(name: "float_pane", options?: {bounds?: LayerBounds}): void;
   /**
-   * Put this pane back into the tiled tree beside `beside`. With no pane
-   * beside it, an empty tiled tree becomes this pane.
+   * Put this pane back into the tiled tree beside `beside` (default: the
+   * first tiled pane), splitting `right` (default) or `down`.
    */
-  dock(beside?: string, direction?: "horizontal" | "vertical"): void;
-
-  close(): void;
+  action(name: "dock_pane", options?: {beside?: string; direction?: "right" | "down"}): void;
+  action(name: WorkspaceAction): void;
 }
 
 /** Validated OSC 7501 record. Empty id denotes the pane's root record. */
@@ -267,6 +274,8 @@ export interface SwifttyContext {
   /** AppKit UI manipulation (Control Plane) */
   readonly ui: UIController;
   readonly currentPane: PaneController;
+  /** `currentPane.action(...)`. */
+  action: PaneController["action"];
   /** Shell lifecycle and hotkey hooks */
   readonly events: LifecycleHooks;
   /** Read environment variables passed from the terminal process */

@@ -180,11 +180,9 @@ multiple chunks.
 | --- | --- |
 | `id` | Read-only service pane identity. |
 | `write(text)` | Submit text or ANSI sequences through the managed pane write path. |
-| `split("horizontal")` | Create a top/bottom split and return its pane handle. |
-| `split("vertical")` | Create a left/right split and return its pane handle. |
-| `float(bounds?)` | Lift the pane into a new front layer. Omitted bounds use the standard rectangle (`x: 0.2`, `y: 0.15`, `w: 0.6`, `h: 0.55`). |
-| `dock(beside?, direction?)` | Put the pane back in the tiled tree. An omitted neighbor docks beside the first tiled pane, or becomes the whole tree when the tile is empty. `"horizontal"` splits top/bottom; any other direction splits left/right. |
-| `close()` | Request closure of the represented pane. |
+| `action(name, options?)` | Perform a [workspace action](README.md#workspace-actions) on this pane: the same names key bindings use (`split_right`, `close_pane`, `next_tab`, …). `split_right` and `split_down` return the new pane's handle. `float_pane` takes `{bounds: {x, y, w, h}}` (fractions of the tab; omitted bounds use `x: 0.2`, `y: 0.15`, `w: 0.6`, `h: 0.55`). `dock_pane` takes `{beside?, direction?}`: an omitted neighbor docks beside the first tiled pane, or becomes the whole tree when the tile is empty; `direction` is `"right"` (the default) or `"down"`. An unknown name throws `TypeError`. |
+
+`swiftty.action(name, options?)` is `currentPane.action(name, options?)`.
 
 `currentPane` is bound to the source pane during stream, event, and shortcut
 callbacks, and otherwise resolves to the focused pane. A retained handle keeps
@@ -196,9 +194,9 @@ actions and log an error. Pane operations use service admission and write queues
 they do not expose or bypass PTY descriptor ownership.
 
 ```js
-swiftty.events.bindKey("cmd+shift+d", () => {
-  const pane = swiftty.currentPane.split("horizontal");
-  pane.write("top\n");
+swiftty.events.bindKey("cmd+shift+e", () => {
+  const pane = swiftty.action("split_down");
+  pane.write("below\n");
 });
 ```
 

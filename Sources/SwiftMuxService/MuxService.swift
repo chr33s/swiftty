@@ -952,7 +952,7 @@ public actor MuxService {
   }
 
   /// Commands acting on the attached workspace (lease already checked).
-  private func handleLeased(
+  func handleLeased(
     _ command: MuxCommand,
     workspace leased: WorkspaceID,
     client: UUID,

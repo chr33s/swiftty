@@ -55,6 +55,9 @@ public final class TerminalView: MTKView, MTKViewDelegate {
   public var capabilities = SurfaceCapabilities.full {
     didSet { capabilitiesChanged() }
   }
+  /// The workspace actions this surface's host performs for key bindings
+  /// (a roaming client's layout control); nil passes those keys on.
+  public var workspaceActions: WorkspaceActionHandler?
   /// Where the last click landed, for "Select Command Output".
   var lastClick: (point: TerminalPoint, generation: UInt64)?
 
@@ -619,6 +622,7 @@ public final class TerminalView: MTKView, MTKViewDelegate {
 
   private func binding(for event: NSEvent) -> Keybindings.Binding? {
     Self.trigger(for: event).flatMap { config.keybindings.binding(for: $0) }
+      .flatMap { $0.applies(to: workspaceActions) ? $0 : nil }
   }
 
   private func performBinding(_ binding: Keybindings.Binding) -> Bool {

@@ -640,10 +640,10 @@ struct MuxInboxRefreshTests {
       controller.close()
     }
     service.state.withLock { $0.holdNextTab = true }
-    controller.newTab()
+    controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
     for _ in 0 ..< MuxWorkspaceController.maxQueuedCommands {
-      controller.newTab()
+      controller.perform(.newTab)
     }
     var overflowStarted = false
     var overflowFinished = false
@@ -714,10 +714,10 @@ struct MuxInboxRefreshTests {
     try await controller.revealAttention(pane: PaneID(), tab: nil)
     await controller.reloadInbox()
     service.state.withLock { $0.holdNextTab = true }
-    controller.newTab()
+    controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
     for _ in 0 ..< MuxWorkspaceController.maxQueuedCommands {
-      controller.newTab()
+      controller.perform(.newTab)
     }
     controller.setRatio(0.3, path: [])
     controller.setRatio(0.7, path: [])
@@ -777,11 +777,11 @@ struct MuxInboxRefreshTests {
     )
     try await controller.revealAttention(pane: PaneID(), tab: nil)
     service.state.withLock { $0.holdNextTab = true }
-    controller.newTab()
+    controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
     let previousCount = service.state.withLock { $0.geometry.count }
     for _ in 0 ..< MuxWorkspaceController.maxQueuedCommands {
-      controller.newTab()
+      controller.perform(.newTab)
     }
     view.frame = NSRect(x: 0, y: 0, width: 500, height: 250)
     controller.geometryChanged()
@@ -866,9 +866,9 @@ struct MuxInboxRefreshTests {
       controller.close()
     }
     service.state.withLock { $0.holdNextTab = true }
-    controller.newTab()
+    controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
-    for _ in 0 ..< 5 { controller.newTab() }
+    for _ in 0 ..< 5 { controller.perform(.newTab) }
     var waiterStarted = false
     var waiterFinished = false
     let waiting = Task {

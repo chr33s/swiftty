@@ -1,5 +1,7 @@
+import SwiftMuxProtocol
+
 /// Something a key binding does (Ghostty's keybind actions, for the ones
-/// these frontends support).
+/// these frontends support), or a workspace action by its own name.
 public enum KeyAction: Hashable, Sendable {
   case copyToClipboard
   case pasteFromClipboard
@@ -19,8 +21,11 @@ public enum KeyAction: Hashable, Sendable {
   case navigateSearch(next: Bool)
   case endSearch
   case clearScreen
-  case newTab
   case reset
+  /// A workspace layout action (`split_right`, `new_tab`, …), performed by
+  /// the frontend hosting the terminal; a surface without one passes the
+  /// key on.
+  case workspace(WorkspaceAction)
   /// Sends text to the application (`text:` takes Zig-style escapes).
   case text(String)
   /// Text escape sequences can also produce bytes outside UTF-8.
@@ -74,7 +79,6 @@ public enum KeyAction: Hashable, Sendable {
       default: return nil
       }
     case "end_search": self = .endSearch
-    case "new_tab": self = .newTab
     case "clear_screen": self = .clearScreen
     case "reset": self = .reset
     case "text":
@@ -93,7 +97,10 @@ public enum KeyAction: Hashable, Sendable {
       guard let parameter else { return nil };
       self = .esc(parameter)
     case "ignore": self = .ignore
-    default: return nil
+    default:
+      guard parameter == nil, let action = WorkspaceAction(rawValue: name)
+      else { return nil }
+      self = .workspace(action)
     }
   }
 
@@ -252,7 +259,9 @@ public struct Keybindings: Sendable, Equatable {
     self.bindings = bindings
   }
 
-  /// Ghostty's macOS defaults for the supported actions (`super` is Cmd).
+  /// Ghostty's macOS defaults for the supported actions (`super` is Cmd),
+  /// then each workspace action's `defaultTrigger`: the one table the Mac
+  /// menu, the iPad discoverability HUD and the README share.
   public static let defaults: Keybindings = {
     var b = Keybindings()
     let table: [(String, String)] = [
@@ -271,7 +280,12 @@ public struct Keybindings: Sendable, Equatable {
       ("super+e", "search_selection"), ("super+g", "navigate_search:next"),
       ("super+shift+g", "navigate_search:previous"),
     ]
-    for (trigger, action) in table { _ = b.apply("\(trigger)=\(action)") }
+    let workspace = WorkspaceAction.allCases.compactMap { action in
+      action.defaultTrigger.map { ($0, action.rawValue) }
+    }
+    for (trigger, action) in table + workspace {
+      _ = b.apply("\(trigger)=\(action)")
+    }
     return b
   }()
 

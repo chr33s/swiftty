@@ -249,8 +249,9 @@ service.
   gateway than the installed one. Listings include retained unavailable
   workspaces and their IDs; use an ID with `end -t ID` when name metadata is
   unavailable. Attaching runs only inside Swiftty (`TERM_PROGRAM=swiftty`, or
-  pass `--allow-host`). The prefix is `C-b`; press `C-b ?` for the bindings,
-  and prefix then `d` detaches. An attached terminal reconnects after gateway
+  pass `--allow-host`). The prefix is `C-b`; press `C-b ?` for the bindings
+  (the [workspace actions](#workspace-actions) use their table's prefix
+  keys), and prefix then `d` detaches. An attached terminal reconnects after gateway
   transport loss when its retained worker is available and its lease is free;
   input typed during recovery is discarded. Settings live in
   `$XDG_CONFIG_HOME/swmux/settings.json` (default `~/.config/swmux`):
@@ -747,9 +748,38 @@ Programmatic embedders can still set renderer/session properties directly,
 including font features, palette overrides, shader paths and command arguments.
 
 Keybinding actions include clipboard operations, font sizing, selection, scrolling,
-prompt jumps, search, clear/reset, `text:…`, `csi:…`, `esc:…`, `ignore` and `unbind`;
-their names and parameters are defined in
+prompt jumps, search, clear/reset, `text:…`, `csi:…`, `esc:…`, `ignore`, `unbind`
+and the workspace actions below; their names and parameters are defined in
 [Keybindings.swift](Sources/SwifttyCore/Config/Keybindings.swift).
+
+### Workspace actions
+
+Each workspace action has one name everywhere: a `keybindings` entry, the Mac
+menu (which shows whatever the configuration binds), pane header buttons,
+`swiftty.action(name)` in [JavaScript](spec.javascript.md), the swmux prefix
+key and the roaming clients' layout menu. A split or new tab never carries a
+launch from the frontend: the service starts the preferred shell
+(`terminal.preferred_shell`) or, without one, a login shell in the split
+pane's directory (a new tab repeats the workspace's command), with the
+workspace's environment. The table is
+[WorkspaceAction.swift](Sources/SwiftMuxProtocol/WorkspaceAction.swift).
+
+| Action | Default key | swmux prefix key | Roaming |
+| --- | --- | --- | --- |
+| `new_tab` | ⌘T | `c` | yes |
+| `close_tab` | ⌃⌘W | `&` | yes |
+| `next_tab` / `previous_tab` | ⇧⌘] / ⇧⌘[ | `n` / `p` | yes |
+| `split_right` / `split_down` | ⌘D / ⇧⌘D | `%` / `"` | yes |
+| `close_pane` | ⌥⌘W | `x` | yes |
+| `zoom_pane` | ⇧⌘↩ | `z` | |
+| `float_pane` / `dock_pane` | ⌃⌘F / — | `f` / `F` | |
+| `focus_left` … `focus_down` | ⌥⌘arrows | arrows | |
+| `resize_left` … `resize_down` | ⌃⌘arrows | Meta- or Ctrl-arrows | |
+
+`close_tab` and `close_pane` end processes and ask first while one runs.
+Unbinding a default (`"action": "unbind"`) also removes the menu shortcut. A
+terminal surface whose host cannot perform an action (a roaming client for
+`zoom_pane`, a bare terminal view) leaves its key to the terminal.
 
 Custom shaders use Metal and define
 `float4 postprocess(float2 position, texture2d<float> source, constant PostUniforms &u)`.

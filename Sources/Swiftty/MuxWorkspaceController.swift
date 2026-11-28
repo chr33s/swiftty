@@ -22,9 +22,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// What the service accepts beyond the original profile.
   let features: ServiceFeatures
   private(set) var config: Configuration
-  /// Once a profile is selected, clearing it must resolve the configuration
-  /// default rather than revive the service's original launch snapshot.
-  private var resolvesShellPreference: Bool
   /// Manual zoom for this window's panes, or nil for the configured size.
   private var fontSize: Double?
   let workspaceContent = NSView()
@@ -183,14 +180,13 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     limits = welcome.limits
     features = welcome.features
     config = configuration
-    resolvesShellPreference = configuration.preferredShell != nil
     let window = Self.makeWorkspaceWindow(configuration: configuration)
     super.init(window: window)
     window.delegate = self
     let content = workspaceContent
     tabStrip.translatesAutoresizingMaskIntoConstraints = false
     tabStrip.onSelect = { [weak self] tab in self?.selectTab(tab) }
-    tabStrip.onClose = { [weak self] tab in self?.closeTab(tab) }
+    tabStrip.onClose = { [weak self] tab in self?.perform(.closeTab, tab: tab) }
     tabStrip.onRename = { [weak self] tab, name in self?.renameTab(tab, name) }
     // On the next turn, once AppKit has settled where focus went.
     tabStrip.onRenameEnded = { [weak self] in
@@ -250,7 +246,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
       underTitlebar: true
     )
     workspaceToolbar.onClick = { [weak self] in self?.toggleInbox() }
-    workspaceToolbar.onNewTab = { [weak self] in self?.newTab() }
+    workspaceToolbar.onNewTab = { [weak self] in self?.perform(.newTab) }
     workspaceToolbar.onToggleSidebar = { [weak self] in self?.toggleSidebar() }
     window.toolbar = workspaceToolbar.toolbar
     window.toolbarStyle = .unified
@@ -674,7 +670,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
       let container = MuxPaneContainer(paneView: view)
       container.terminalBackground = terminalBackground
       container.header.onAction = { [weak self] action in
-        self?.headerAction(action, pane: id)
+        self?.perform(action, pane: id)
       }
       view.imageStore = imageStore
       views[id] = view
@@ -1421,44 +1417,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     tabStrip.buttons.first { $0.item?.isActive == true }?.beginRename()
   }
 
-  func newTab() {
-    let launch = resolvesShellPreference ? WorkspaceLaunch.spec(config) : nil
-    command(.newTab(name: nil, launch: launch))
-  }
-
-  func split(_ axis: SplitAxis, pane: PaneID? = nil) {
-    guard let pane = pane ?? activePane else { return }
-    var splitConfig = config
-    if splitConfig.workingDirectory == nil {
-      splitConfig.workingDirectory = "inherit"
-    }
-    let launch =
-      !resolvesShellPreference
-      ? nil
-      : WorkspaceLaunch.spec(
-        splitConfig,
-        currentDirectory: workspace?.pane(pane)?.workingDirectory
-          ?? FileManager.default.currentDirectoryPath
-      )
-    command(.split(pane: pane, axis: axis, launch: launch))
-  }
-
-  func toggleZoom(pane: PaneID? = nil) {
-    guard let tab = activeTab else { return }
-    if let pane, pane != tab.activePane { command(.focusPane(pane)) }
-    command(.toggleZoom(tab.id))
-  }
-
-  private func headerAction(_ action: MuxPaneHeader.Action, pane: PaneID) {
-    switch action {
-    case .splitRight: split(.leftRight, pane: pane)
-    case .splitDown: split(.topBottom, pane: pane)
-    case .float: toggleFloat(pane: pane)
-    case .zoom: toggleZoom(pane: pane)
-    case .close: endPane(pane)
-    }
-  }
-
   /// Whether ending `panes` would terminate a running process.
   func running(_ panes: [PaneID]) -> Bool {
     panes.contains { workspace?.pane($0)?.exitStatus == nil }
@@ -1467,28 +1425,30 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// Destructive actions terminate only their target, and ask first
   /// while a process is still running. Hiding and closing views never
   /// end anything.
-  func endPane(_ pane: PaneID? = nil) {
-    guard let pane = pane ?? activePane else { return }
-    let name = title(of: pane)
-    confirmThen(
-      running([pane]),
-      "End the pane “\(name)”?",
-      "Its process is still running and will be terminated."
-    ) { [weak self] in self?.command(.endPane(pane)) }
-  }
-
-  func closeTab(_ tab: TabID? = nil) {
-    guard let ws = workspace,
-      let snapshot = ws.tabs.first(where: { $0.id == (tab ?? ws.activeTab) })
-    else { return }
-    let panes = snapshot.panes
-    confirmThen(
-      running(panes),
-      "End the tab “\(title(of: snapshot.activePane))”?",
-      panes.count == 1
-        ? "Its process is still running and will be terminated."
-        : "Its \(panes.count) panes and their processes will be terminated."
-    ) { [weak self] in self?.command(.endTab(snapshot.id)) }
+  func confirmEnd(_ command: MuxCommand) {
+    guard let ws = workspace else { return }
+    switch command {
+    case let .endPane(pane):
+      let name = title(of: pane)
+      confirmThen(
+        running([pane]),
+        "End the pane “\(name)”?",
+        "Its process is still running and will be terminated."
+      ) { [weak self] in self?.command(command) }
+    case let .endTab(tab):
+      guard let snapshot = ws.tabs.first(where: { $0.id == tab }) else {
+        return
+      }
+      let panes = snapshot.panes
+      confirmThen(
+        running(panes),
+        "End the tab “\(title(of: snapshot.activePane))”?",
+        panes.count == 1
+          ? "Its process is still running and will be terminated."
+          : "Its \(panes.count) panes and their processes will be terminated."
+      ) { [weak self] in self?.command(command) }
+    default: self.command(command)
+    }
   }
 
   func confirmThen(
@@ -1522,13 +1482,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
       }
       if ok, !isClosed { action() } else { declined() }
     }
-  }
-
-  func cycleTab(_ delta: Int) {
-    guard let ws = workspace,
-      let i = ws.tabs.firstIndex(where: { $0.id == ws.activeTab })
-    else { return }
-    command(.selectTab(ws.tabs[(i + delta + ws.tabs.count) % ws.tabs.count].id))
   }
 
   /// Renames the workspace (metadata only).
@@ -1701,8 +1654,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
 
   /// A configuration reload: new colours reach the engines.
   func apply(_ configuration: Configuration) {
-    resolvesShellPreference =
-      resolvesShellPreference || configuration.preferredShell != nil
     config = configuration
     for view in views.values { view.apply(paneConfiguration) }
     setTabPosition(configuration.tabPosition)

@@ -92,9 +92,13 @@ let package = Package(
     .testTarget(name: "SwifttyConfigTests", dependencies: ["SwifttyConfig"]),
     .target(
       name: "SwifttyJS",
-      dependencies: ["SwifttyConfig"],
+      dependencies: ["SwifttyConfig", "SwiftMuxProtocol"],
       resources: [.copy("Resources")]
-    ), .testTarget(name: "SwifttyJSTests", dependencies: ["SwifttyJS"]),
+    ),
+    .testTarget(
+      name: "SwifttyJSTests",
+      dependencies: ["SwifttyJS", "SwiftMuxProtocol"]
+    ),
     // Headless terminal engine: parser, state, history, input encoding
     // and PTY processes. No Metal, fonts or AppKit; the SwiftMux service
     // links only this.
@@ -119,7 +123,7 @@ let package = Package(
     .target(name: "ZlibCodec"),
     .target(
       name: "SwifttyCore",
-      dependencies: ["SwifttyEngine", "SwifttyConfig"],
+      dependencies: ["SwifttyEngine", "SwifttyConfig", "SwiftMuxProtocol"],
       resources: [.copy("Renderer/Shaders.metal")],
       swiftSettings: core,
     ),
@@ -469,7 +473,7 @@ let package = Package(
         "SwiftMuxProtocol", "SwiftMuxXPC", "SwiftMuxBridge", "SwiftMuxService",
         "SwiftMuxClient", "SwiftMuxTerminal", "TTYKit", "SwifttyCore",
         "SwifttyEngine", "MuxAttention", "TestSupport", "SwiftMuxGuardian",
-        "SwiftMuxGateway",
+        "SwiftMuxGateway", "ScreenProtocol", "SwifttyJS", "SwifttyConfig",
       ]
     ),
     .testTarget(

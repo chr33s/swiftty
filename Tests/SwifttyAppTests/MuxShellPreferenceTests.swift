@@ -8,12 +8,26 @@ import SwifttyCore
 import Testing
 
 extension MuxInboxRefreshTests {
+  /// The window names no launch for a tab or split, whatever shell it
+  /// prefers: the service applies the preference and the inherited
+  /// directory, as for every other entry point (`WorkspaceAction`).
   @Test(arguments: [false, true])
-  func resettingShellPreferenceResolvesFutureLaunches(
-    initialProfile: Bool
-  ) async throws {
+  func tabsAndSplitsLeaveTheLaunchToTheService(preferred: Bool) async throws {
     _ = NSApplication.shared
-    let service = InboxReplyService()
+    let pane = PaneID()
+    let tab = TabID()
+    let service = InboxReplyService(
+      workspace: WorkspaceSnapshot(
+        id: WorkspaceID(),
+        name: "Test",
+        tabs: [
+          TabSnapshot(id: tab, name: "1", layout: .pane(pane), activePane: pane)
+        ],
+        activeTab: tab,
+        panes: [PaneSummary(id: pane, columns: 80, rows: 24)],
+        layoutRevision: 1
+      )
+    )
     let connection = try await MuxConnection.connect(
       endpoint: service.listener.endpoint,
       frontend: .native
@@ -22,61 +36,27 @@ extension MuxInboxRefreshTests {
       ("command", "direct:/bin/echo configuration-default"),
       ("working-directory", "/tmp"),
     ])
-    config.shellProfiles["bash"] = ShellLaunchProfile(
-      arguments: ["--login"],
-      environment: ["SWIFTTY_TEST_PROFILE": "selected"]
-    )
-    if initialProfile { config.preferredShell = .bash }
+    if preferred { config.preferredShell = .bash }
     let controller = try await MuxWorkspaceController.open(
       .id(service.workspace.id),
       configuration: config,
       connection: connection
     )
     defer { controller.close() }
-
-    func launch() {
-      controller.newTab()
-      controller.split(.leftRight, pane: PaneID())
-    }
-    launch()
-    try #require(
-      await until { service.state.withLock { $0.splitLaunches.count == 1 } }
+    let menu = NSMenuItem(
+      title: "",
+      action: #selector(MuxWorkspaceController.performWorkspaceAction(_:)),
+      keyEquivalent: ""
     )
-    let first = service.state.withLock { $0.tabLaunches[0] }
-    if initialProfile {
-      #expect(first?.command == ["/bin/bash", "--login"])
-    } else {
-      #expect(first == nil)
-      #expect(service.state.withLock { $0.splitLaunches[0] } == nil)
-      config.preferredShell = .bash
-      controller.apply(config)
-      launch()
-      try #require(
-        await until { service.state.withLock { $0.splitLaunches.count == 2 } }
-      )
-    }
-
-    config.preferredShell = nil
-    controller.apply(config)
-    // Repeated reloads must not revive the original workspace launch.
-    controller.apply(config)
-    let count = service.state.withLock { $0.tabLaunches.count }
-    launch()
-    launch()
+    menu.representedObject = WorkspaceAction.splitRight.rawValue
+    #expect(controller.perform(.newTab))
+    controller.performWorkspaceAction(menu)
+    #expect(controller.perform(.splitDown))
     try #require(
-      await until {
-        service.state.withLock { $0.splitLaunches.count == count + 2 }
-      }
+      await until { service.state.withLock { $0.splitLaunches.count == 2 } }
     )
-    let launches = service.state.withLock {
-      Array($0.tabLaunches.suffix(2)) + Array($0.splitLaunches.suffix(2))
-    }
-    for launch in launches {
-      let launch = try #require(launch)
-      #expect(launch.command == ["/bin/echo", "configuration-default"])
-      #expect(launch.workingDirectory == "/tmp")
-      #expect(launch.environment["SWIFTTY_TEST_PROFILE"] == nil)
-    }
+    #expect(service.state.withLock { $0.tabLaunches } == [nil])
+    #expect(service.state.withLock { $0.splitLaunches } == [nil, nil])
     await controller.detach()
   }
 }

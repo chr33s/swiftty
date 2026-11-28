@@ -28,6 +28,46 @@ extension MuxLimits {
   }
 }
 
+extension MuxServiceConfiguration {
+  /// The user's `terminal.preferred_shell`, read from the settings file
+  /// each time (Settings writes it while workspaces run).
+  public static let userPreferredShell: @Sendable () -> PreferredShellLaunch? =
+    {
+      let url =
+        ((try? ConfigDiscovery.resolve(arguments: [])) ?? nil)
+        ?? ConfigDiscovery.defaultURL()
+      return (try? ConfigLoader.load(from: url))
+        .flatMap { PreferredShellLaunch($0.terminal) }
+    }
+}
+
+extension Workspace {
+  /// What a new pane runs when its command names no launch (spec.md,
+  /// SwiftMux native workspace): the preferred shell when one is chosen,
+  /// else the workspace's own command for a tab and the login shell for a
+  /// split or layer. The workspace's environment is kept, the profile's
+  /// over it; a split or layer starts in `directory` (the pane it grows
+  /// from), a tab where the workspace started.
+  func defaultLaunch(
+    preferred: PreferredShellLaunch?,
+    directory: String?,
+    keepsCommand: Bool
+  ) -> LaunchSpec {
+    var spec = LaunchSpec(
+      command: keepsCommand ? launch.command : nil,
+      workingDirectory: directory ?? launch.workingDirectory,
+      environment: launch.environment
+    )
+    guard let preferred else { return spec }
+    if !preferred.keepsCommand { spec.command = preferred.command }
+    spec.environment.merge(preferred.environment) { _, profile in profile }
+    if let directory = preferred.workingDirectory {
+      spec.workingDirectory = directory
+    }
+    return spec
+  }
+}
+
 public struct MuxServiceConfiguration: Sendable {
   /// The shared automation VM. The host installs callbacks before creating the service.
   public var javaScriptRuntime: JavaScriptRuntime?
@@ -48,6 +88,10 @@ public struct MuxServiceConfiguration: Sendable {
   /// Compress idle pane history where supported. Local policy only: pane
   /// budgets, `MuxLimits` and SMX messages are unchanged.
   public var scrollbackCompression = true
+  /// The shell a new tab, split or layer runs when its command names no
+  /// launch, read as the pane starts. Nil (tests) keeps the workspace's
+  /// own launch: its command for a tab, the login shell for a split.
+  public var preferredShell: @Sendable () -> PreferredShellLaunch? = { nil }
   /// Runs on the pane queue before each launch (tests hold a launch open).
   package var beforeLaunch: (@Sendable () -> Void)?
   /// Internal process adapter selected by the workspace host. Nil keeps the

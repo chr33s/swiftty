@@ -497,9 +497,7 @@ extension MuxNativeTests {
           prompts += 1;
           return true
         }
-        let action = {
-          if endTab { controller.closeTab() } else { controller.endPane() }
-        }
+        let action = { _ = controller.perform(endTab ? .closeTab : .closePane) }
         if queuedBeforeClose { action() }
         controller.close()
         if !queuedBeforeClose { action() }
@@ -525,7 +523,7 @@ extension MuxNativeTests {
     defer { f.controller.close() }
     let c = f.controller
     let original = try #require(c.activePane)
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.workspace?.panes.count == 2 })
     c.window?.orderOut(nil)
     let release = DispatchSemaphore(value: 0)
@@ -582,7 +580,7 @@ extension MuxNativeTests {
     defer { f.controller.close() }
     let c = f.controller
     let original = try #require(c.activePane)
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.workspace?.panes.count == 2 })
     let other = try #require(c.activePane)
     #expect(other != original)

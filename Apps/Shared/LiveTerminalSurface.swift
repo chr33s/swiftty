@@ -401,6 +401,17 @@ final class RoamingTerminalController: TerminalSurfaceController {
     }
   }
 
+  /// A workspace action (menu or key binding) as the layout action RST/1
+  /// carries for it. False for one it cannot carry, or nothing to act on.
+  @discardableResult
+  func perform(_ action: WorkspaceAction) -> Bool {
+    guard let layoutAction = LayoutAction(action, layout: layout) else {
+      return false
+    }
+    perform(layoutAction)
+    return true
+  }
+
   /// Changes the workspace layout on the Mac; the screen follows the
   /// active pane. A refusal is shown; a reattachment cancels silently.
   func perform(_ action: LayoutAction) {

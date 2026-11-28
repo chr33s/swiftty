@@ -185,7 +185,7 @@ extension MuxNativeTests {
       swiftty.ui.setTabIcon('🧪');
       swiftty.ui.notify('JavaScript', 'native notification');
       swiftty.ui.refreshStatusItem('manual');
-      const child = swiftty.currentPane.split('horizontal');
+      const child = swiftty.action('split_down');
       child.write("printf 'JS_NATIVE_READY\\n'\\n");
     });
     """

@@ -130,7 +130,8 @@ struct RoamingSurfaceView: View {
         ? PaneSwitching(
           neighborScreen: { controller.neighborScreen(next: $0) },
           commit: { controller.switchPane(next: $0) }
-        ) : nil
+        ) : nil,
+      workspaceActions: workspaceActions
     )
     .uiTestingScreenProbe(controller.model).terminalBacking()
     .overlay { overlay }
@@ -236,6 +237,27 @@ struct RoamingSurfaceView: View {
     #endif
   }
 
+  /// Key bindings for the workspace actions RST/1 carries; ending a pane
+  /// or tab asks first, as its menu item does.
+  private var workspaceActions: WorkspaceActionHandler {
+    WorkspaceActionHandler(actions: LayoutAction.workspaceActions) { action in
+      guard let layout = controller.layout, let tab = layout.activeTabLayout
+      else { return false }
+      switch action {
+      case .closePane:
+        guard tab.panes.count > 1 || layout.tabs.count > 1 else {
+          return false
+        }
+        end(Self.ending(pane: tab.activePane, of: tab))
+      case .closeTab:
+        guard layout.tabs.count > 1 else { return false }
+        end(Self.ending(tab: tab, in: layout))
+      default: return controller.perform(action)
+      }
+      return true
+    }
+  }
+
   // MARK: Menu sections
 
   /// Panes of the shown tab. Closing is offered only while another pane or
@@ -247,11 +269,11 @@ struct RoamingSurfaceView: View {
   ) -> some View {
     Section(.localized("Panes")) {
       Button(.localized("Split Right"), systemImage: "rectangle.split.2x1") {
-        controller.perform(.split(axis: .leftRight))
+        controller.perform(WorkspaceAction.splitRight)
       }
       .accessibilityIdentifier("session.splitRight")
       Button(.localized("Split Down"), systemImage: "rectangle.split.1x2") {
-        controller.perform(.split(axis: .topBottom))
+        controller.perform(WorkspaceAction.splitDown)
       }
       .accessibilityIdentifier("session.splitDown")
       if tab.panes.count > 1 {
@@ -291,7 +313,7 @@ struct RoamingSurfaceView: View {
   ) -> some View {
     Section(.localized("Tabs")) {
       Button(.localized("New Tab"), systemImage: "plus") {
-        controller.perform(.newTab)
+        controller.perform(WorkspaceAction.newTab)
       }
       .accessibilityIdentifier("session.newTab")
       if layout.tabs.count > 1 {
@@ -687,6 +709,8 @@ struct TerminalCanvas: View {
   /// Paging between panes with a sideways drag; nil keeps every drag for
   /// scrolling (UIKit only).
   var paneSwitching: PaneSwitching? = nil
+  /// Workspace actions the host performs for key bindings.
+  var workspaceActions: WorkspaceActionHandler? = nil
   #if canImport(UIKit)
   /// The terminal's background, translucent when the configuration's
   /// `background-opacity` is below 1.
@@ -701,7 +725,8 @@ struct TerminalCanvas: View {
       capabilities: capabilities,
       configuration: configuration,
       onBackgroundColor: { background = UIColorBox(color: $0) },
-      paneSwitching: paneSwitching
+      paneSwitching: paneSwitching,
+      workspaceActions: workspaceActions
     )
     // The terminal lifts itself above the keyboard; SwiftUI must not
     // shrink it, which would resize the grid.
@@ -720,7 +745,8 @@ struct TerminalCanvas: View {
     TerminalDisplayView(
       session: session,
       capabilities: capabilities,
-      configuration: configuration
+      configuration: configuration,
+      workspaceActions: workspaceActions
     )
     #endif
   }
@@ -754,6 +780,7 @@ struct TerminalDisplayView: UIViewRepresentable {
   /// the view.
   var onBackgroundColor: ((UIColor) -> Void)?
   var paneSwitching: PaneSwitching? = nil
+  var workspaceActions: WorkspaceActionHandler? = nil
 
   func makeUIView(context: Context) -> UIView {
     do {
@@ -791,8 +818,10 @@ struct TerminalDisplayView: UIViewRepresentable {
     view.capabilities = capabilities
   }
 
-  /// The background report and pane paging, through the clip view.
+  /// The background report, pane paging and workspace key bindings,
+  /// through the clip view.
   private func attach(_ clip: TerminalClipView) {
+    clip.terminal.workspaceActions = workspaceActions
     let handler = onBackgroundColor
     clip.terminal.onBackgroundColor = { [weak clip] color in
       clip?.pageColor = color.withAlphaComponent(1)
@@ -1032,6 +1061,7 @@ struct TerminalDisplayView: NSViewRepresentable {
   let capabilities: SurfaceCapabilities
   var configuration: Configuration = Configuration()
   var prepare: ((TerminalView) -> Void)?
+  var workspaceActions: WorkspaceActionHandler? = nil
 
   final class Coordinator {
     var appliedConfiguration: Configuration
@@ -1051,6 +1081,7 @@ struct TerminalDisplayView: NSViewRepresentable {
         session: session
       )
       view.capabilities = capabilities
+      view.workspaceActions = workspaceActions
       prepare?(view)
       DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
       return view
@@ -1066,6 +1097,7 @@ struct TerminalDisplayView: NSViewRepresentable {
 
   func updateNSView(_ view: NSView, context: Context) {
     guard let view = view as? TerminalView else { return }
+    view.workspaceActions = workspaceActions
     if context.coordinator.appliedConfiguration != configuration {
       context.coordinator.appliedConfiguration = configuration
       view.apply(configuration)

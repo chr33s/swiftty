@@ -116,7 +116,7 @@ extension MuxNativeTests {
     #expect(c.inboxView?.view.window != nil)
     c.toggleInbox()
     // Tab out of the search field never lands on, and activates, a pane.
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.views.count == 2 })
     let focused = c.activePane
     c.showSearch()
@@ -304,7 +304,7 @@ extension MuxNativeTests {
     let c = f.controller
     let window = try #require(c.window)
     let toolbar = c.workspaceToolbar
-    c.newTab()
+    c.perform(.newTab)
     try #require(await until { c.workspace?.tabs.count == 2 })
     var configuration = Configuration()
     configuration.tabPosition = .left
@@ -387,7 +387,7 @@ extension MuxNativeTests {
     let c = f.controller
     let window = try #require(c.window)
     let controls = c.workspaceToolbar.sidebarControls
-    c.newTab()
+    c.perform(.newTab)
     try #require(await until { c.workspace?.tabs.count == 2 })
     var configuration = Configuration()
     configuration.tabPosition = .left
@@ -507,7 +507,7 @@ extension MuxNativeTests {
     let toolbar = f.controller.workspaceToolbar
     let window = try #require(f.controller.window)
     // The strip shows once the workspace has more than one tab.
-    f.controller.newTab()
+    f.controller.perform(.newTab)
     try #require(await until { f.controller.showsTabStrip })
     window.setContentSize(NSSize(width: 420, height: 200))
     let items = (0 ..< 12)
