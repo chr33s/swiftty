@@ -14,8 +14,10 @@ public final class OwnedChildWait {
   }
 
   /// Collects exit status, or returns nil on timeout or loss of ownership.
-  /// A timeout leaves the child untouched for the caller's cleanup.
-  public func collect(timeout: Duration = .seconds(5), ) -> Int32? {
+  /// A timeout leaves the child untouched for the caller's cleanup. The
+  /// default only bounds a hang: a short-lived child can take seconds to
+  /// exit while a parallel test run saturates the machine.
+  public func collect(timeout: Duration = .seconds(30), ) -> Int32? {
     precondition(timeout > .zero)
     guard owned else { return nil }
     let deadline = ContinuousClock.now + timeout

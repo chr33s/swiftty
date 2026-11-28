@@ -604,8 +604,12 @@ struct SwiftMuxExtensionTests {
       ),
       to: pane
     )
+    // The echoed command line also contains "ALPHA-MATCH three"; wait for
+    // printf's own output line, or the match count can still grow.
     _ = try await c.frame(of: pane) {
-      $0.lines.contains { $0.contains("ALPHA-MATCH three") }
+      $0.lines.contains {
+        $0.trimmingCharacters(in: .whitespaces) == "ALPHA-MATCH three"
+      }
     }
     let observer = try await observe(h, ws, panes: [pane])
     _ = try await observer.frame(of: pane) { _ in true }
