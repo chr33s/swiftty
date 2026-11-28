@@ -26,6 +26,10 @@ run = "swift build -c release"
 description = "Launch the swiftty macOS app"
 run = "swift run -c release swiftty"
 
+[tasks.dev]
+description = "Debug swiftty against a private, signed durable SwiftMux topology from this checkout: mise run dev [--identity ID]"
+run = "Scripts/dev.sh"
+
 # Tests
 
 [tasks.test]
@@ -62,7 +66,7 @@ description = "RealOpenSSHTests against a real OpenSSH VM and swifttyd"
 run = "Scripts/test-real-ssh.sh"
 
 [tasks.test-roaming-simulator]
-description = "Simulator roaming runtime tests against a local roaming service: mise run test-roaming-simulator <udid> [iOS|tvOS|visionOS] [--configuration debug|release]"
+description = "Simulator roaming runtime tests against a signed local durable topology: mise run test-roaming-simulator <udid> [iOS|tvOS|visionOS] --identity ID [--configuration debug|release]"
 run = "Scripts/test-roaming-simulator.sh"
 
 [tasks.test-ios]

@@ -5,6 +5,7 @@ import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 @testable import SwiftMuxService
+import SwifttyJS
 import Testing
 
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -91,6 +92,52 @@ struct WorkspaceWorkerHostTests {
     await second.close()
   }
 
+  /// The durable topology loads `config.js` in the worker that hosts the
+  /// workspace's service (spec.javascript.md §1).
+  @Test
+  func workerLoadsConfigurationScriptForItsWorkspace() async throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+    let script = try JavaScriptConfiguration.provision(at: directory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try "swiftty.ui.setBadge('worker');"
+      .write(to: script, atomically: true, encoding: .utf8)
+    let fixture = try Fixture(javaScriptDirectory: directory)
+    defer { fixture.stop() }
+    let identity = UUID()
+    _ = try fixture.grant(identity)
+    try await fixture.awaitGateway(identity)
+    let endpoint = try #require(
+      fixture.server.workerEndpoint(workspace: fixture.workspace)
+    )
+    let connection = try await MuxConnection.connect(
+      endpoint: endpoint.endpoint,
+      frontend: .native
+    )
+    guard
+      case let .created(workspace) = try await connection.execute(
+        .newWorkspace(NewWorkspaceRequest(launch: shellLaunch()))
+      )
+    else {
+      throw MuxError(.invalidRequest, "worker did not create its workspace")
+    }
+    try await connection.attachAndShow(.id(workspace.id))
+    _ = try await connection.execute(.subscribeAutomation(true))
+    let badge = try await withTimeout(.seconds(5)) {
+      while let event = try await connection.nextEvent() {
+        if case let .automation(data) = event,
+          let action = try? JSONDecoder()
+            .decode(JavaScriptAction.self, from: data), action.kind == .badge
+        {
+          return action.text
+        }
+      }
+      throw MuxError(.connectionLost)
+    }
+    #expect(badge == "worker")
+    await connection.close()
+  }
+
   @Test
   func differentPeerPIDCannotUsePublishedEndpoint() async throws {
     let fixture = try Fixture()
@@ -114,7 +161,7 @@ struct WorkspaceWorkerHostTests {
     let workspace = WorkspaceID()
     let server: GuardianServer
     let host: WorkspaceWorkerHost
-    init() throws {
+    init(javaScriptDirectory: URL? = nil) throws {
       let path = try launcherPath()
       server = try GuardianServer(launcherPath: path, peerRequirement: nil)
       let endpoint = server.listenAnonymously()
@@ -139,7 +186,8 @@ struct WorkspaceWorkerHostTests {
           )
         },
         ready: { _ in ready.signal() },
-        unavailable: { _ in }
+        unavailable: { _ in },
+        javaScriptDirectory: javaScriptDirectory
       )
       guard ready.wait(timeout: .now() + 5) == .success else {
         throw MuxError(.connectionLost, "worker host did not publish")

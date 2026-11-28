@@ -170,7 +170,9 @@ let package = Package(
     ),
     .executableTarget(
       name: "SwiftMuxWorker",
-      dependencies: ["SwiftMuxService", "SwiftMuxGuardian", "SwiftMuxProtocol"]
+      dependencies: [
+        "SwiftMuxService", "SwiftMuxGuardian", "SwiftMuxProtocol", "SwifttyJS",
+      ]
     ),
     .executableTarget(
       name: "SwiftMuxGuardianDaemon",

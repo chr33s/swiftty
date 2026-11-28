@@ -210,7 +210,8 @@ extension MuxNativeTests {
     let container = try #require(c.containers[first])
     #expect(container.showsHeader)
     #expect(container.header.state.title == "snake game")
-    #expect(container.header.actionButtons.count == 4)
+    // Split right, split down, float, zoom and end.
+    #expect(container.header.actionButtons.count == 5)
     // The header sits above the Metal view, outside the cell grid.
     c.window?.contentView?.layoutSubtreeIfNeeded()
     #expect(container.paneView.frame.maxY <= container.header.frame.minY)

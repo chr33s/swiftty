@@ -40,8 +40,8 @@ if name == "mise":
         print(directory / "bin" / configuration)
     else:
         sys.exit(int(os.environ.get("FIXTURE_BUILD_CODE", "0")))
-elif name == "swiftmux-agent":
-    (directory / "host.executable").write_text(sys.argv[0])
+elif name == "durable-fixture.py":
+    (directory / "host.args").write_text(json.dumps(sys.argv[1:]))
     (directory / "host.pid").write_text(str(os.getpid()))
     if os.environ.get("FIXTURE_HOST_MODE") == "dead":
         sys.exit(37)
@@ -76,7 +76,7 @@ elif name == "xcodebuild":
     print("Test Case 'testRoamingSessionSurvivesBackgroundingInSimulatorRuntime' passed")
     sys.exit(int(os.environ.get("FIXTURE_XCODE_CODE", "0")))
 elif name == "xcrun":
-    default = {"result": "Passed", "totalTestCount": 1, "passedTests": 1,
+    default = {"result": "Passed", "totalTestCount": 2, "passedTests": 2,
                "failedTests": 0, "skippedTests": 0, "expectedFailures": 0}
     print(os.environ.get("FIXTURE_SUMMARY", json.dumps(default)))
 '''
@@ -94,19 +94,20 @@ class SimulatorDriverTests(unittest.TestCase):
             shutil.copyfile(ROOT / "Scripts" / name, scripts / name)
         self.bin = self.directory / "bin"
         self.bin.mkdir()
-        for name in ["mise", "swiftmux-agent", "swmux-launcher", "swifttyd",
-                     "xcodegen", "xcodebuild", "xcrun"]:
-            tool = self.bin / name
-            body = TOOL.replace('name = Path(sys.argv[0]).name',
-                                'name = Path(sys.argv[0]).name\n' + TOOL_LEASE, 1)
-            tool.write_text(body.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1))
+        body = TOOL.replace('name = Path(sys.argv[0]).name',
+                            'name = Path(sys.argv[0]).name\n' + TOOL_LEASE, 1)
+        body = body.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
+        # The driver runs the durable fixture from its own checkout's Scripts.
+        self.host = scripts / "durable-fixture.py"
+        for tool in [self.host, *(self.bin / name for name in
+                                  ["mise", "swifttyd", "xcodegen", "xcodebuild", "xcrun"])]:
+            tool.write_text(body)
             tool.chmod(0o755)
         (self.bin / "python3").symlink_to(sys.executable)
         for configuration in ["debug", "release"]:
             selected = self.bin / configuration
             selected.mkdir()
-            for product in ["swiftmux-agent", "swmux-launcher", "swifttyd"]:
-                (selected / product).symlink_to(self.bin / product)
+            (selected / "swifttyd").symlink_to(self.bin / "swifttyd")
         self.environment = {**os.environ, "FIXTURE_DIRECTORY": str(self.directory),
                             "PATH": str(self.bin) + os.pathsep + os.environ["PATH"]}
         self.workspaces = set()
@@ -121,7 +122,7 @@ class SimulatorDriverTests(unittest.TestCase):
 
     def command(self, args=()):
         return ["/bin/sh", str(self.root / "Scripts/test-roaming-simulator.sh"),
-                "fixture-device", *args]
+                "fixture-device", "--identity", "Developer ID Application: Fixture", *args]
 
     def calls(self):
         file = self.directory / "calls.jsonl"
@@ -210,7 +211,7 @@ class SimulatorDriverTests(unittest.TestCase):
         with self.assertRaises(subprocess.TimeoutExpired):
             self.run_driver(timeout=2, FIXTURE_XCODE_MODE="hang")
         self.assertTrue((self.directory / "xcode.pid").exists())
-        self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+        self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
         self.assertEqual(len(self.workspaces), 1)
 
     def test_failed_assertion_retires_separate_host_and_running_tool(self):
@@ -218,7 +219,7 @@ class SimulatorDriverTests(unittest.TestCase):
             with self.running_driver(FIXTURE_XCODE_MODE="hang") as process:
                 self.wait_for_marker("xcode.pid", process)
                 raise AssertionError("deliberate fixture failure")
-        self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+        self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
         self.assertEqual(len(self.workspaces), 1)
 
     def assert_owned_tools_retired(self, expected):
@@ -240,9 +241,9 @@ class SimulatorDriverTests(unittest.TestCase):
     def test_outer_timeout_collects_tools_at_each_setup_phase(self):
         cases = [({"FIXTURE_BUILD_MODE": "hang"}, {"mise"}),
                  ({"FIXTURE_PROBE_MODE": "hang"},
-                  {"swiftmux-agent", "swifttyd"}),
+                  {"durable-fixture.py", "swifttyd"}),
                  ({"FIXTURE_GENERATE_MODE": "hang"},
-                  {"swiftmux-agent", "xcodegen"})]
+                  {"durable-fixture.py", "xcodegen"})]
         for settings, expected in cases:
             with self.subTest(settings=settings):
                 with self.assertRaises(subprocess.TimeoutExpired):
@@ -258,7 +259,7 @@ class SimulatorDriverTests(unittest.TestCase):
                                      "signal.signal(signal.SIGTERM, signal.SIG_IGN)"))
         with self.assertRaises(subprocess.TimeoutExpired):
             self.run_driver(timeout=2, FIXTURE_XCODE_MODE="hang")
-        self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+        self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
         self.assertEqual(len(self.workspaces), 1)
 
     def test_pid_file_cannot_authorize_stopping_an_unrelated_process(self):
@@ -271,7 +272,7 @@ class SimulatorDriverTests(unittest.TestCase):
                     (self.directory / "xcode.pid").write_text(str(unrelated.pid))
                     raise AssertionError("deliberate fixture failure")
             self.assertIsNone(unrelated.poll())
-            self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+            self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
         finally:
             if unrelated.poll() is None:
                 unrelated.terminate()
@@ -282,7 +283,7 @@ class SimulatorDriverTests(unittest.TestCase):
             self.run_driver(timeout=2, FIXTURE_XCODE_MODE="hang",
                             FIXTURE_XCODE_IGNORE_TERM="1",
                             FIXTURE_HOST_MODE="ignore-term")
-        self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+        self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
 
     def test_late_and_previous_run_tools_cannot_start_their_command_body(self):
         old_environment = dict(self.environment)
@@ -291,7 +292,7 @@ class SimulatorDriverTests(unittest.TestCase):
             with self.subTest(fresh_run=fresh_run):
                 if fresh_run:
                     self.leases.begin_run()
-                result = subprocess.run([str(self.bin / "swiftmux-agent")],
+                result = subprocess.run([sys.executable, str(self.host)],
                                         env=old_environment, capture_output=True,
                                         text=True, timeout=5)
                 self.assertNotEqual(result.returncode, 0)
@@ -313,7 +314,7 @@ class SimulatorDriverTests(unittest.TestCase):
                 report.assert_called_once()
                 with self.assertRaisesRegex(RuntimeError, "injected cleanup failure"):
                     report.call_args.args[0]()
-        self.assert_owned_tools_retired({"swiftmux-agent", "xcodebuild"})
+        self.assert_owned_tools_retired({"durable-fixture.py", "xcodebuild"})
 
     def assert_stopped(self):
         self.assertTrue((self.directory / "host.stopped").exists())
@@ -341,7 +342,9 @@ class SimulatorDriverTests(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertEqual(self.run_driver(args).returncode, 2)
                 self.assertEqual(self.calls(), [])
-        for args in [[], [""], ["  "]]:
+        for args in [[], [""], ["  "], ["fixture-device"],
+                     ["fixture-device", "--identity", "-"],
+                     ["fixture-device", "--identity", " "]]:
             result = subprocess.run(
                 ["/bin/sh", str(self.root / "Scripts/test-roaming-simulator.sh"), *args],
                 env=self.environment, capture_output=True, timeout=5,
@@ -363,10 +366,18 @@ class SimulatorDriverTests(unittest.TestCase):
                 swift = [args for name, args in calls if name == "mise"]
                 prefix = ["exec", "--", "swift", "build", "-c", configuration]
                 self.assertEqual(swift, [prefix + ["--product", p] for p in
-                                        ["swiftmux-agent", "swmux-launcher", "swifttyd"]]
+                                        ["swiftmux-guardian", "swiftmux-gateway",
+                                         "swiftmux-worker", "swmux-launcher", "swsh",
+                                         "swifttyd"]]
                                  + [prefix + ["--show-bin-path"]])
-                self.assertEqual(Path((self.directory / "host.executable").read_text()),
-                                 self.bin / configuration / "swiftmux-agent")
+                host = json.loads((self.directory / "host.args").read_text())
+                self.assertEqual(host[host.index("--bin-dir") + 1],
+                                 str(self.bin / configuration))
+                self.assertEqual(host[host.index("--identity") + 1],
+                                 "Developer ID Application: Fixture")
+                workspace = Path(host[host.index("--workspace") + 1])
+                self.assertEqual(host[host.index("--roaming-config") + 1],
+                                 str(workspace / "config.json"))
                 xcode = next(args for name, args in calls if name == "xcodebuild")
                 self.assertIn("-configuration", xcode)
                 if "-configuration" in xcode:
@@ -393,7 +404,7 @@ class SimulatorDriverTests(unittest.TestCase):
     def test_build_failure_starts_no_host(self):
         result = self.run_driver(FIXTURE_BUILD_CODE="61")
         self.assertEqual(result.returncode, 61)
-        self.assertNotIn("swiftmux-agent", self.calls())
+        self.assertNotIn("durable-fixture.py", self.calls())
 
     def test_generator_failure_preserves_status_and_closes_host(self):
         result = self.run_driver(FIXTURE_GENERATE_CODE="62")
@@ -419,10 +430,10 @@ class SimulatorDriverTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assert_stopped()
 
-    def test_summary_counts_require_one_real_pass_and_no_failures(self):
-        base = {"result": "Passed", "totalTestCount": 1, "passedTests": 1,
+    def test_summary_counts_require_both_real_passes_and_no_failures(self):
+        base = {"result": "Passed", "totalTestCount": 2, "passedTests": 2,
                 "failedTests": 0, "skippedTests": 0, "expectedFailures": 0}
-        for key, bad in [("totalTestCount", 2), ("passedTests", True),
+        for key, bad in [("totalTestCount", 3), ("passedTests", 1), ("passedTests", True),
                          ("failedTests", 1), ("skippedTests", 1),
                          ("expectedFailures", 1)]:
             with self.subTest(key=key):
@@ -433,7 +444,7 @@ class SimulatorDriverTests(unittest.TestCase):
 
     def test_hung_readiness_probe_has_overall_deadline_and_is_killed(self):
         with (self.directory / "host.log").open("w") as log:
-            host = subprocess.Popen([str(self.bin / "swiftmux-agent")],
+            host = subprocess.Popen([sys.executable, str(self.host)],
                                     env=self.environment, stdout=log, stderr=log)
             try:
                 original = dict(os.environ)

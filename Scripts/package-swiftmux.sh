@@ -204,6 +204,9 @@ JSON
     codesign --force --options runtime "$timestamp" --sign "$identity" \
       --identifier "$bundle_id.worker.$exe" "$worker/MacOS/$exe"
   done
+  # config.js automation (spec.javascript.md §1) runs in the worker; without
+  # these resources it would not load.
+  cp -R "$bin/swiftty_SwifttyJS.bundle" "$worker/Resources/"
   # The inner TERM's entry, as a pinned per-build resource (bytes only).
   mkdir -p "$worker/Resources/terminfo/78"
   cat /usr/share/terminfo/78/xterm-256color \

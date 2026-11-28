@@ -360,6 +360,10 @@ package final class SMXRoamingMux: RoamingMux, @unchecked Sendable {
 
 /// Carries a queue-confined callback through a task; it is called only
 /// after hopping back to that queue.
+///
+/// Sendable: `value` is immutable after `init`; it is only read, and its
+/// captured state is touched only on the queue it was created on. The box
+/// owns the value for as long as the task holds it.
 private struct UncheckedBox<Value>: @unchecked Sendable {
   let value: Value
   init(_ value: Value) { self.value = value }
@@ -368,6 +372,10 @@ private struct UncheckedBox<Value>: @unchecked Sendable {
 
 #if os(macOS)
 /// A weak reference tasks carry back to the owner's queue.
+///
+/// Sendable: `value` is a weak reference, which the runtime reads and clears
+/// atomically; it is assigned only in `init` and never retains the owner,
+/// whose state is used only after hopping to its queue.
 private final class WeakOwner<Owner: AnyObject>: @unchecked Sendable {
   weak var value: Owner?
   init(_ value: Owner) { self.value = value }

@@ -367,30 +367,8 @@ struct SSHConnectionTests {
   }
 
   @Test
-  func concurrentKeyCreationReturnsOneNamedIdentity() async throws {
-    let keys: any Ed25519KeyStore = InMemoryEd25519KeyStore()
-    let publicKeys = try await withThrowingTaskGroup(of: Data.self) { group in
-      for _ in 0 ..< 32 {
-        group.addTask {
-          try await keys.loadOrCreateKey(label: "shared").publicKey
-            .rawRepresentation
-        }
-      }
-      var values: Set<Data> = []
-      for try await key in group { values.insert(key) }
-      return values
-    }
-    #expect(publicKeys.count == 1)
-  }
-
-  @Test
   func `app-managed ed25519 key authenticates`() async throws {
-    let keys = InMemoryEd25519KeyStore()
-    let key = try await keys.loadOrCreateKey(label: "default")
-    #expect(
-      try await keys.loadOrCreateKey(label: "default").rawRepresentation
-        == key.rawRepresentation
-    )
+    let key = SSHEd25519Key.generate()
     let line = SSHEd25519Key.authorizedKeysLine(
       for: key.publicKey,
       comment: "swiftty\ninjected"
@@ -416,27 +394,6 @@ struct SSHConnectionTests {
         credential: .ed25519(SSHEd25519Key.generate())
       )
     }
-  }
-
-  @Test
-  func `keychain key store round trips when available`() async throws {
-    let store = KeychainEd25519KeyStore(
-      service: "swiftty.tests." + UUID().uuidString
-    )
-    let key = SSHEd25519Key.generate()
-    do { try await store.storeKey(key, label: "probe") } catch let
-      KeychainEd25519KeyStore.KeychainError.status(status)
-    {
-      // Unsigned test runners may lack keychain entitlements.
-      #expect(status != 0)
-      return
-    }
-    #expect(
-      try await store.loadKey(label: "probe")?.rawRepresentation
-        == key.rawRepresentation
-    )
-    try await store.deleteKey(label: "probe")
-    #expect(try await store.loadKey(label: "probe") == nil)
   }
 
   // MARK: Exec and bootstrap

@@ -5,17 +5,19 @@
 #   Scripts/real-ssh-env.sh start [state-dir]   # prints the env file path
 #   Scripts/real-ssh-env.sh stop  <state-dir>
 # Set RST_REAL_SSH_CONFIGURATION=release for optimized host products (default: debug).
-# With RST_PUBLIC_HOST (serving physical devices) the agent is signed with
+# The durable helpers admit only team-signed peers, so they are signed with
 # RST_REAL_SSH_SIGN_IDENTITY (default: the first Developer ID Application
-# identity in the keychain; "-" keeps the ad-hoc signature), so the macOS
-# firewall admits it as signed software.
+# identity in the keychain; ad-hoc "-" cannot run them). Signed, the macOS
+# firewall also admits the gateway for physical devices (RST_PUBLIC_HOST).
 #
 # `start` brings up, and leaves running in the background:
-#  - a real SwiftMux service with roaming (`swiftmux-agent --roaming-config`) on this Mac (QUIC on 127.0.0.1:<quic port>);
+#  - the durable SwiftMux topology from this checkout (guardian, gateway with
+#    roaming, worker), registered under fixture-unique labels by
+#    Scripts/durable-fixture.py (QUIC on 127.0.0.1:<quic port>);
 #  - an apple/container Linux VM running OpenSSH (sshd, sftp-server) as user
 #    `rst` with a random password and authorized Ed25519 key. Its fixed
 #    helper path /usr/local/libexec/swifttyd relays `bootstrap --stdio` over
-#    TCP to a bridge here, which forwards to the agent's control socket
+#    TCP to a bridge here, which forwards to the gateway's control socket
 #    (swifttyd itself is macOS-only and cannot run in the VM);
 #  - a loopback relay 127.0.0.1:<ssh port> to the VM's sshd through
 #    `container exec`. macOS Local Network privacy can refuse non-system
@@ -100,6 +102,15 @@ ports=$(python3 -I "$repository_root/Scripts/real-ssh-config.py" ports \
 read quic_port ssh_port <<EOF
 $ports
 EOF
+# The signing identity is settled before any resource is built or started.
+sign_identity=${RST_REAL_SSH_SIGN_IDENTITY-}
+if [ -z "$sign_identity" ]; then
+  sign_identity=$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/^.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)
+fi
+case "$sign_identity" in
+  '' | -) echo "durable SwiftMux helpers need a Developer ID identity (RST_REAL_SSH_SIGN_IDENTITY)" >&2; exit 2 ;;
+esac
 setup_complete=0
 cleanup_start() {
   setup_status=$?
@@ -127,10 +138,11 @@ container build --progress plain -t swiftty-rst-ssh:test \
   "$repository_root/Tests/RealSSH" >"$workspace/build.log" 2>&1 \
   || fail "container build failed; see $workspace/build.log"
 
-(cd "$repository_root" && mise exec -- swift build -c "$build_configuration" --product swiftmux-agent && mise exec -- swift build -c "$build_configuration" --product swmux-launcher && mise exec -- swift build -c "$build_configuration" --product swifttyd) >"$workspace/swift-build.log" 2>&1 \
-  || fail "swifttyd build failed; see $workspace/swift-build.log"
+(cd "$repository_root" && for product in swiftmux-guardian swiftmux-gateway swiftmux-worker swmux-launcher swsh swifttyd; do
+  mise exec -- swift build -c "$build_configuration" --product "$product" || exit
+done) >"$workspace/swift-build.log" 2>&1 \
+  || fail "host build failed; see $workspace/swift-build.log"
 bin_dir="$(cd "$repository_root" && mise exec -- swift build -c "$build_configuration" --show-bin-path)"
-host_bin="$bin_dir/swiftmux-agent"
 # RST_PUBLIC_HOST=<this Mac's LAN address> serves physical devices: swifttyd
 # and the SSH relay listen on all interfaces and grants advertise that
 # address. Default: loopback only (simulators and local tests).
@@ -140,32 +152,17 @@ if [ -n "$public_host" ]; then
 else
   bind_address=127.0.0.1; advertised=127.0.0.1; relay_bind=127.0.0.1
 fi
-# The firewall can refuse LAN connections to a rebuilt ad-hoc binary while
-# still listing its path as allowed (devices then never reach QUIC; SSH
-# through the relay still works). Loopback is never filtered.
-if [ -n "$public_host" ]; then
-  sign_identity=${RST_REAL_SSH_SIGN_IDENTITY-}
-  if [ -z "$sign_identity" ]; then
-    sign_identity=$(security find-identity -v -p codesigning 2>/dev/null \
-      | sed -n 's/^.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)
-  fi
-  if [ -z "$sign_identity" ]; then
-    echo "warning: no Developer ID Application identity; the firewall may refuse devices" >&2
-  elif [ "$sign_identity" != "-" ]; then
-    codesign --force --sign "$sign_identity" --timestamp=none "$host_bin" \
-      >"$workspace/sign.log" 2>&1 \
-      || fail "cannot sign $host_bin; see $workspace/sign.log"
-  fi
-fi
 python3 -I - "$bind_address" "$advertised" "$quic_port" "$workspace/state" <<'PY' >"$workspace/config.json"
 import json, sys
 bind, host, port, state = sys.argv[1:]
 json.dump(dict(bindAddress=bind, advertisedHost=host, port=int(port), stateDirectory=state), sys.stdout)
 PY
 host_pid=$(python3 -I "$repository_root/Scripts/real-ssh-process.py" start "$workspace" host \
-  "$host_bin" --mach-service "com.chr33s.swiftty.swiftmux.test.$$" --launcher "$bin_dir/swmux-launcher" --roaming-config "$workspace/config.json") \
+  python3 -I "$repository_root/Scripts/durable-fixture.py" --identity "$sign_identity" \
+  --bin-dir "$bin_dir" --workspace "$workspace" --roaming-config "$workspace/config.json") \
   || fail "cannot start owned host; see $workspace/host.log"
-python3 -I "$repository_root/Scripts/real-ssh-readiness.py" host "$host_pid" \
+# Signing and registration come before the gateway listens.
+python3 -I "$repository_root/Scripts/real-ssh-readiness.py" host --timeout 180 "$host_pid" \
   "$bin_dir/swifttyd" "$workspace/config.json" >"$workspace/host-readiness.log" 2>&1 \
   || fail "host did not start; see $workspace/host-readiness.log"
 

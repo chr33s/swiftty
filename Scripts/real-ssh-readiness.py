@@ -151,6 +151,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     host = sub.add_parser("host")
+    host.add_argument("--timeout", type=float, default=10)
     host.add_argument("pid", type=positive_pid)
     host.add_argument("helper", type=Path)
     host.add_argument("config", type=Path)
@@ -172,7 +173,7 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     try:
         if args.command == "host":
-            wait_host(args.pid, args.helper, args.config)
+            wait_host(args.pid, args.helper, args.config, args.timeout)
         elif args.command == "listener":
             wait_listener(args.pid, args.path, args.token)
         elif args.command == "container":

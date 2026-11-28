@@ -1,7 +1,9 @@
 #!/bin/sh
 # Real OpenSSH + real swifttyd test without touching this Mac's SSH setup.
-# The environment (OpenSSH VM, swifttyd agent, bridges) comes from
-# Scripts/real-ssh-env.sh; this runs the SwiftPM RealOpenSSHTests against it.
+# The environment (OpenSSH VM, a signed durable SwiftMux topology, bridges)
+# comes from Scripts/real-ssh-env.sh, which needs a Developer ID identity
+# (RST_REAL_SSH_SIGN_IDENTITY, default the first in the keychain); this runs
+# the SwiftPM RealOpenSSHTests against it.
 set -eu
 repository_root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 build_configuration=${RST_REAL_SSH_CONFIGURATION-debug}
@@ -10,8 +12,8 @@ case "$build_configuration" in
   *) echo "RST_REAL_SSH_CONFIGURATION must be debug or release" >&2; exit 2 ;;
 esac
 cd "$repository_root"
-# Compile before the fixture launches an agent from these products. Building
-# tests afterward can relink that executable while it is running.
+# Compile before the fixture signs helpers from these products. Building
+# tests afterward can relink those executables while they are running.
 mise exec -- swift build -c "$build_configuration" --build-tests -Xswiftc -enable-testing
 env_file=$("$repository_root/Scripts/real-ssh-env.sh" start)
 workspace=$(dirname "$env_file")

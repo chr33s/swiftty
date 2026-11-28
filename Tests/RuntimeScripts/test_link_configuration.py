@@ -162,9 +162,11 @@ class LinkConfigurationTests(unittest.TestCase):
         tools.mkdir()
         products = self.root / "products"
         products.mkdir()
-        for name in ["swiftty", "swmux-launcher", "swmux"]:
+        # The app's executables and the durable helpers it carries.
+        for name in ["swiftty", "swmux-launcher", "swmux", "swsh", "swiftmux-guardian",
+                     "swiftmux-gateway", "swiftmux-worker"]:
             (products / name).write_text("owned fixture executable\n")
-        for target in ["SwifttyCore", "Swiftty", "MuxNavigation"]:
+        for target in ["SwifttyCore", "Swiftty", "SwifttyJS", "MuxNavigation"]:
             resources = products / f"swiftty_{target}.bundle"
             resources.mkdir()
             (resources / "fixture").write_text("owned resource\n")
@@ -205,7 +207,20 @@ class LinkConfigurationTests(unittest.TestCase):
                 self.assertNotIn(MULTICAST, self.read_plist(output / "Swiftty.entitlements"))
                 commands = [json.loads(line) for line in calls.read_text().splitlines()]
                 self.assertEqual(sum(name == "swift" for name, _ in commands), 2)
-                self.assertEqual(sum(name == "codesign" for name, _ in commands), 5)
+                # Nested code first: the app's three helpers, the guardian
+                # and gateway (two executables and the bundle each, the
+                # gateway again after its build record), the worker build's
+                # three executables and bundle; then the app and its check.
+                signed = [args[-1] for name, args in commands
+                          if name == "codesign" and "--verify" not in args]
+                self.assertEqual(len(signed), 15)
+                self.assertEqual(signed[-1], str(app))
+                self.assertEqual(sum(name == "codesign" and "--verify" in args
+                                     for name, args in commands), 1)
+                worker = app / "Contents/Library/Helpers/Worker.app/Contents"
+                self.assertTrue((worker / "Resources/swiftty_SwifttyJS.bundle/fixture").is_file())
+                for name in ["swiftmux-worker", "swmux-launcher", "swsh"]:
+                    self.assertTrue((worker / "MacOS" / name).is_file())
                 self.assertTrue(any(name == "codesign" and "--entitlements" in args and
                                     str(output / "Swiftty.entitlements") in args
                                     for name, args in commands))

@@ -13,9 +13,13 @@ specification.
 ## 1. Runtime ownership
 
 A SwiftMux service (`MuxService`) given a JavaScript directory owns one
-JavaScriptCore runtime. Durable workers are not given one yet, so the installed
-topology does not load `config.js`. The runtime
-loads `config.js` once, before its first pane starts, and supplies automation
+JavaScriptCore runtime. In the durable topology each workspace worker hosts one
+service for its workspace and is given `~/.config/swiftty`, so every
+workspace runs its own copy of `config.js` and its scripts see that
+workspace's tabs, panes and clients. A worker build carries the SwifttyJS
+resources (`Worker.app/Contents/Resources`); a build without them runs its
+workspace without automation and logs that `config.js` was not loaded. The
+runtime loads `config.js` once, before its first pane starts, and supplies automation
 filters and events to its pane runtimes. Closing or reopening a native window
 does not reload the script. Applying configuration changes requires restarting
 the service; general application configuration reload does not reload JavaScript.

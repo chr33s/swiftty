@@ -89,7 +89,6 @@ elif name == "mise":
         sys.exit(int(os.environ.get("FIXTURE_TEST_CODE", "0")))
     fail("swift-build", 62)
     if "--show-bin-path" in args: print(directory / "bin")
-elif name == "swiftmux-agent": idle("host")
 elif name == "swifttyd":
     (directory / "status-config").write_text(os.environ["SWIFTMUX_ROAMING_CONFIG"])
     fail("host-status", 76)
@@ -110,6 +109,7 @@ elif name == "nc":
     if os.environ.get("FIXTURE_FAILURE") == "relay": sys.exit(1)
 elif name == "python3":
     if len(args) > 2 and Path(args[1]).name == "real-ssh-proxy.py": idle(args[2])
+    if len(args) > 1 and Path(args[1]).name == "durable-fixture.py": idle("host")
     if args[:2] == ["-I", "-"]:
         program = sys.stdin.buffer.read()
         if b"listener.listen(8)" in program: idle("bridge")
@@ -145,7 +145,7 @@ class RealSSHFixture:
         body = TOOL.replace("def idle(role):\n",
                             "def idle(role):\n    name = role\n" +
                             textwrap.indent(TOOL_LEASE, "    "), 1)
-        for name in ["container", "mise", "swiftmux-agent", "swmux-launcher", "swifttyd",
+        for name in ["container", "mise", "swifttyd",
                      "openssl", "uuidgen", "xcrun", "ssh-keygen", "nc", "python3"]:
             file = self.bin / name
             file.write_text(body.replace("#!/PYTHON", "#!" + sys.executable, 1))
@@ -156,6 +156,8 @@ class RealSSHFixture:
         self.environment = {**os.environ, "FIXTURE_DIRECTORY": str(self.directory),
                             "PATH": str(self.bin) + os.pathsep + os.environ["PATH"]}
         self.environment.pop("RST_PUBLIC_HOST", None)
+        # Never the keychain: the fake host signs nothing.
+        self.environment["RST_REAL_SSH_SIGN_IDENTITY"] = "Developer ID Application: Fixture"
         self.environment.pop("RST_QUIC_PORT", None)
         self.environment.pop("RST_SSH_PORT", None)
         self.environment.pop("RST_REAL_SSH_CONFIGURATION", None)

@@ -292,6 +292,9 @@ private struct WeakMux: Sendable {
   init(_ value: SMXRoamingMux) { box = Box(value) }
   var value: SMXRoamingMux? { box.value }
 
+  /// Sendable: `value` is a weak reference, which the runtime reads and
+  /// clears atomically; it is assigned only in `init` and never retains
+  /// the mux, whose own queue confines its state.
   private final class Box: @unchecked Sendable {
     weak var value: SMXRoamingMux?
     init(_ value: SMXRoamingMux) { self.value = value }

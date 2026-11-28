@@ -4,6 +4,18 @@ import Synchronization
 import TestSupport
 import Testing
 
+/// The labels a fixture stored, standing in for a Keychain item store.
+private actor LabelStore {
+  private var labels: Set<String> = []
+  func storeKey<Key: Sendable>(_ key: Key, label: String) {
+    labels.insert(label)
+  }
+  func deleteKey(label: String) { labels.remove(label) }
+  func loadKey(label: String) throws -> String? {
+    labels.contains(label) ? label : nil
+  }
+}
+
 struct KeychainFixtureCleanupTests {
   enum Failure: Error, Equatable {
     case body
@@ -12,7 +24,7 @@ struct KeychainFixtureCleanupTests {
 
   @Test
   func successfulBodyReturnsItsValueAfterAllLabelsAreDeleted() async throws {
-    let store = InMemoryEd25519KeyStore()
+    let store = LabelStore()
     let deletions = Mutex<[String]>([])
     let errors = Mutex<[String]>([])
     let value = try await KeychainRuntimeCleanup.withCleanup(
@@ -35,7 +47,7 @@ struct KeychainFixtureCleanupTests {
 
   @Test
   func failedBodyRetiresAlreadyStoredAndNotYetStoredLabels() async throws {
-    let store = InMemoryEd25519KeyStore()
+    let store = LabelStore()
     let deletions = Mutex<[String]>([])
     await #expect(throws: Failure.body) {
       try await KeychainRuntimeCleanup.withCleanup(
@@ -87,7 +99,7 @@ struct KeychainFixtureCleanupTests {
 
   @Test
   func throwingGroupSettlesItsCancelledWriterBeforeCleanup() async throws {
-    let store = InMemoryEd25519KeyStore()
+    let store = LabelStore()
     let writers = Mutex(0)
     let deletedAfterSettlement = Mutex(false)
     await #expect(throws: Failure.body) {
@@ -124,7 +136,7 @@ struct KeychainFixtureCleanupTests {
 
   @Test
   func cancellationAfterWritingStillDeletesTheOwnedLabel() async throws {
-    let store = InMemoryEd25519KeyStore()
+    let store = LabelStore()
     let wrote = Mutex(false)
     let task = Task {
       try await KeychainRuntimeCleanup.withCleanup(
@@ -155,7 +167,7 @@ struct KeychainFixtureCleanupTests {
 
   @Test
   func alreadyCancelledTaskDoesNotRunWorkButStillCleansItsLabel() async throws {
-    let store = InMemoryEd25519KeyStore()
+    let store = LabelStore()
     await store.storeKey(SSHEd25519Key.generate(), label: "probe")
     let ran = Mutex(false)
     let task = Task {

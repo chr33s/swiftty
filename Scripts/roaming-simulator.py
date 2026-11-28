@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Run the simulator roaming fixture with verified readiness and cleanup."""
+"""Run the simulator roaming fixture with verified readiness and cleanup.
+
+The host is the durable topology (guardian, gateway, worker) from this
+checkout, signed with --identity and registered under fixture-unique labels
+by Scripts/durable-fixture.py; its gateway serves roaming on loopback.
+"""
 
 import argparse
 from contextlib import contextmanager
@@ -41,8 +46,15 @@ def stop_host(host, grace=5):
             raise FixtureError("host did not exit after SIGKILL") from error
 
 
+# The durable fixture unregisters its gateway and guardian before exiting.
+HOST_GRACE = 20
+
+PRODUCTS = ["swiftmux-guardian", "swiftmux-gateway", "swiftmux-worker",
+            "swmux-launcher", "swsh", "swifttyd"]
+
+
 @contextmanager
-def managed_host(command, log):
+def managed_host(command, log, grace=5):
     host = None
     failed = False
     try:
@@ -63,7 +75,7 @@ def managed_host(command, log):
         )
         try:
             if host is not None:
-                stop_host(host)
+                stop_host(host, grace)
         except Exception as error:
             print(f"Host cleanup failed: {error}", file=sys.stderr)
             if not failed:
@@ -139,7 +151,7 @@ def require_test_result(bundle, output):
         raise FixtureError(f"result bundle does not prove the runtime test passed; see {output}")
 
 
-def run(root, udid, platform, configuration="debug"):
+def run(root, udid, platform, identity, configuration="debug"):
     workspace = Path(tempfile.mkdtemp(prefix="rsts.", dir="/tmp"))
     print(f"Workspace (results and host log): {workspace}", flush=True)
     xcode_configuration = configuration.capitalize()
@@ -147,7 +159,7 @@ def run(root, udid, platform, configuration="debug"):
         "swiftpm": configuration, "xcode": xcode_configuration,
     }) + "\n")
     with (workspace / "build.log").open("w") as log:
-        for product in ["swiftmux-agent", "swmux-launcher", "swifttyd"]:
+        for product in PRODUCTS:
             subprocess.run(["mise", "exec", "--", "swift", "build", "-c", configuration,
                             "--product", product],
                            cwd=root, stdout=log, stderr=log, check=True)
@@ -163,13 +175,13 @@ def run(root, udid, platform, configuration="debug"):
     }))
     with (workspace / "host.log").open("w") as host_log:
         with managed_host([
-            str(binary / "swiftmux-agent"), "--mach-service",
-            f"com.chr33s.swiftty.swiftmux.test.{os.getpid()}",
-            "--launcher", str(binary / "swmux-launcher"),
-            "--roaming-config", str(config),
-        ], host_log) as host:
+            sys.executable, "-I", str(root / "Scripts/durable-fixture.py"),
+            "--identity", identity, "--bin-dir", str(binary),
+            "--workspace", str(workspace), "--roaming-config", str(config),
+        ], host_log, grace=HOST_GRACE) as host:
             with (workspace / "readiness.log").open("w") as log:
-                wait_for_host(host, binary / "swifttyd", config, log)
+                # Signing and registration happen before the gateway listens.
+                wait_for_host(host, binary / "swifttyd", config, log, timeout=180)
             spec = workspace / "project.json"
             spec.write_text(json.dumps(project(root, platform)))
             subprocess.run(["xcodegen", "generate", "--spec", str(spec)],
@@ -203,9 +215,13 @@ def main():
                         choices=["iOS", "tvOS", "visionOS"])
     parser.add_argument("--configuration", choices=["debug", "release"], default="debug",
                         help="build configuration for both host products and simulator tests")
+    parser.add_argument("--identity", required=True,
+                        help="Developer ID Application identity that signs the durable helpers")
     args = parser.parse_args()
     if not args.udid.strip():
         parser.error("simulator UDID must not be empty")
+    if args.identity.strip() in ("", "-"):
+        parser.error("--identity must name a Developer ID identity, not ad-hoc")
 
     def interrupt(signum, frame):
         raise Interrupted(signum)
@@ -214,7 +230,7 @@ def main():
     signal.signal(signal.SIGINT, interrupt)
     try:
         status = run(Path(__file__).resolve().parent.parent, args.udid, args.platform,
-                     args.configuration)
+                     args.identity, args.configuration)
         return status if status >= 0 else 128 - status
     except Interrupted as error:
         return 128 + error.signum

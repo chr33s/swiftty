@@ -16,7 +16,8 @@ mise run build      # debug build; `mise run release` for release
 mise run test       # full unit suite and real PTY sessions: sh, vim, less, tmux, top
 mise run test-internal # the same, with storage and terminal invariant checks
 mise run test-scripts  # Python tests for Scripts/
-mise run app        # launch the macOS terminal
+mise run app        # launch the macOS terminal (needs an installed SwiftMux)
+mise run dev        # debug app against a private signed SwiftMux; see below
 mise run bench      # Release microbenchmarks; `mise run bench -- --only storage` for storage scaling
 mise run lint       # formatting and documentation comments
 mise run format
@@ -70,6 +71,18 @@ tests use existing signing profiles. Simulator GPU timings are indicative only.
 Recorded `sh`, `vim`, `less`, `tmux` and `top` sessions live in
 `Tests/SwifttyMobileTests/Fixtures`; regenerate with
 `SWIFTTY_RECORD=1 swift test --filter SessionRecorder`.
+
+### Running a development build
+
+Terminal sessions come only from the durable SwiftMux gateway, which admits
+only clients signed by its own team, so an ad-hoc `swift run swiftty` has no
+session service. `mise run dev [--identity ID]` (`Scripts/dev.sh`) builds
+debug products, signs them with a Developer ID identity (default: the first
+in the keychain), registers a private guardian, gateway and worker build
+under fixture-unique labels (`Scripts/durable-fixture.py`, logs and state in
+the printed `/tmp/swiftty-dev.*` directory) and runs the debug app with
+`--gateway-service` pointed at that gateway. Quitting the app unregisters the
+helpers and ends their sessions; an installed SwiftMux is never touched.
 
 ## Native shell development
 
@@ -448,7 +461,7 @@ server. Simulator, device and fixture runs (each script's header lists its
 options):
 
 ```sh
-mise run test-roaming-simulator <ios-or-ipad-udid> [iOS|tvOS|visionOS]  # client in the simulator vs a real roaming SwiftMux agent
+mise run test-roaming-simulator <ios-or-ipad-udid> [iOS|tvOS|visionOS] --identity ID  # client in the simulator vs a signed durable SwiftMux topology
 mise run test-watch <watch-udid>                                        # companion tests hosted by the watch app
 mise run test-real-ssh                                                  # real OpenSSH (apple/container Linux VM) + real swifttyd
 mise run test-app-ui '<xcodebuild destination>' [xcodebuild args]       # XCUITest of a client app vs real OpenSSH + swifttyd
@@ -458,9 +471,15 @@ mise run test-handover <iphone-udid> [switches] [team-id]               # A2: on
 mise run test-shaped-quic [--port N]                                    # ShapedQUICTests; `sudo Scripts/quic-shaper.sh up` first
 ```
 
-`test-real-ssh` needs `container`. `swifttyd` is macOS-only, so the Linux
-VM's `/usr/local/libexec/swifttyd` relays `bootstrap --stdio` to an agent on
-this Mac. macOS Local Network privacy can deny test runners a route to the VM
+`test-roaming-simulator` and the `Scripts/real-ssh-env.sh` fixture
+(`test-real-ssh`, `test-app-ui`, `test-handover`) host the durable SwiftMux
+topology from this checkout through `Scripts/durable-fixture.py`: a guardian,
+a gateway with roaming and a worker build, signed with a Developer ID identity
+(`--identity`, or `RST_REAL_SSH_SIGN_IDENTITY` for the fixture; the helpers admit only
+team-signed peers) and registered under fixture-unique labels, never the
+installed ones. `test-real-ssh` needs `container`. `swifttyd` is macOS-only, so
+the Linux VM's `/usr/local/libexec/swifttyd` relays `bootstrap --stdio` to the
+gateway on this Mac. macOS Local Network privacy can deny test runners a route to the VM
 subnet, so the script reaches sshd through `container exec`.
 Set `RST_REAL_SSH_CONFIGURATION=release` to build and run the host, launcher,
 bootstrap helper and test bundle in Release; the default is `debug`.

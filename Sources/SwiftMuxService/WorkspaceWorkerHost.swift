@@ -19,6 +19,9 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
   private let launcherPath: String
   private let peerRequirement: String?
   private let limits: MuxLimits
+  /// `config.js` and its editor files (spec.javascript.md §1); nil runs
+  /// the workspace without automation.
+  private let javaScriptDirectory: URL?
   private let onReady: @Sendable (ServerInstanceID) -> Void
   private let onUnavailable: @Sendable (MuxError) -> Void
   private var broker: GuardianWorkspaceTransport?
@@ -44,9 +47,11 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     unavailable: @escaping @Sendable (MuxError) -> Void,
     candidate: UUID? = nil,
     limits: MuxLimits = .standard,
+    javaScriptDirectory: URL? = nil,
     retired: @escaping @Sendable () -> Void = {}
   ) throws {
     self.limits = limits
+    self.javaScriptDirectory = javaScriptDirectory
     self.candidate = candidate
     onRetired = retired
     self.workspace = workspace
@@ -132,6 +137,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     configuration.workerWorkspace = workspace
     configuration.limits = limits
     configuration.instance = instance
+    configuration.javaScriptDirectory = javaScriptDirectory
     configuration.requiresGatewayBinding = true
     configuration.peerRequirement = peerRequirement
     let workspaceID = workspace
@@ -156,6 +162,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
       var configuration = MuxServiceConfiguration(launcherPath: launcherPath)
       configuration.workerWorkspace = workspace
       configuration.limits = limits
+      configuration.javaScriptDirectory = javaScriptDirectory
       configuration.requiresGatewayBinding = true
       configuration.peerRequirement = peerRequirement
       let workspaceID = workspace

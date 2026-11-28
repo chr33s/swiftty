@@ -3,6 +3,7 @@ import Dispatch
 import Foundation
 import SwiftMuxGuardian
 import SwiftMuxService
+import SwifttyJS
 
 // No command-line bootstrap or fallback. Only the guardian can supply the
 // one-use admission token through its private inherited descriptor.
@@ -23,6 +24,7 @@ do {
     unavailable: { _ in exit(75) },
     candidate: bootstrap.migration,
     limits: .userConfigured(),
+    javaScriptDirectory: automationDirectory(),
     // Retired after a planned replacement: the guardian keeps every process.
     // Keep answering frozen frontends while gateway relays move to the
     // candidate, then leave (the guardian's grace is longer).
@@ -36,4 +38,21 @@ do {
     Data("swiftmux-worker: bootstrap or initialization failed\n".utf8)
   )
   exit(78)
+}
+
+/// `~/.config/swiftty`, as the app provisions it (spec.javascript.md §2.1).
+/// SwifttyJS's resources must ship with this build: without them provisioning
+/// would trap, so the workspace runs without automation instead.
+func automationDirectory() -> URL? {
+  let name = "swiftty_SwifttyJS.bundle"
+  let bundled = [Bundle.main.resourceURL, Bundle.main.bundleURL]
+    .compactMap { $0?.appendingPathComponent(name) }
+    .contains { Bundle(url: $0) != nil }
+  guard bundled else {
+    FileHandle.standardError.write(
+      Data("swiftmux-worker: no \(name); config.js is not loaded\n".utf8)
+    )
+    return nil
+  }
+  return JavaScriptConfiguration.defaultDirectory
 }

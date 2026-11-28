@@ -107,7 +107,7 @@ public enum SSHCredential: Sendable, CustomStringConvertible,
   /// An Ed25519, ECDSA or Secure Enclave key (spec.ssh-identity.md §13).
   case publicKey(SSHSigningKey)
 
-  /// App-managed Ed25519 key (see `Ed25519KeyStore`).
+  /// App-managed Ed25519 key (see `SSHEd25519Key`).
   public static func ed25519(_ key: Curve25519.Signing.PrivateKey) -> Self {
     .publicKey(.ed25519(key))
   }

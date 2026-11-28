@@ -25,7 +25,9 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
                     builds = [args for name, args in self.calls()[previous:] if name == "mise"]
                     expected = [["exec", "--", "swift", "build", "-c", configuration,
                                  "--product", product]
-                                for product in ["swiftmux-agent", "swmux-launcher", "swifttyd"]]
+                                for product in ["swiftmux-guardian", "swiftmux-gateway",
+                                                "swiftmux-worker", "swmux-launcher", "swsh",
+                                                "swifttyd"]]
                     expected.append(["exec", "--", "swift", "build", "-c", configuration,
                                      "--show-bin-path"])
                     self.assertEqual(builds, expected)
@@ -48,6 +50,17 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
                     if self.state.exists():
                         self.invoke("stop")
 
+    def test_ad_hoc_identity_is_rejected_before_resource_commands(self):
+        # The durable helpers admit only team-signed peers.
+        result = self.invoke(RST_REAL_SSH_SIGN_IDENTITY="-")
+        try:
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("Developer ID identity", result.stderr)
+            self.assertFalse(any(name in {"container", "mise"} for name, _ in self.calls()))
+        finally:
+            if self.state.exists():
+                self.invoke("stop")
+
     def test_concurrent_start_and_stop_cannot_take_over_pending_startup(self):
         gate = self.directory / "build-release"
         process = subprocess.Popen(
@@ -65,7 +78,8 @@ class RealSSHSetupTests(RealSSHFixture, unittest.TestCase):
                 result = self.invoke(action)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn("startup", result.stderr)
-            self.assertFalse(any(name == "swiftmux-agent" for name, _ in self.calls()))
+            self.assertFalse(any(name == "python3" and "durable-fixture.py" in " ".join(args)
+                                 for name, args in self.calls()))
         finally:
             gate.touch()
             output, error = process.communicate(timeout=20)

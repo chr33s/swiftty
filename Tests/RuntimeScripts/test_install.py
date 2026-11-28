@@ -1,4 +1,5 @@
-"""Rebased installer and native publication against owned apps and fake tools."""
+"""Installer, native publication and durable-session setup against owned
+apps and fake tools."""
 
 import json
 import os
@@ -15,6 +16,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+IDENTITY = "Developer ID Application: Fixture (TEAMID1234)"
 TOOL = r'''#!/PYTHON
 import json, os, plistlib, shutil, signal, subprocess, sys, time
 from pathlib import Path
@@ -26,9 +28,7 @@ with (root/'calls.jsonl').open('a') as stream:
 if name == 'package-swiftmux.sh': pass
 elif name == 'swift': print(root/'repo/products')
 elif name == 'launchctl':
-    if args[0] == 'print' and os.environ.get('INSTALL_FIXTURE_REGISTERED_TEAM'):
-        print('state = running\n"team-identifier" => "'+os.environ['INSTALL_FIXTURE_REGISTERED_TEAM']+'"')
-    else: sys.exit(113)
+    if args[0] != 'kickstart': sys.exit(113)
 elif name == 'pgrep': sys.exit(0)
 elif name == 'codesign':
     if '-dv' in args:
@@ -89,7 +89,13 @@ with (root/'calls.jsonl').open('a') as stream:
 if sys.argv[1:2] == ['--running-app']:
     print(os.environ.get('INSTALL_FIXTURE_INSTANCE_STATE', 'running'))
     sys.exit(int(os.environ.get('INSTALL_FIXTURE_APP_QUERY_STATUS', '0')))
-print('enabled')
+if sys.argv[1:3] == ['--durable-sessions', 'status']:
+    print(os.environ.get('INSTALL_FIXTURE_DURABLE_STATUS', 'notInstalled'))
+    sys.exit(int(os.environ.get('INSTALL_FIXTURE_DURABLE_STATUS_CODE', '0')))
+if sys.argv[1:2] == ['--durable-sessions']:
+    print(os.environ.get('INSTALL_FIXTURE_DURABLE_RESULT', 'installed(guardian: FIXTURE)'))
+    sys.exit(int(os.environ.get('INSTALL_FIXTURE_DURABLE_CODE', '0')))
+raise RuntimeError(sys.argv[1:])
 '''
 
 
@@ -131,7 +137,10 @@ class InstallTests(unittest.TestCase):
         self.app = self.destination / "Swiftty.app"
         self.create_app(self.app, "old")
         self.environment = dict(os.environ)
-        self.environment.update(INSTALL_FIXTURE_ROOT=str(self.root),
+        # The gateway helper (the firewall's target) lives under HOME.
+        self.home = self.root / "home"
+        self.home.mkdir()
+        self.environment.update(INSTALL_FIXTURE_ROOT=str(self.root), HOME=str(self.home),
                                 PATH=str(self.tools) + os.pathsep + self.environment["PATH"])
         for name in ["NOTARY_PROFILE", "NOTARY_KEY_ID"]:
             self.environment.pop(name, None)
@@ -152,7 +161,8 @@ class InstallTests(unittest.TestCase):
         return subprocess.run(
             # These tests cover the Mac install; --no-devices keeps a
             # resolved team from reaching for USB-connected iPhones/iPads.
-            ["/bin/sh", str(self.repo / "Scripts/install.sh"), "--identity", "-",
+            # The fake codesign accepts any identity name.
+            ["/bin/sh", str(self.repo / "Scripts/install.sh"), "--identity", IDENTITY,
              "--dest", str(self.destination), "--no-devices", *arguments],
             env={**self.environment, **environment}, capture_output=True, text=True, timeout=15,
         )
@@ -160,6 +170,11 @@ class InstallTests(unittest.TestCase):
     def calls(self):
         path = self.root / "calls.jsonl"
         return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def durable(self):
+        """The `swiftty --durable-sessions` actions, in order."""
+        return [args[1:] for name, args in self.calls()
+                if name == "swiftty" and args[:1] == ["--durable-sessions"]]
 
     def assert_prior_app(self):
         self.assertEqual((self.app / "old").read_text(), "old")
@@ -208,7 +223,7 @@ class InstallTests(unittest.TestCase):
                 self.assert_prior_app()
                 self.assertEqual(list(self.destination.iterdir()), [self.app])
 
-    def test_successful_native_swap_preserves_open_old_file_and_registers_after_validation(self):
+    def test_successful_native_swap_preserves_open_old_file_and_installs_after_validation(self):
         with (self.app / "old").open("rb") as old:
             result = self.install()
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -218,12 +233,86 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(list(self.destination.iterdir()), [self.app])
         calls = self.calls()
         verify = next(i for i, (name, args) in enumerate(calls) if name == "codesign" and "--verify" in args)
-        register = next(i for i, (name, args) in enumerate(calls)
-                        if name == "swiftty" and args == ["--swiftmux-agent", "register"])
-        self.assertLess(verify, register)
-        self.assertTrue(any(name == "swiftty" and args == ["--swiftmux-agent", "register"]
-                            for name, args in calls))
-        self.assertFalse(any(name == "launchctl" and args[0] == "bootout" for name, args in calls))
+        # The installed app, not the staged build, sets up durable sessions.
+        install = calls.index(["swiftty", ["--durable-sessions", "install"]])
+        self.assertLess(verify, install)
+        self.assertEqual(self.durable(), [["status"], ["install"]])
+        self.assertIn("durable sessions: installed(guardian: FIXTURE)", result.stdout)
+        self.assertFalse(any(name == "launchctl" for name, _ in calls))
+
+    def test_durable_status_selects_the_installer_action(self):
+        # spec.durability.md §9: install once, later update in place and
+        # finish interrupted steps; maintenance ends sessions only on request.
+        cases = [("notInstalled", (), [["status"], ["install"]]),
+                 ("interrupted(installing)", (), [["status"], ["install"]]),
+                 ("running(guardian: X)", (), [["status"], ["update"]]),
+                 ("sessionsEnded(previous: nil, guardian: X)", (), [["status"], ["update"]]),
+                 ("interrupted(maintaining)", (), [["status"], ["maintain"]]),
+                 ("interrupted(maintaining)", ("--end-sessions",),
+                  [["status"], ["maintain", "--confirm"]])]
+        for status, arguments, expected in cases:
+            with self.subTest(status=status, arguments=arguments):
+                (self.root / "calls.jsonl").unlink(missing_ok=True)
+                result = self.install(*arguments, INSTALL_FIXTURE_DURABLE_STATUS=status)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.durable(), expected)
+                # Nothing is unregistered or stopped around an install.
+                self.assertFalse(any(name == "launchctl" for name, _ in self.calls()))
+
+    def test_unavailable_gateway_is_started_before_its_update(self):
+        result = self.install(INSTALL_FIXTURE_DURABLE_STATUS="unavailable")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        kickstart = next(i for i, (name, args) in enumerate(calls)
+                         if name == "launchctl" and args[0] == "kickstart")
+        self.assertEqual(calls[kickstart][1][1:],
+                         [f"gui/{os.getuid()}/com.chr33s.swiftty.swiftmux-gateway"])
+        self.assertLess(kickstart, calls.index(["swiftty", ["--durable-sessions", "update"]]))
+
+    def test_declined_maintenance_fails_and_asks_for_end_sessions(self):
+        result = self.install(INSTALL_FIXTURE_DURABLE_STATUS="interrupted(maintaining)",
+                              INSTALL_FIXTURE_DURABLE_RESULT="declined(workspaces: 2)")
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn("SwiftMux is running sessions (declined(workspaces: 2))", result.stderr)
+        self.assertIn("Re-run with --end-sessions", result.stderr)
+        self.assertFalse(any(name == "open" for name, _ in self.calls()))
+
+    def test_deferred_update_keeps_previous_helpers_and_finishes(self):
+        result = self.install(INSTALL_FIXTURE_DURABLE_STATUS="running(guardian: X)",
+                              INSTALL_FIXTURE_DURABLE_CODE="3",
+                              INSTALL_FIXTURE_DURABLE_RESULT="deferred")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("SwiftMux helpers were not updated (deferred)", result.stderr)
+
+    def test_durable_failures_and_unknown_status_stop_the_installation(self):
+        for settings, message in [
+            ({"INSTALL_FIXTURE_DURABLE_CODE": "1", "INSTALL_FIXTURE_DURABLE_RESULT": "boom"},
+             "durable sessions (install): boom"),
+            ({"INSTALL_FIXTURE_DURABLE_STATUS_CODE": "1"}, "cannot read durable session status"),
+            ({"INSTALL_FIXTURE_DURABLE_STATUS": "confused"},
+             "unexpected durable session status: confused"),
+        ]:
+            with self.subTest(settings=settings):
+                (self.root / "calls.jsonl").unlink(missing_ok=True)
+                result = self.install(INSTALL_FIXTURE_INSTANCE_STATE="stopped", **settings)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(any(name == "open" for name, _ in self.calls()))
+
+    def test_ad_hoc_or_missing_identity_is_refused_before_building(self):
+        security = self.tools / "security"
+        security.write_text("#!/bin/sh\nexit 0\n")
+        security.chmod(0o700)
+        for arguments in [["--identity", "-"], []]:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["/bin/sh", str(self.repo / "Scripts/install.sh"), "--dest",
+                     str(self.destination), "--no-devices", *arguments],
+                    env=self.environment, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("need a Developer ID signing identity", result.stderr)
+                self.assertEqual(self.calls(), [])
+                self.assert_prior_app()
 
     def test_first_install_and_concurrent_target_creation(self):
         shutil.rmtree(self.app)
@@ -232,8 +321,7 @@ class InstallTests(unittest.TestCase):
         self.assertIn("File exists", result.stderr)
         self.assertEqual((self.app / "competing").read_text(), "competing installation")
         self.assertFalse((self.app / "new").exists())
-        self.assertFalse(any(name == "swiftty" and args[:1] == ["--swiftmux-agent"]
-                             for name, args in self.calls()))
+        self.assertEqual(self.durable(), [])
         shutil.rmtree(self.app)
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -275,31 +363,8 @@ class InstallTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assert_prior_app()
 
-    def test_running_team_mismatch_requires_explicit_restart_and_then_reregisters(self):
-        setting = {"INSTALL_FIXTURE_REGISTERED_TEAM": "OLDTEAM123", "INSTALL_FIXTURE_TEAM": "NEWTEAM123"}
-        result = self.install(**setting)
-        self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assert_prior_app()
-        self.assertFalse(any(name == "ditto" for name, _ in self.calls()))
-        result = self.install("--restart-agent", **setting)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = self.calls()
-        self.assertTrue(any(name == "swiftty" and args == ["--swiftmux-agent", "unregister"]
-                            for name, args in calls))
-        self.assertTrue(any(name == "launchctl" and args[0] == "bootout" for name, args in calls))
-
-    def test_running_matching_team_is_not_unregistered_or_stopped(self):
-        result = self.install(INSTALL_FIXTURE_REGISTERED_TEAM="SAME123456",
-                              INSTALL_FIXTURE_TEAM="SAME123456")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.app / "new").read_text(), "new")
-        self.assertFalse(any(name == "swiftty" and "unregister" in args
-                             or name == "launchctl" and args[0] == "bootout"
-                             for name, args in self.calls()))
-
-    def test_staged_team_change_cannot_invalidate_the_restart_decision(self):
-        result = self.install(INSTALL_FIXTURE_REGISTERED_TEAM="SAME123456",
-                              INSTALL_FIXTURE_TEAM="SAME123456",
+    def test_staged_team_change_is_refused_before_publication(self):
+        result = self.install(INSTALL_FIXTURE_TEAM="SAME123456",
                               INSTALL_FIXTURE_STAGED_TEAM="DIFF123456")
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assert_prior_app()
@@ -353,9 +418,9 @@ class InstallTests(unittest.TestCase):
         self.assertIn("nothing is changed", result.stdout)
         self.assertIn("--roaming --configure-firewall", result.stdout)
 
-    def test_firewall_exception_targets_installed_agent_and_is_reapplied(self):
-        # The firewall always receives the installed executable's absolute path,
-        # including when --dest names a relative directory with spaces.
+    def test_firewall_exception_targets_installed_gateway_and_is_reapplied(self):
+        # The durable gateway owns the QUIC listener. Its installed helper is
+        # the exception, whatever directory --dest names.
         alias = self.repo / "alias directory"
         alias.symlink_to(self.destination, target_is_directory=True)
         for _ in range(2):
@@ -365,7 +430,8 @@ class InstallTests(unittest.TestCase):
             self.assertIn("macOS firewall exception configured for SwiftMux", result.stdout)
             self.assertNotIn("nothing is changed", result.stdout)
             self.assertIn("remote reachability is not verified", result.stdout)
-        agent = str((self.app / "Contents/MacOS/swiftmux-agent").resolve())
+        agent = str(self.home / "Library/Application Support/SwiftMux/Helpers"
+                    / "SwiftMuxGateway.app/Contents/MacOS/swiftmux-gateway")
         expected = [["--getglobalstate"], ["--getblockall"], ["--add", agent],
                     ["--unblockapp", agent], ["--getappblocked", agent]]
         calls = self.calls()

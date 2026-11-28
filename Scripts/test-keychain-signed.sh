@@ -67,7 +67,6 @@ targets:
     type: bundle.unit-test
     platform: $platform
     sources:
-      - { path: "$repository_root/Tests/KeychainRuntime/KeychainRuntimeTests.swift" }
       - { path: "$repository_root/Tests/KeychainRuntime/IdentityKeychainRuntimeTests.swift" }
       - { path: "$repository_root/Tests/Support/RuntimeFixture.swift" }
       - { path: "$repository_root/Tests/Support/KeychainRuntimeCleanup.swift" }

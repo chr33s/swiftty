@@ -7,8 +7,9 @@ import TerminalSurface
 import XCTest
 
 /// Runs the direct-client roaming stack inside a simulator runtime against
-/// a real SwiftMux service with roaming (`swiftmux-agent --roaming-config`) on
-/// the Mac (Scripts/test-roaming-simulator.sh).
+/// the durable SwiftMux topology with roaming on the Mac: a signed guardian,
+/// gateway and worker from this checkout, registered under fixture-unique
+/// labels (Scripts/test-roaming-simulator.sh --identity ID).
 /// The control socket stands in for the SSH exec hop, which needs the
 /// user's SSH credentials.
 final class RoamingRuntimeTests: XCTestCase {
