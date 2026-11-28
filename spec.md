@@ -365,7 +365,9 @@ every renderer option has a key.
 
 The repository's [schema.json](schema.json) MUST describe supported fields,
 defaults, types and ranges for editor completion and agree with runtime
-validation. Unknown keys are rejected. The optional `$schema` value is the
+validation. The app rejects unknown keys. Background readers (SwiftMux
+workers, the gateway and `swifttyd`) ignore them, because one from an older
+build can keep running after an update adds a key. The optional `$schema` value is the
 plain URL `https://raw.githubusercontent.com/chr33s/swiftty/main/schema.json`,
 not a Markdown link; it resolves once published to the main branch.
 

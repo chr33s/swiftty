@@ -297,3 +297,17 @@ struct RendererAndRoamingConfigTests {
     }
   }
 }
+
+struct UnknownKeyToleranceTests {
+  /// A worker or gateway from an older build keeps reading the shared file
+  /// after the app adds a key it does not know (live upgrade).
+  @Test
+  func `background readers ignore unknown keys the app rejects`() throws {
+    let source = #"""
+      {"terminal": {"preferred_shell": "zsh", "future_key": 1}, "future": {}}
+      """#
+    #expect(throws: ConfigError.self) { try ConfigLoader.decode(source) }
+    let config = try ConfigLoader.decode(source, unknownKeys: .ignore)
+    #expect(config.terminal.preferredShell == .zsh)
+  }
+}

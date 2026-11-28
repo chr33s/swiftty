@@ -46,9 +46,22 @@ public struct ConfigError: LocalizedError, Equatable, Sendable {
 public enum ConfigLoader {
   public static let maxFileBytes = JSONCParser.maxFileBytes
 
-  public static func load(from url: URL) throws -> SwifttyConfig {
+  /// How a reader treats keys it does not know.
+  public enum UnknownKeys: Sendable {
+    /// The app: an unknown key (usually a typo) is a configuration error.
+    case reject
+    /// Background readers (workers, the gateway, swifttyd) that can keep
+    /// running from an older build after the app updates and a newer key
+    /// appears in the shared file (live upgrade): unknown keys are ignored.
+    case ignore
+  }
+
+  public static func load(
+    from url: URL,
+    unknownKeys: UnknownKeys = .reject
+  ) throws -> SwifttyConfig {
     let source = try JSONCParser.readSource(from: url)
-    return try decode(source, from: url)
+    return try decode(source, from: url, unknownKeys: unknownKeys)
   }
 
   /// Keys each object accepts; schema.json describes the same sets.
@@ -86,7 +99,8 @@ public enum ConfigLoader {
 
   public static func decode(
     _ source: String,
-    from url: URL = URL(fileURLWithPath: "config.jsonc")
+    from url: URL = URL(fileURLWithPath: "config.jsonc"),
+    unknownKeys: UnknownKeys = .reject
   ) throws -> SwifttyConfig {
     let document = try JSONCDocument(source, from: url)
     let data = document.data
@@ -140,7 +154,9 @@ public enum ConfigLoader {
               ? "shell_profile"
               : parent.count == 2 && parent.first == "keybindings"
                 ? "keybinding" : nil
-      if let group, let keys = allowed[group], !keys.contains(path.last!) {
+      if unknownKeys == .reject, let group, let keys = allowed[group],
+        !keys.contains(path.last!)
+      {
         throw diagnostic(path, "Unknown configuration key '\(path.last!)'")
       }
     }

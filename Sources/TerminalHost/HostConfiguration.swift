@@ -96,7 +96,7 @@ extension HostConfiguration {
 
   /// The `roaming` section of one configuration file; nil without one.
   public static func load(from url: URL) throws -> HostConfiguration? {
-    try ConfigLoader.load(from: url).roaming
+    try ConfigLoader.load(from: url, unknownKeys: .ignore).roaming
       .map { HostConfiguration($0, configurationURL: url) }
   }
 
