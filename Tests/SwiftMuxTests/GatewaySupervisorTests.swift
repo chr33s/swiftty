@@ -190,6 +190,15 @@ struct GatewaySupervisorTests {
     #expect(initialGraph.panes.count == 1)
     #expect(initialGraph.tabs.count == 1)
     #expect(initialGraph.attachmentRole == nil)
+    // The shell's foreground program is read 250 ms after its first output
+    // and is published as graph state; wait for it so the graph compared
+    // after rediscovery below is the settled one, not a pre-report snapshot.
+    var reportedGraph = initialGraph
+    while reportedGraph.panes.first?.program == nil {
+      reportedGraph = try #require(
+        try await graphObservation.next(timeout: .seconds(3))
+      )
+    }
     let initialSummary = try #require(
       try await observation.next(timeout: .seconds(3))
     )
@@ -207,6 +216,9 @@ struct GatewaySupervisorTests {
     #expect(renamedGraph.name == renamed.name)
     #expect(renamedGraph.layoutRevision > initialGraph.layoutRevision)
     #expect(renamedGraph.panes.first?.pid == initialGraph.panes.first?.pid)
+    #expect(
+      renamedGraph.panes.first?.program == reportedGraph.panes.first?.program
+    )
     await graphObservation.close()
     let cancelledWait = Task {
       try await observation.next(timeout: .seconds(3))

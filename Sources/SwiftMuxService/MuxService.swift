@@ -88,6 +88,8 @@ public actor MuxService {
   var workspaceCursor = 0
   /// A workspace-list publish is queued for the end of this turn.
   var workspacesPublishScheduled = false
+  /// The queued publish also carries the list (not only the graph).
+  var workspaceSummariesPending = false
   /// Rotates which observer `pumpViewers` serves first.
   var viewerCursor = 0
   var nextCapture: UInt64 = 0
@@ -923,13 +925,17 @@ public actor MuxService {
 
   /// Sends the workspace list to metadata observers once the current turn
   /// is done, so a change made in several steps (a teardown) sends one.
-  func publishWorkspaces() {
+  /// `summaries: false` is for a change only the graph carries (a pane's
+  /// foreground program): graph observers hear it, list observers do not.
+  func publishWorkspaces(summaries: Bool = true) {
     scheduleAutomationTopology()
-    guard !workspacesPublishScheduled,
+    guard
       clients.values.contains(where: {
         $0.observesWorkspaces || $0.observesWorkspaceGraph
       })
     else { return }
+    if summaries { workspaceSummariesPending = true }
+    guard !workspacesPublishScheduled else { return }
     workspacesPublishScheduled = true
     // An exit can flush early; the queued turn then has nothing to send.
     onQueue { if $0.workspacesPublishScheduled { $0.flushWorkspaces() } }
@@ -937,6 +943,8 @@ public actor MuxService {
 
   private func flushWorkspaces() {
     workspacesPublishScheduled = false
+    let sendSummaries = workspaceSummariesPending
+    workspaceSummariesPending = false
     let observers = clients.values.filter(\.observesWorkspaces)
     let graphs = clients.values.filter(\.observesWorkspaceGraph)
     if !graphs.isEmpty, let workspace = configuration.workerWorkspace {
@@ -946,6 +954,7 @@ public actor MuxService {
         send(.event(.workspaceGraph(graph)), to: client.id)
       }
     }
+    guard sendSummaries else { return }
     guard !observers.isEmpty else { return }
     let list = summaries
     for client in observers { send(.event(.workspaces(list)), to: client.id) }
@@ -1536,6 +1545,8 @@ public actor MuxService {
       if let client { send(.event(.title(id, title)), to: client) }
     case let .program(program):
       panes[id]?.program = program
+      // `PaneSummary.program` is graph state: observers must see it.
+      publishWorkspaces(summaries: false)
       if let client,
         clients[client]?.hello?.capabilities.contains(.paneProgram) == true
       {
