@@ -380,7 +380,8 @@ extension MuxService {
       tabs: tabs,
       activeTab: activeTab ?? tabs[0].id,
       remainOnExit: template.remainOnExit,
-      launch: template.launch
+      launch: template.baseLaunch ?? template.launch,
+      configPath: template.configPath
     )
     ws.outputOptOut = template.outputOptOut
     workspaces.append(ws)

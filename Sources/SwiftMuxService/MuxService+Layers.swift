@@ -66,7 +66,7 @@ extension MuxService {
       rows: reference?.rows ?? 24,
       launch: launch
         ?? ws.defaultLaunch(
-          preferred: configuration.preferredShell(),
+          preferred: configuration.preferredShell(ws.configPath),
           directory: reference?.localDirectory,
           keepsCommand: false
         )

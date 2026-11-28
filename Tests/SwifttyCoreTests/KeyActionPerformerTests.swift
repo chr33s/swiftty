@@ -108,16 +108,32 @@ struct KeyActionPerformerTests {
       )
     )
     #expect(split.action == .workspace(.splitRight))
-    #expect(!split.applies(to: nil))
+    #expect(!split.applies(to: nil, javaScript: true))
     let roaming = WorkspaceActionHandler(actions: [.newTab]) { _ in true }
-    #expect(!split.applies(to: roaming))
-    #expect(split.applies(to: WorkspaceActionHandler { _ in true }))
+    #expect(!split.applies(to: roaming, javaScript: true))
+    #expect(
+      split.applies(to: WorkspaceActionHandler { _ in true }, javaScript: false)
+    )
     let copy = try #require(
       Keybindings.defaults.binding(
         for: KeyTrigger(.character("c"), modifiers: .command)
       )
     )
-    #expect(copy.applies(to: nil))
+    #expect(copy.applies(to: nil, javaScript: false))
     #expect(ActionDispatch.title(for: .workspace(.splitDown)) == "Split Down")
+  }
+
+  /// A `js:` binding is taken only where a handler can run; elsewhere
+  /// (direct and roaming terminals, iOS, a pane without control or with an
+  /// older worker) its key reaches the terminal as if unbound.
+  @Test
+  func `javaScript bindings pass their key on without JavaScript`() throws {
+    let trigger = KeyTrigger(.character("e"), modifiers: [.command, .shift])
+    let bindings = Keybindings([trigger: .javaScript("split-below")])
+    let binding = try #require(bindings.binding(for: trigger))
+    let host = WorkspaceActionHandler { _ in true }
+    #expect(binding.applies(to: host, javaScript: true))
+    #expect(!binding.applies(to: host, javaScript: false))
+    #expect(!binding.applies(to: nil, javaScript: false))
   }
 }

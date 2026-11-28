@@ -70,6 +70,8 @@ struct WorkspaceMigrationCheckpoint: Codable {
   var remainOnExit: Bool
   var wasAttachedLocally: Bool
   var launch: LaunchSpec
+  /// Nil from an older worker: the candidate uses its own discovery.
+  var configPath: String?
   var layoutRevision: UInt64
   var outputOptOut: Bool
   var panes: [PaneCheckpoint]
@@ -261,6 +263,7 @@ extension MuxService {
       remainOnExit: ws.remainOnExit,
       wasAttachedLocally: ws.wasAttachedLocally,
       launch: ws.launch,
+      configPath: ws.configPath,
       layoutRevision: ws.layoutRevision,
       outputOptOut: ws.outputOptOut,
       panes: panesOut,
@@ -430,7 +433,8 @@ extension MuxService {
       },
       activeTab: checkpoint.activeTab,
       remainOnExit: checkpoint.remainOnExit,
-      launch: checkpoint.launch
+      launch: checkpoint.launch,
+      configPath: checkpoint.configPath
     )
     ws.createdAt = checkpoint.createdAt
     ws.wasAttachedLocally = checkpoint.wasAttachedLocally

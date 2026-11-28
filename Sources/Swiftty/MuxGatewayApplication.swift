@@ -156,6 +156,8 @@ final class MuxGatewayApplication {
     let request = WorkspaceLaunch.request(configuration)
     var launch = request.launch
     launch.workingDirectory = nil
+    var base = request.baseLaunch
+    base?.workingDirectory = nil
     let (id, _) = try await gateway.reopenSaved(
       SavedReopenRequest(
         record: record,
@@ -163,7 +165,9 @@ final class MuxGatewayApplication {
         columns: request.columns,
         rows: request.rows,
         remainOnExit: request.remainOnExit,
-        runCommandSlots: commands
+        runCommandSlots: commands,
+        baseLaunch: base,
+        configPath: request.configPath
       )
     )
     let deadline = ContinuousClock.now + .seconds(5)

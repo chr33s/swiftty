@@ -809,9 +809,10 @@ menu (which shows whatever the configuration binds), pane header buttons,
 `swiftty.action(name)` in [JavaScript](spec.javascript.md), the swmux prefix
 key and the roaming clients' layout menu. A split or new tab never carries a
 launch from the frontend: the service starts the preferred shell
-(`terminal.preferred_shell`) or, without one, a login shell in the split
-pane's directory (a new tab repeats the workspace's command), with the
-workspace's environment. The table is
+(`terminal.preferred_shell`, read from the settings file the app uses,
+`--config` included) or, without one, a login shell in the split pane's
+directory (a new tab repeats the workspace's configured command, never a
+previously preferred shell), with the workspace's environment. The table is
 [WorkspaceAction.swift](Sources/SwiftMuxProtocol/WorkspaceAction.swift).
 
 | Action | Default key | swmux prefix key | Roaming |

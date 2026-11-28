@@ -228,7 +228,8 @@ extension MuxService {
           tabs: [tab],
           activeTab: tab.id,
           remainOnExit: request.remainOnExit,
-          launch: request.launch
+          launch: request.baseLaunch ?? request.launch,
+          configPath: request.configPath
         )
         service.workspaces.append(ws)
         service.savedLayoutCauses.insert(.command)
@@ -256,7 +257,7 @@ extension MuxService {
       rows: reference?.rows ?? 24,
       launch: launch
         ?? ws.defaultLaunch(
-          preferred: configuration.preferredShell(),
+          preferred: configuration.preferredShell(ws.configPath),
           directory: nil,
           keepsCommand: true
         )
@@ -305,7 +306,7 @@ extension MuxService {
       rows: rows,
       launch: launch
         ?? ws.defaultLaunch(
-          preferred: configuration.preferredShell(),
+          preferred: configuration.preferredShell(ws.configPath),
           directory: record.localDirectory,
           keepsCommand: false
         )

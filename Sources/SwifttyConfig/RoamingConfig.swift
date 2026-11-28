@@ -34,7 +34,7 @@ public struct RoamingConfig: Codable, Equatable, Hashable, Sendable {
     self.stateDirectory = stateDirectory
   }
 
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case bindAddress = "bind_address"
     case port
     case advertisedHost = "advertised_host"

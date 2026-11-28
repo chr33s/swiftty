@@ -81,6 +81,35 @@ struct WorkspaceLaunchTests {
     #expect(request.rows == WorkspaceLaunch.rows)
     #expect(request.name == nil)
   }
+
+  /// The first pane runs the preferred shell; the workspace keeps the
+  /// launch without it for later tabs, and the service reads the
+  /// preference from this app's settings file (`--config` included).
+  @Test
+  func `requests carry the base launch and the settings file`() {
+    var config = Configuration.configured([
+      ("command", "direct:/bin/echo configured")
+    ])
+    config.preferredShell = .bash
+    config.shellProfiles["bash"] = ShellLaunchProfile(environment: [
+      "PROFILE": "1"
+    ])
+    let request = WorkspaceLaunch.request(
+      config,
+      environment: ["A": "frontend"],
+      currentDirectory: "/var/frontend",
+      configPath: "/elsewhere/config.jsonc"
+    )
+    #expect(request.launch.command == ["/bin/bash"])
+    #expect(request.launch.environment == ["A": "frontend", "PROFILE": "1"])
+    #expect(request.baseLaunch?.command == ["/bin/echo", "configured"])
+    #expect(request.baseLaunch?.environment == ["A": "frontend"])
+    #expect(request.configPath == "/elsewhere/config.jsonc")
+    #expect(
+      WorkspaceLaunch.request(Configuration()).configPath
+        == Configuration.activeURL.path
+    )
+  }
 }
 
 /// Which workspace, if any, a launch opens without asking.

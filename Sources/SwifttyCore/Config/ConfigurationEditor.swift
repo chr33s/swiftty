@@ -14,7 +14,7 @@ public enum ConfigurationEditor {
     var config = try ConfigLoader.decode(text)
     change(&config)
     return String(
-      decoding: try ConfigLoader.encode(canonical(config)),
+      decoding: try ConfigLoader.encodeMinimal(canonical(config), over: text),
       as: UTF8.self
     )
   }
@@ -26,17 +26,22 @@ public enum ConfigurationEditor {
     _ change: (inout SwifttyConfig) -> Void
   ) throws {
     var config: SwifttyConfig
+    var original: String?
     do {
-      config = try ConfigLoader.decode(
-        ConfigurationFile.read(url, maxBytes: Configuration.maxFileBytes),
-        from: url
+      let text = try ConfigurationFile.read(
+        url,
+        maxBytes: Configuration.maxFileBytes
       )
+      config = try ConfigLoader.decode(text, from: url)
+      original = text
     } catch CocoaError.fileReadNoSuchFile { config = .default }
     change(&config)
-    try ConfigLoader.save(canonical(config), to: url)
+    try ConfigLoader.save(canonical(config), to: url, over: original)
   }
 
-  /// Defaults the file leaves out: top tabs and updates all off.
+  /// Settings that mean the same as leaving the key out: top tabs and
+  /// updates all off. Everything else at its default is omitted by
+  /// `ConfigLoader.encodeMinimal` unless the file already named it.
   private static func canonical(_ config: SwifttyConfig) -> SwifttyConfig {
     var config = config
     if config.window.tabs == TabPosition.top.rawValue {

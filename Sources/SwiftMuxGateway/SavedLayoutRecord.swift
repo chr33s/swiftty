@@ -145,7 +145,9 @@ package struct SavedLayoutContent: Codable, Sendable, Equatable {
       tabs: tabs,
       activeTab: min(max(0, activeTab), tabs.count - 1),
       outputOptOut: outputOptOut,
-      directoryRequiredSlots: required
+      directoryRequiredSlots: required,
+      baseLaunch: request.baseLaunch,
+      configPath: request.configPath
     )
   }
 

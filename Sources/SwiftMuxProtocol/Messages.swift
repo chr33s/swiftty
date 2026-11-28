@@ -674,19 +674,32 @@ public struct NewWorkspaceRequest: Codable, Sendable, Equatable {
   public var launch: LaunchSpec
   /// Keep a pane's final screen after its process exits.
   public var remainOnExit: Bool
+  /// `launch` before the frontend applied `terminal.preferred_shell`: what
+  /// new tabs reuse when no shell is preferred, so clearing the preference
+  /// never revives the shell the first pane started with. Nil (older
+  /// frontends, other clients) reuses `launch`.
+  public var baseLaunch: LaunchSpec?
+  /// The settings file the frontend reads and edits; the service reads
+  /// `terminal.preferred_shell` from it for new tabs and splits. Nil uses
+  /// the service's own discovery.
+  public var configPath: String?
 
   public init(
     name: String? = nil,
     columns: Int = 80,
     rows: Int = 24,
     launch: LaunchSpec = LaunchSpec(),
-    remainOnExit: Bool = false
+    remainOnExit: Bool = false,
+    baseLaunch: LaunchSpec? = nil,
+    configPath: String? = nil
   ) {
     self.name = name
     self.columns = columns
     self.rows = rows
     self.launch = launch
     self.remainOnExit = remainOnExit
+    self.baseLaunch = baseLaunch
+    self.configPath = configPath
   }
 }
 

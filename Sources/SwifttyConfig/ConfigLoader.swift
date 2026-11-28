@@ -64,38 +64,26 @@ public enum ConfigLoader {
     return try decode(source, from: url, unknownKeys: unknownKeys)
   }
 
-  /// Keys each object accepts; schema.json describes the same sets.
+  /// Keys each object accepts, from each model's own coding keys;
+  /// schema.json describes the same sets.
   static let allowedKeys: [String: Set<String>] = [
-    "": [
-      "$schema", "font", "window", "terminal", "keybindings", "theme",
-      "copy_on_select", "mouse_hide_while_typing", "mouse_scroll_multiplier",
-      "cursor_style", "cursor_style_blink", "cursor_opacity",
-      "cursor_click_to_move", "colors", "minimum_contrast", "custom_shader",
-      "link_url", "updates", "multiplexer", "connection", "roaming",
-    ],
-    "font": [
-      "family", "size", "line_height", "cell_width", "family_bold",
-      "family_italic", "family_bold_italic", "style", "style_bold",
-      "style_italic", "style_bold_italic", "features", "variations",
-      "synthetic_bold", "synthetic_italic", "synthetic_bold_italic",
-    ], "colors": Set(ColorsConfig.CodingKeys.allCases.map(\.rawValue)),
-    "roaming": ["bind_address", "port", "advertised_host", "state_directory"],
-    "updates": ["check", "install", "channel"],
-    "multiplexer": ["prefix", "escape_delay_ms", "remain_on_exit"],
-    "connection": [
-      "auto_reconnect", "attempts_per_burst", "keep_alive", "health_checks",
-      "probe_interval", "force_ipv4",
-    ], "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
-    "terminal": [
-      "shell", "scrollback_limit", "preferred_shell", "shell_profiles",
-      "image_storage_limit", "images_on_cellular", "scrollback_limit_bytes",
-      "scrollback_compression", "working_directory",
-      "rectangle_checksum_report",
-    ], "shell_profiles": Set(ShellKind.allCases.map(\.rawValue)),
-    "shell_profile": [
-      "executable", "arguments", "environment", "working_directory",
-    ], "keybinding": ["trigger", "action"],
+    "": keys(SwifttyConfig.CodingKeys.self),
+    "font": keys(FontConfig.CodingKeys.self),
+    "colors": keys(ColorsConfig.CodingKeys.self),
+    "roaming": keys(RoamingConfig.CodingKeys.self),
+    "updates": keys(UpdatesConfig.CodingKeys.self),
+    "multiplexer": keys(MultiplexerConfig.CodingKeys.self),
+    "connection": keys(ConnectionConfig.CodingKeys.self),
+    "window": keys(WindowConfig.CodingKeys.self),
+    "terminal": keys(TerminalConfig.CodingKeys.self),
+    "shell_profiles": Set(ShellKind.allCases.map(\.rawValue)),
+    "shell_profile": keys(ShellLaunchProfile.CodingKeys.self),
+    "keybinding": keys(KeybindingConfig.CodingKeys.self),
   ]
+
+  private static func keys<Key: CodingKey & CaseIterable>(
+    _: Key.Type
+  ) -> Set<String> { Set(Key.allCases.map(\.stringValue)) }
 
   public static func decode(
     _ source: String,

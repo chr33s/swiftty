@@ -444,6 +444,51 @@ extension ViewBehaviorTests {
     #expect(writes.withLock { $0 } == [0x03])
   }
 
+  /// The direct terminal runs no JavaScript: a `js:` binding's key reaches
+  /// the terminal as if unbound, never swallowed.
+  @Test(.enabled(if: hasMetal), arguments: [false, true])
+  func `javaScript bindings pass the key through without JavaScript`(
+    _ keyEquivalent: Bool
+  ) throws {
+    let config = Configuration.configured([("keybind", "ctrl+c=js:demo")])
+    let view = try makeView(configuration: config)
+    let window = NSWindow(
+      contentRect: .zero,
+      styleMask: [.titled],
+      backing: .buffered,
+      defer: false
+    )
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = view
+    #expect(window.makeFirstResponder(view))
+    let writes = Mutex<[UInt8]>([])
+    view.session.onWrite = { bytes in
+      writes.withLock { $0.append(contentsOf: bytes) }
+    }
+    let event = try #require(
+      TestFixture(
+        NSEvent.keyEvent(
+          with: .keyDown,
+          location: .zero,
+          modifierFlags: .control,
+          timestamp: 0,
+          windowNumber: window.windowNumber,
+          context: nil,
+          characters: "\u{3}",
+          charactersIgnoringModifiers: "c",
+          isARepeat: false,
+          keyCode: 8,
+        )
+      )
+      .value
+    )
+    if keyEquivalent { #expect(!view.performKeyEquivalent(with: event)) }
+    view.keyDown(with: event)
+    _ = view.session.snapshot()
+    #expect(writes.withLock { $0 } == [0x03])
+  }
+
   @Test(.enabled(if: hasMetal), arguments: [false, true], [false, true])
   func `unconsumed bindings send the action and original key once`(
     _ keyEquivalent: Bool,

@@ -86,7 +86,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     self.connection = connection
     self.roaming = roaming
   }
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case schema = "$schema"
     case font
     case window
@@ -211,7 +211,7 @@ public struct ConnectionConfig: Codable, Equatable, Hashable, Sendable {
     self.forceIPv4 = forceIPv4
   }
 
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case autoReconnect = "auto_reconnect"
     case attemptsPerBurst = "attempts_per_burst"
     case keepAlive = "keep_alive"
@@ -325,7 +325,7 @@ public struct MultiplexerConfig: Codable, Equatable, Sendable {
     self.escapeDelayMilliseconds = escapeDelayMilliseconds
     self.remainOnExit = remainOnExit
   }
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case prefix
     case escapeDelayMilliseconds = "escape_delay_ms"
     case remainOnExit = "remain_on_exit"
@@ -377,6 +377,9 @@ public struct UpdatesConfig: Codable, Equatable, Sendable {
     self.install = install
     self.channel = channel
   }
+  enum CodingKeys: String, CodingKey, CaseIterable {
+    case check, install, channel
+  }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
     check = try values.decodeIfPresent(Bool.self, forKey: .check) ?? false
@@ -420,7 +423,7 @@ public struct FontConfig: Codable, Equatable, Sendable {
     self.size = size
     self.lineHeight = lineHeight
   }
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case family
     case size
     case lineHeight = "line_height"
@@ -517,7 +520,7 @@ public struct WindowConfig: Codable, Equatable, Sendable {
     self.height = height
     self.tabs = tabs
   }
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case opacity
     case blur
     case padding
@@ -568,7 +571,7 @@ public struct TerminalConfig: Codable, Equatable, Sendable {
     self.shell = shell
     self.scrollbackLimit = scrollbackLimit
   }
-  enum CodingKeys: String, CodingKey {
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case shell
     case scrollbackLimit = "scrollback_limit"
     case preferredShell = "preferred_shell"
@@ -629,4 +632,5 @@ public struct KeybindingConfig: Codable, Equatable, Sendable {
     self.trigger = trigger
     self.action = action
   }
+  enum CodingKeys: String, CodingKey, CaseIterable { case trigger, action }
 }

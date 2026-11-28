@@ -21,6 +21,59 @@ struct ConfigurationEditorTests {
     #expect(Configuration.parse(reset).fontSize == 13)
   }
 
+  /// Saves name only what the file named and what differs from an omitted
+  /// key's value: no default-valued sections an older build (a worker
+  /// still running after the app updates) would reject as unknown.
+  @Test
+  func `edits write only the keys the file or the change set`() throws {
+    func keys(_ text: String) throws -> [String: Set<String>] {
+      let object = try #require(
+        JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
+      )
+      return object.mapValues {
+        Set(($0 as? [String: Any])?.keys.map { $0 } ?? [])
+      }
+    }
+    let minimal = #"{"font": {"size": 14}, "window": {"opacity": 0.95}}"#
+    let unchanged = try ConfigurationEditor.editing(minimal) { _ in }
+    #expect(
+      try keys(unchanged) == ["font": ["size"], "window": ["opacity"]],
+      "\(unchanged)"
+    )
+    #expect(try ConfigLoader.decode(unchanged) == ConfigLoader.decode(minimal))
+    let changed = try ConfigurationEditor.editing(minimal) {
+      $0.terminal.preferredShell = .zsh
+      $0.copyOnSelect = true
+    }
+    #expect(
+      try keys(changed) == [
+        "font": ["size"], "window": ["opacity"],
+        "terminal": ["preferred_shell"], "copy_on_select": [],
+      ],
+      "\(changed)"
+    )
+    // Clearing a value removes it; the section the file now names stays.
+    let cleared = try ConfigurationEditor.editing(changed) {
+      $0.terminal.preferredShell = nil
+    }
+    #expect(try keys(cleared)["terminal"] == [])
+    #expect(try keys(cleared)["connection"] == nil)
+    #expect(try keys(cleared)["multiplexer"] == nil)
+    // A new file gets only the change.
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString + ".jsonc"
+    )
+    defer { try? FileManager.default.removeItem(at: url) }
+    try ConfigurationEditor.edit(url) { $0.font.size = 15 }
+    #expect(
+      try keys(String(contentsOf: url, encoding: .utf8)) == ["font": ["size"]]
+    )
+    try ConfigurationEditor.edit(url) { _ in }
+    #expect(
+      try keys(String(contentsOf: url, encoding: .utf8)) == ["font": ["size"]]
+    )
+  }
+
   @Test
   func invalidInputAndLegacyDocumentsAreRejected() {
     #expect(throws: ConfigError.self) {

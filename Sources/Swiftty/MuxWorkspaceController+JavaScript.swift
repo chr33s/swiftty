@@ -30,13 +30,17 @@ extension MuxWorkspaceController {
     }
   }
 
+  /// Whether `js:` key bindings run here; otherwise their keys pass on to
+  /// the terminal (`Keybindings.Binding.applies`).
+  var performsJavaScriptActions: Bool {
+    holdsLease && features.contains(.javaScriptKeyActions)
+  }
+
   /// A `js:name` key binding: the service runs the `config.js` handler
   /// for `pane`. False (the key passes on) without control or JavaScript,
   /// or from a worker that predates `js:` bindings.
   func performJavaScriptAction(_ name: String, pane: PaneID) -> Bool {
-    guard holdsLease, features.contains(.javaScriptKeyActions) else {
-      return false
-    }
+    guard performsJavaScriptActions else { return false }
     command(.automationAction(pane: pane, name: name))
     return true
   }

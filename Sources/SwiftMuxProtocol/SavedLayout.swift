@@ -308,6 +308,9 @@ public struct WorkspaceTemplate: Codable, Sendable, Equatable {
   /// login shell and is labelled with the directory fallback.
   @OmittedWhenEmpty
   public var directoryRequiredSlots: [Int] = []
+  /// As for `NewWorkspaceRequest`; nil reuses `launch`.
+  public var baseLaunch: LaunchSpec?
+  public var configPath: String?
 
   public init(
     name: String?,
@@ -319,8 +322,12 @@ public struct WorkspaceTemplate: Codable, Sendable, Equatable {
     tabs: [WorkspaceTemplateTab],
     activeTab: Int,
     outputOptOut: Bool,
-    directoryRequiredSlots: [Int] = []
+    directoryRequiredSlots: [Int] = [],
+    baseLaunch: LaunchSpec? = nil,
+    configPath: String? = nil
   ) {
+    self.baseLaunch = baseLaunch
+    self.configPath = configPath
     self.name = name
     self.columns = columns
     self.rows = rows
@@ -579,6 +586,9 @@ public struct SavedReopenRequest: Codable, Sendable, Equatable {
   public var remainOnExit: Bool
   /// Slots whose saved commands the user explicitly chose to run.
   public var runCommandSlots: [Int]
+  /// As for `NewWorkspaceRequest`; nil reuses `launch`.
+  public var baseLaunch: LaunchSpec?
+  public var configPath: String?
 
   public init(
     record: WorkspaceID,
@@ -586,8 +596,12 @@ public struct SavedReopenRequest: Codable, Sendable, Equatable {
     columns: Int = 80,
     rows: Int = 24,
     remainOnExit: Bool = false,
-    runCommandSlots: [Int] = []
+    runCommandSlots: [Int] = [],
+    baseLaunch: LaunchSpec? = nil,
+    configPath: String? = nil
   ) {
+    self.baseLaunch = baseLaunch
+    self.configPath = configPath
     self.record = record
     self.launch = launch
     self.columns = columns

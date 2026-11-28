@@ -250,6 +250,42 @@ struct ConfigTests {
     )
   }
 
+  /// The descriptor is opened without blocking and checked before reading:
+  /// a FIFO (directly or behind a symlink) fails at once instead of
+  /// blocking a background reader, and the size bound holds.
+  @Test(.timeLimit(.minutes(1)))
+  func `only bounded regular files are read`() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString
+    )
+    try FileManager.default.createDirectory(
+      at: home,
+      withIntermediateDirectories: true
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let fifo = home.appendingPathComponent("fifo.jsonc")
+    #expect(mkfifo(fifo.path, 0o600) == 0)
+    let linked = home.appendingPathComponent("linked.jsonc")
+    try FileManager.default.createSymbolicLink(
+      at: linked,
+      withDestinationURL: fifo
+    )
+    for url in [fifo, linked] {
+      let error = #expect(throws: ConfigError.self) {
+        try ConfigLoader.load(from: url, unknownKeys: .ignore)
+      }
+      #expect(error?.detail == "Configuration must be a regular file")
+      #expect(throws: (any Error).self) { try JSONCParser.load(from: url) }
+    }
+    let large = home.appendingPathComponent("large.jsonc")
+    try Data(repeating: 0x20, count: ConfigLoader.maxFileBytes + 1)
+      .write(to: large)
+    #expect(throws: ConfigError.self) { try ConfigLoader.load(from: large) }
+    #expect(throws: CocoaError.self) {
+      try ConfigLoader.load(from: home.appendingPathComponent("missing"))
+    }
+  }
+
   @Test
   func multiplexerSectionDefaultsAndValidates() throws {
     #expect(try ConfigLoader.decode("{}").multiplexer == .default)
