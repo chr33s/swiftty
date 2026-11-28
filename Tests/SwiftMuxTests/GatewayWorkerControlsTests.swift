@@ -267,9 +267,9 @@ struct GatewayWorkerControlsTests {
   /// Holds waiters until opened, ignoring cancellation, like an open or a
   /// command in flight to a wedged worker.
   private final class Gate: Sendable {
-    private let state = Mutex<(open: Bool, waiters: [CheckedContinuation<Void, Never>])>(
-      (false, [])
-    )
+    private let state = Mutex<
+      (open: Bool, waiters: [CheckedContinuation<Void, Never>])
+    >((false, []))
     func wait() async {
       await withCheckedContinuation { continuation in
         let resume = state.withLock { state in
