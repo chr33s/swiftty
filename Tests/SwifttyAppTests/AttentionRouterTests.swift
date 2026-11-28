@@ -241,6 +241,41 @@ struct AttentionRouterTests {
     #expect(preview.item.occurrence == second.occurrence)
   }
 
+  /// Links naming this Mac stay with the (declining) local route; every
+  /// other link, parsed or not, goes to the Remote Hosts window.
+  @Test
+  func externalLinksRouteByTheHostTheyName() {
+    let thisMac = UUID()
+    func link(_ host: UUID) -> URL {
+      AttentionLink.customURL(
+        for: AttentionDestination(
+          localHostProfileID: host,
+          serviceEpoch: ServerInstanceID(),
+          workspaceID: WorkspaceID(),
+          tabID: nil,
+          paneID: PaneID(),
+          terminalEpoch: TerminalEpochID(),
+          recordPath: "",
+          recordIncarnation: 1,
+          occurrenceID: OccurrenceID(),
+          intent: .review
+        )
+      )
+    }
+    func target(_ url: URL) -> AppDelegate.AttentionLinkTarget {
+      AppDelegate.attentionLinkTarget(
+        url,
+        thisMac: thisMac,
+        configuration: .init()
+      )
+    }
+    #expect(target(link(thisMac)) == .thisMac)
+    #expect(target(link(UUID())) == .remote)
+    let bogus = URL(string: "swiftty://attention/open?ref=bogus")!
+    #expect(target(bogus) == .remote)
+    #expect(target(URL(string: "https://example.com/a/x")!) == .remote)
+  }
+
   private func until(_ predicate: @MainActor () async -> Bool) async -> Bool {
     for _ in 0 ..< 200 {
       if await predicate() { return true }

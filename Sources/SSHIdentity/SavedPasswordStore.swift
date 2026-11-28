@@ -99,19 +99,23 @@ public actor InMemorySavedPasswordStore: SavedPasswordStore {
 #if canImport(Security)
 /// Generic-password items in the data-protection Keychain: service
 /// `dev.chr33s.swiftty.ssh-password.v1`, account the lowercase host UUID,
-/// not synchronizable, `WhenUnlockedThisDeviceOnly`.
+/// not synchronizable, `WhenUnlockedThisDeviceOnly` (the login Keychain
+/// with the `file` backend).
 public actor KeychainSavedPasswordStore: SavedPasswordStore {
   public static let defaultService = "dev.chr33s.swiftty.ssh-password.v1"
 
   public let service: String
   public let accessGroup: String?
+  public let backend: KeychainBackend
 
   public init(
     service: String = KeychainSavedPasswordStore.defaultService,
-    accessGroup: String?
+    accessGroup: String?,
+    backend: KeychainBackend = .dataProtection
   ) {
     self.service = service
     self.accessGroup = accessGroup
+    self.backend = backend
   }
 
   private func query(_ id: UUID) -> [String: Any] {
@@ -122,9 +126,7 @@ public actor KeychainSavedPasswordStore: SavedPasswordStore {
       kSecAttrSynchronizable as String: false,
     ]
     if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
-    #if os(macOS)
-    query[kSecUseDataProtectionKeychain as String] = true
-    #endif
+    backend.select(&query)
     return query
   }
 

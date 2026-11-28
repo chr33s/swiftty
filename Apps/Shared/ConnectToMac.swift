@@ -148,7 +148,7 @@ struct ConnectSheetView: View {
     switch sheet {
     case .nearby: NearbyMacsView(select: select, cancel: cancel)
     case .scan:
-      #if os(iOS) && !targetEnvironment(macCatalyst)
+      #if os(iOS)
       ScanCodeView(
         select: select,
         paste: { connecting = .paste },

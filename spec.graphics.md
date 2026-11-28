@@ -6,7 +6,7 @@
 **Baseline:** `29b8c8fc` (`main`)  
 **Reference:** Ghostty [`167acf0c`](https://github.com/ghostty-org/ghostty/tree/167acf0c4e3c29c1037c4fa935dfe5c053e04849) (2026-11-23), `src/terminal/kitty/graphics_*.zig`, `src/terminal/render.zig`, `src/renderer/image.zig`, `src/terminal/snapshot/kitty.zig`  
 **Protocol:** [kitty terminal graphics protocol][K01]  
-**Platforms:** macOS 27+, iOS/iPadOS 27+; Mac Catalyst and visionOS must build; tvOS follows iOS; the watch companion shows no images  
+**Platforms:** macOS 27+, iOS/iPadOS 27+; visionOS must build; tvOS follows iOS; the watch companion shows no images  
 **Supersedes:** the Kitty graphics exclusion and "ignore APC" rule in [spec.md](spec.md#goal-and-scope), [spec.keyboard.md §1](spec.keyboard.md), [spec.apple.md](spec.apple.md), the graphics deferrals in [spec.multiplexer.md](spec.multiplexer.md) and the graphics exclusions in [spec.roaming.md](spec.roaming.md) (§20 lists each edit)
 
 ## 1. Decision and intended outcome
@@ -201,7 +201,7 @@ The gates below apply in this order:
 |---|---|---|---|---|---|
 | Local macOS shell (direct session or SwiftMux pane) | Same Mac as the program | ✓ | ✓ | ✓ | ✓ |
 | RST/1 roaming pane | Host Mac, same as the program | ✓ | ✓ | ✓ | ✓ |
-| Ordinary SSH (client-side parser on iOS, iPadOS, Catalyst, macOS) | Client device; program is remote | ✓ | — | — | — |
+| Ordinary SSH (client-side parser on iOS, iPadOS, macOS) | Client device; program is remote | ✓ | — | — | — |
 | Embedder byte stream (`receive(_:)`) | Unknown | ✓ | Opt-in | Opt-in | Opt-in |
 | tmux on a remote host, through any path | Wherever the outer engine runs | ✓ | Per the row above | Per the row above | Per the row above |
 
@@ -670,7 +670,7 @@ FIN
 - **Cache.**
   - The client `ImageCache` is keyed by digest, with a per-session key-to-digest map.
   - It survives attachment epochs and outages, but not session end or app termination. It is memory-only and never written to disk.
-  - The budget is 128 MB on iPhone and iPad and 256 MB on Mac Catalyst and macOS, evicted least-recently-used first. It is purged on memory warnings and trimmed to 16 MB when the app is backgrounded.
+  - The budget is 128 MB on iPhone and iPad and 256 MB on macOS, evicted least-recently-used first. It is purged on memory warnings and trimmed to 16 MB when the app is backgrounded.
 - **Path policy.** Policy follows `NWPath` and a setting, *Images on cellular*: Full, Reduced (default) or Off.
 
 | Path | Variant requested |

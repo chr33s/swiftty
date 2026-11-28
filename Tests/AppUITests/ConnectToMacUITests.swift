@@ -16,7 +16,7 @@ final class ConnectToMacUITests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    #if !os(iOS) || targetEnvironment(macCatalyst)
+    #if !os(iOS)
     throw XCTSkip("Connect to Mac discovery and scanning are iPhone/iPad only")
     #else
     env = ProcessInfo.processInfo.environment

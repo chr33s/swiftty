@@ -95,7 +95,7 @@ public struct SSHKeysView: View {
         .accessibilityIdentifier("keys.add")
       }
     }
-    .adaptiveSheet(item: $creating) { mode in
+    .glassSheet(item: $creating) { mode in
       KeyCreationView(model: model, mode: mode) { _ in creating = nil }
         .macSheetFrame(width: 480, height: 460)
     }

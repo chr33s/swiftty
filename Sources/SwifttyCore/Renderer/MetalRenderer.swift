@@ -350,7 +350,7 @@ public final class MetalRenderer {
         acquired: true
       )
     else { return .resourceUnavailable }
-    #if os(macOS) && !targetEnvironment(macCatalyst)
+    #if os(macOS)
     if let onPresented { drawable.addPresentedHandler(onPresented) }
     #endif
     commandBuffer.present(drawable)

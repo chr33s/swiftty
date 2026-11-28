@@ -227,6 +227,39 @@ public actor InMemoryIdentitySecretStore: IdentitySecretStore {
 }
 
 #if canImport(Security)
+/// Which Keychain the identity and password stores use.
+public enum KeychainBackend: Hashable, Sendable {
+  /// The data-protection Keychain, the only one on iOS, iPadOS, visionOS
+  /// and tvOS. On macOS it needs a `keychain-access-groups` entitlement,
+  /// and so a provisioning profile; without one every call fails with
+  /// `errSecMissingEntitlement`.
+  case dataProtection
+  /// The macOS file-based login Keychain, for a Developer ID Mac app
+  /// signed without a provisioning profile. Items are device-only and
+  /// readable by this app's code signature; nothing syncs, so the iCloud
+  /// Keychain policy is unavailable (`missingEntitlement`). Elsewhere this
+  /// is the same as `dataProtection`.
+  case file
+
+  /// Whether `policy`'s items can be kept here at all.
+  public func supports(_ policy: IdentityStoragePolicy) -> Bool {
+    #if os(macOS)
+    self == .dataProtection || policy != .iCloudKeychain
+    #else
+    true
+    #endif
+  }
+
+  /// Adds the keys that select this Keychain to `query`.
+  func select(_ query: inout [String: Any]) {
+    #if os(macOS)
+    if self == .dataProtection {
+      query[kSecUseDataProtectionKeychain as String] = true
+    }
+    #endif
+  }
+}
+
 /// Generic-password items in the data-protection Keychain (§7.1):
 ///
 /// | Policy | Synchronizable | Accessibility |
@@ -236,19 +269,24 @@ public actor InMemoryIdentitySecretStore: IdentitySecretStore {
 ///
 /// Service `dev.chr33s.swiftty.ssh-identity.v1`, account the lowercase
 /// identity UUID, and the configured access group on every operation.
+/// With the `file` backend (macOS without a provisioning profile) the same
+/// device-only items live in the login Keychain instead.
 public actor KeychainIdentitySecretStore: IdentitySecretStore {
   public static let defaultService = "dev.chr33s.swiftty.ssh-identity.v1"
 
   public let service: String
   /// `nil` uses the app's default access group (unsigned test hosts).
   public let accessGroup: String?
+  public let backend: KeychainBackend
 
   public init(
     service: String = KeychainIdentitySecretStore.defaultService,
-    accessGroup: String?
+    accessGroup: String?,
+    backend: KeychainBackend = .dataProtection
   ) {
     self.service = service
     self.accessGroup = accessGroup
+    self.backend = backend
   }
 
   private func query(
@@ -262,9 +300,7 @@ public actor KeychainIdentitySecretStore: IdentitySecretStore {
     ]
     if let account { query[kSecAttrAccount as String] = account }
     if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
-    #if os(macOS)
-    query[kSecUseDataProtectionKeychain as String] = true
-    #endif
+    backend.select(&query)
     return query
   }
 
@@ -284,6 +320,7 @@ public actor KeychainIdentitySecretStore: IdentitySecretStore {
     policy: IdentityStoragePolicy
   ) throws(IdentitySecretError) {
     guard secret.matches(policy) else { throw .malformed }
+    guard backend.supports(policy) else { throw .missingEntitlement }
     var add = query(policy: policy, account: Self.account(id))
     add[kSecValueData as String] = secret.payload
     add[kSecAttrLabel as String] = "Swiftty SSH identity"
@@ -301,6 +338,7 @@ public actor KeychainIdentitySecretStore: IdentitySecretStore {
     id: UUID,
     policy: IdentityStoragePolicy
   ) throws(IdentitySecretError) -> IdentitySecret {
+    guard backend.supports(policy) else { throw .missingEntitlement }
     var read = query(policy: policy, account: Self.account(id))
     read[kSecReturnData as String] = true
     read[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -317,6 +355,7 @@ public actor KeychainIdentitySecretStore: IdentitySecretStore {
     id: UUID,
     policy: IdentityStoragePolicy
   ) throws(IdentitySecretError) {
+    guard backend.supports(policy) else { throw .missingEntitlement }
     let status = SecItemDelete(
       query(policy: policy, account: Self.account(id)) as CFDictionary
     )
@@ -328,6 +367,8 @@ public actor KeychainIdentitySecretStore: IdentitySecretStore {
   public func storedIdentities(
     policy: IdentityStoragePolicy
   ) throws(IdentitySecretError) -> Set<UUID> {
+    // Nothing of an unsupported policy can be stored here.
+    guard backend.supports(policy) else { return [] }
     var list = query(policy: policy, account: nil)
     list[kSecReturnAttributes as String] = true
     list[kSecMatchLimit as String] = kSecMatchLimitAll

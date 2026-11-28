@@ -1,5 +1,6 @@
 import AppKit
 import MuxNavigation
+import RoamingApp
 import SwiftMuxProtocol
 import SwifttyCore
 import SwifttyMac
@@ -21,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var connectPanel: ConnectDevicePanelController?
   /// swiftty › Settings… (one window).
   private var settings: SettingsWindowController?
+  /// Window › Remote Hosts (one window). Its model is created on first
+  /// use, so a launch that never connects elsewhere touches neither the
+  /// Keychain nor CloudKit.
+  private var remoteHosts: RemoteHostsWindowController?
   /// `listMuxWorkspaces` and `openMuxWorkspace` replace the gateway's
   /// listing and routed open (tests).
   init(
@@ -56,11 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// `swiftty://attention/open?ref=…` and configured Universal Links
-  /// (spec.inbox.md §4). The gateway does not resolve attention references
-  /// yet, so links are declined without contacting anything.
+  /// (spec.inbox.md §4). Only the newest link is followed.
   func application(_ application: NSApplication, open urls: [URL]) {
-    guard !urls.isEmpty else { return }
-    reportUnavailable("External attention links")
+    guard let url = urls.last else { return }
+    followAttentionLink(url)
   }
 
   func application(
@@ -69,10 +73,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
   ) -> Bool {
     guard userActivity.activityType == NSUserActivityTypeBrowsingWeb,
-      userActivity.webpageURL != nil
+      let url = userActivity.webpageURL
     else { return false }
-    reportUnavailable("External attention links")
+    followAttentionLink(url)
     return true
+  }
+
+  /// A link made for this Mac's own workspaces names this install's host
+  /// ID; the gateway does not resolve attention references yet, so it is
+  /// declined without contacting anything. Every other link, including
+  /// one that does not parse, goes to the Remote Hosts window, which
+  /// resolves it through the saved remote hosts (or asks for one) and
+  /// shows any rejection.
+  func followAttentionLink(_ url: URL) {
+    switch Self.attentionLinkTarget(url) {
+    case .thisMac: reportUnavailable("Attention links to this Mac")
+    case .remote:
+      showRemoteHosts(nil)
+      remoteHosts?.model.openAttentionLink(url)
+    }
+  }
+
+  enum AttentionLinkTarget: Equatable { case thisMac, remote }
+
+  static func attentionLinkTarget(
+    _ url: URL,
+    thisMac: UUID = AttentionLinkRouter.thisMac.id,
+    configuration: AttentionLinkConfiguration = AttentionLinkConfiguration(
+      infoDictionary: Bundle.main.infoDictionary
+    )
+  ) -> AttentionLinkTarget {
+    guard
+      let destination = try? AttentionLink.parse(
+        url,
+        configuration: configuration
+      ), destination.localHostProfileID == thisMac
+    else { return .remote }
+    return .thisMac
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -146,6 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   ) -> NSApplication.TerminateReply {
     // Quitting withdraws any discovery registration with the panel.
     connectPanel?.model.close()
+    // The remote terminal detaches, bounded, so its host keeps the shell.
+    remoteHosts?.model.detachBeforeExit()
     Task {
       await workspaces.terminate()
       await gatewayApplication.close()
@@ -173,6 +212,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let panel = connectPanel ?? ConnectDevicePanelController()
     connectPanel = panel
     panel.present()
+  }
+
+  /// Window › Remote Hosts: other Macs over QUIC roaming or SSH.
+  @objc
+  func showRemoteHosts(_ sender: Any?) {
+    let window = remoteHosts ?? RemoteHostsWindowController(model: .macApp())
+    remoteHosts = window
+    window.present()
   }
 
   private func reportUnavailable(_ operation: String) {
@@ -302,6 +349,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     submenu(
       "Edit",
       [
+        // Text fields (the Remote Hosts forms); terminals ignore these.
+        item("Undo", Selector(("undo:")), key: "z"),
+        item(
+          "Redo",
+          Selector(("redo:")),
+          key: "z",
+          modifiers: [.command, .shift]
+        ), .separator(), item("Cut", #selector(NSText.cut(_:)), key: "x"),
         item(
           "Copy",
           #selector(TerminalView.copy(_:)),
@@ -535,6 +590,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return [
       item("Minimize", #selector(NSWindow.performMiniaturize(_:)), key: "m"),
       .separator(),
+      item(
+        "Remote Hosts",
+        #selector(showRemoteHosts(_:)),
+        key: "r",
+        modifiers: [.command, .shift]
+      ), .separator(),
       item(
         "Next Tab",
         #selector(workspace.selectNextTab(_:)),

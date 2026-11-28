@@ -373,6 +373,9 @@ public final class RoamingAppModel {
   /// Sheets presented above the root; while nonzero the topmost one
   /// presents connection prompts.
   var modalDepth = 0
+  /// An attention link handed over by the app delegate (`openAttentionLink`)
+  /// and not yet taken by a root view.
+  var pendingAttentionLink: PendingAttentionLink?
   /// Hosts with a remembered roaming session to resume.
   public private(set) var resumableHosts: Set<UUID> = []
   /// Ordinary SSH recovery, keepalive and address-family settings
@@ -493,7 +496,7 @@ public final class RoamingAppModel {
     sync?.setActive(new == .active)
     if new == .active { Task { await refreshConnections() } }
     switch profile.kind {
-    case .catalyst: break
+    case .mac: break
     case .mobile, .vision, .tv: transferPolicy.setSuspended(new == .background)
     }
   }
@@ -893,6 +896,15 @@ public final class RoamingAppModel {
     }
   }
 
+  /// Follows an attention link (`swiftty://attention/open?ref=…` or a
+  /// configured Universal Link) in a root view showing this model. For
+  /// apps whose delegate receives links instead of SwiftUI's `onOpenURL`:
+  /// the native Mac app hosts `RoamingRootView` in an AppKit window. The
+  /// link resolves only through this device's saved hosts.
+  public func openAttentionLink(_ url: URL) {
+    pendingAttentionLink = PendingAttentionLink(url: url)
+  }
+
   /// Closes the active terminal view. `.detach` keeps a roaming host
   /// shell for a later resume (spec §4); `.terminate` destroys it.
   public func close(_ mode: RoamingCloseMode = .detach) {
@@ -936,8 +948,8 @@ public final class RoamingAppModel {
   static let terminationWait =
     RoamingClientConfiguration.defaultDetachDeadline + .seconds(1)
 
-  /// A quit the platform cannot defer (Mac Catalyst's
-  /// `applicationWillTerminate`): detaches the active session, then waits
+  /// A quit the app has to finish before it exits (the Mac app's
+  /// `applicationShouldTerminate`): detaches the active session, then waits
   /// up to `terminationWait` for it and for every close still in flight.
   /// The helper also retains sessions whose detach never arrives (spec §9).
   public func detachBeforeExit() {

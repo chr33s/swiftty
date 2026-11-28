@@ -13,9 +13,21 @@
 #                     notarized, stapled and assessed.
 #   SWIFTTY_LINK_DOMAINS  comma-separated Universal Link domains; see below.
 #   SWIFTTY_LINK_MODE     "developer" signs applinks:<domain>?mode=developer.
-#   SWIFTTY_PROVISIONING_PROFILE  provisioning profile embedded as
-#                     Contents/embedded.provisionprofile; macOS honours
-#                     the associated-domains entitlement only with one.
+#   SWIFTTY_PROVISIONING_PROFILE  Developer ID provisioning profile for
+#                     com.chr33s.swiftty, embedded as
+#                     Contents/embedded.provisionprofile. macOS honours the
+#                     restricted entitlements below only with one: with it
+#                     the app also gets the Keychain access group shared
+#                     with the iOS app (data-protection Keychain, Secure
+#                     Enclave handles); without it, keys and saved
+#                     passwords stay in the login Keychain and nothing
+#                     syncs (spec.ssh-identity.md §10).
+#   SWIFTTY_TEAM_ID   team prefix of that access group (default: the
+#                     profile's TeamIdentifier).
+#   SWIFTTY_CLOUDKIT_CONTAINER  iCloud container for host/identity metadata
+#                     sync (e.g. iCloud.dev.chr33s.swiftty, the iOS app's);
+#                     only with a profile that has iCloud (CloudKit) for it.
+#                     Unset: no iCloud entitlements, no sync.
 #   SWIFTTY_VERSION   CFBundleShortVersionString (default 0.2).
 #   SWIFTTY_BUILD     CFBundleVersion (default: the UTC time of packaging,
 #                     YYYYMMDDhhmmss). Every package needs its own build: the
@@ -54,6 +66,46 @@ done
 domains=$("$(dirname "$0")/link-domains.sh")
 applinks=$("$(dirname "$0")/link-domains.sh" --entitlements)
 
+# Keychain and iCloud (spec.ssh-identity.md §10, as Scripts/configure-links.sh
+# does for the iOS app): restricted entitlements, so only with a profile.
+profile=${SWIFTTY_PROVISIONING_PROFILE:-}
+container=${SWIFTTY_CLOUDKIT_CONTAINER:-}
+team=""
+if [ -n "$profile" ]; then
+  [ -f "$profile" ] || {
+    echo "package-swiftmux: no provisioning profile at $profile" >&2
+    exit 66
+  }
+  team=${SWIFTTY_TEAM_ID:-$(security cms -D -i "$profile" 2>/dev/null |
+    plutil -extract TeamIdentifier.0 raw -o - - 2>/dev/null || true)}
+  case $team in
+    '' | *[!A-Z0-9]*)
+      echo "package-swiftmux: set SWIFTTY_TEAM_ID (no team in the profile)" >&2
+      exit 64
+      ;;
+  esac
+fi
+if [ -n "$container" ]; then
+  [ -n "$profile" ] || {
+    echo "package-swiftmux: SWIFTTY_CLOUDKIT_CONTAINER needs" \
+      "SWIFTTY_PROVISIONING_PROFILE (a profile with iCloud for it)" >&2
+    exit 64
+  }
+  case $container in
+    iCloud.dev.chr33s.shell)
+      echo "package-swiftmux: refusing Shell's CloudKit container" >&2
+      exit 64 ;;
+    iCloud.*[!A-Za-z0-9.-]* | iCloud.)
+      echo "package-swiftmux: invalid SWIFTTY_CLOUDKIT_CONTAINER" >&2
+      exit 64 ;;
+    iCloud.*) ;;
+    *)
+      echo "package-swiftmux: SWIFTTY_CLOUDKIT_CONTAINER must start with iCloud." >&2
+      exit 64 ;;
+  esac
+fi
+access_group=${team:+$team.dev.chr33s.swiftty}
+
 swift build -c release
 bin=$(swift build -c release --show-bin-path)
 
@@ -64,7 +116,8 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 for exe in swiftty swmux-launcher swmux swsh; do
   cp "$bin/$exe" "$app/Contents/MacOS/$exe"
 done
-for bundle in SwifttyCore Swiftty SwifttyJS MuxNavigation; do
+for bundle in SwifttyCore Swiftty SwifttyJS MuxNavigation RoamingApp \
+  SSHIdentity; do
   cp -R "$bin/swiftty_$bundle.bundle" "$app/Contents/Resources/"
 done
 
@@ -108,11 +161,21 @@ cat > "$app/Contents/Info.plist" <<EOF
   </array>
   <key>SwifttyAssociatedDomains</key><array>$link_domains</array>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Swiftty makes this Mac discoverable to your iPhone and iPad while Connect a Device is open, so they can find it on your local network.</string>
+  <string>Swiftty makes this Mac discoverable to your iPhone and iPad while Connect a Device is open, and finds and connects to your other Macs on your local network.</string>
   <key>NSBonjourServices</key><array><string>_swiftty._tcp</string></array>
 </dict>
 </plist>
 EOF
+# Read at run time by the Remote Hosts window (Apps/Store): absent keys mean
+# the login Keychain and no iCloud sync.
+if [ -n "$access_group" ]; then
+  plutil -replace SwifttyKeychainAccessGroup -string "$access_group" \
+    "$app/Contents/Info.plist"
+fi
+if [ -n "$container" ]; then
+  plutil -replace SwifttyCloudKitContainer -string "$container" \
+    "$app/Contents/Info.plist"
+fi
 
 # Notarization needs a secure timestamp; ad-hoc signatures cannot have one.
 if [ "$identity" = "-" ]; then timestamp=--timestamp=none; else timestamp=--timestamp; fi
@@ -231,25 +294,46 @@ PLIST
     "$helpers/Worker.app"
 }
 
-# Associated domains is the only entitlement, and only when configured.
+# Entitlements only when configured: associated domains (SWIFTTY_LINK_DOMAINS)
+# and, with a profile, the app identifier, the shared Keychain access group
+# and optional CloudKit. The app is unsandboxed and needs nothing else.
 entitlements=""
-if [ -n "$applinks" ]; then
+if [ -n "$applinks" ] || [ -n "$profile" ]; then
   entitlements="$out/Swiftty.entitlements"
   {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
     echo '<plist version="1.0">'
     echo '<dict>'
-    echo '  <key>com.apple.developer.associated-domains</key>'
-    echo '  <array>'
-    for entry in $applinks; do echo "    <string>$entry</string>"; done
-    echo '  </array>'
+    if [ -n "$applinks" ]; then
+      echo '  <key>com.apple.developer.associated-domains</key>'
+      echo '  <array>'
+      for entry in $applinks; do echo "    <string>$entry</string>"; done
+      echo '  </array>'
+    fi
+    if [ -n "$profile" ]; then
+      echo '  <key>com.apple.application-identifier</key>'
+      echo "  <string>$team.$bundle_id</string>"
+      echo '  <key>com.apple.developer.team-identifier</key>'
+      echo "  <string>$team</string>"
+      echo '  <key>keychain-access-groups</key>'
+      echo "  <array><string>$access_group</string></array>"
+    fi
+    if [ -n "$container" ]; then
+      echo '  <key>com.apple.developer.icloud-container-identifiers</key>'
+      echo "  <array><string>$container</string></array>"
+      echo '  <key>com.apple.developer.icloud-services</key>'
+      echo '  <array><string>CloudKit</string></array>'
+      # Developer ID apps name the CloudKit environment explicitly.
+      echo '  <key>com.apple.developer.icloud-container-environment</key>'
+      echo '  <string>Production</string>'
+    fi
     echo '</dict>'
     echo '</plist>'
   } >"$entitlements"
   plutil -lint "$entitlements" >/dev/null
-  if [ -n "${SWIFTTY_PROVISIONING_PROFILE:-}" ]; then
-    cp "$SWIFTTY_PROVISIONING_PROFILE" "$app/Contents/embedded.provisionprofile"
+  if [ -n "$profile" ]; then
+    cp "$profile" "$app/Contents/embedded.provisionprofile"
   else
     echo "warning: associated domains need SWIFTTY_PROVISIONING_PROFILE (a profile" \
       "with the Associated Domains capability); without one macOS will not" \

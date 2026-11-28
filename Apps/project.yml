@@ -5,12 +5,13 @@
 # Generate with Scripts/build-platforms.sh (the .xcodeproj is not
 # committed). `swifttyd` is a SwiftPM executable and is not built here.
 #
-# Universal purchase: MobileClient, CatalystClient, VisionClient and
-# TVClient share one bundle ID, so they are the iOS, macOS (Mac Catalyst),
-# visionOS and tvOS platforms of a single App Store Connect app and a
-# single TestFlight entry; the watch app's ID extends it. The native macOS
-# terminal (Swiftty.app, Scripts/package-swiftmux.sh) is SwiftPM-built,
-# unsandboxed and distributed separately with Developer ID.
+# Universal purchase: MobileClient, VisionClient and TVClient share one
+# bundle ID, so they are the iOS, visionOS and tvOS platforms of a single
+# App Store Connect app and a single TestFlight entry; the watch app's ID
+# extends it. The Mac has no target here: the native macOS terminal
+# (Swiftty.app, Scripts/package-swiftmux.sh) is SwiftPM-built, unsandboxed,
+# distributed separately with Developer ID, and hosts the same RoamingApp
+# client in its Remote Hosts window.
 #
 # Universal Links are configured at generation time: set
 # SWIFTTY_LINK_DOMAINS (comma-separated) before running xcodegen and the
@@ -57,7 +58,7 @@ settings:
     # (arm64e), security compiler warnings, typed allocators and libc++
     # hardening for every target. The runtime protections are the
     # com.apple.security.hardened-process entitlements in
-    # Apps/<Target>/<Target>.entitlements (iOS, Catalyst, visionOS only).
+    # Apps/<Target>/<Target>.entitlements (iOS and visionOS only).
     ENABLE_ENHANCED_SECURITY: YES
     # Extract the app targets' localizable literals into their String
     # Catalogs (Apps/WatchCompanion/Localizable.xcstrings) on build.
@@ -78,7 +79,7 @@ settings:
     DEVELOPMENT_TEAM: ${SWIFTTY_TEAM_ID}
     # Resources/Assets.xcassets (iOS and macOS images). watchOS has its own
     # Apps/WatchCompanion/Assets.xcassets: actool flags a watchOS icon slot
-    # as an unassigned child when compiling for macOS (Catalyst). tvOS and
+    # as an unassigned child when compiling for another platform. tvOS and
     # visionOS need layered icons: Apps/TVClient/Assets.xcassets and
     # Apps/VisionClient/Assets.xcassets, generated from icon.svg by
     # Scripts/gen-platform-icons.swift.
@@ -154,65 +155,6 @@ targets:
           UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
           UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
 
-  # UIKit-derived full remote client, built only as a Mac Catalyst
-  # destination. No local PTY; never the swifttyd agent.
-  CatalystClient:
-    type: application
-    platform: iOS
-    sources:
-      - path: CatalystClient
-        excludes: ["*.entitlements"]
-      - ../Resources/Assets.xcassets
-    # Scheme defined under `schemes:` below so the archive can be named
-    # "Swiftty" rather than after the target.
-    dependencies:
-      - package: Swiftty
-        product: RoamingApp
-    settings:
-      base:
-        <<: *directClientSettings
-        INFOPLIST_FILE: Config/Generated/AttentionLinks.plist
-        PRODUCT_BUNDLE_IDENTIFIER: dev.chr33s.swiftty
-        # Swiftty.app is the native Mac terminal; Finder shows the bundle's
-        # file name, so this one installs as "Swiftty Remote.app".
-        PRODUCT_NAME: Swiftty Remote
-        INFOPLIST_KEY_CFBundleDisplayName: Swiftty Remote
-        SUPPORTS_MACCATALYST: YES
-        # Mac Catalyst only: it shares the universal-purchase ID with
-        # MobileClient, so an iOS build of this target could replace the
-        # real iOS app (with its watch app) in App Store Connect.
-        SUPPORTED_PLATFORMS: macosx
-        # Default archives and generic macOS destinations must also use
-        # UIKit's Catalyst SDK variant rather than native AppKit.
-        SDKROOT: macosx
-        SDK_VARIANT: iosmac
-        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
-        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
-        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
-        TARGETED_DEVICE_FAMILY: "2,6"
-        CODE_SIGN_ENTITLEMENTS: Config/Generated/CatalystClient.entitlements
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
-        # Mac Catalyst links with a hard-coded
-        # `-L$(TOOLCHAIN_DIR)/usr/lib/swift/maccatalyst`. When the Xcode 27
-        # IDE has the Metal toolchain installed it puts that toolchain first,
-        # so TOOLCHAIN_DIR resolves to Metal.xctoolchain, which has no Swift
-        # libraries, and every link step warns "Search path ... not found".
-        # TOOLCHAINS alone does not change the resolved TOOLCHAIN_DIR in
-        # Xcode 27.2. Pin the directory used by the linker as well; this
-        # target compiles no Metal shaders.
-        TOOLCHAINS: com.apple.dt.toolchain.XcodeDefault
-        TOOLCHAIN_DIR: "$(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain"
-        # Pointer authentication off for this target only: Xcode builds
-        # package products as arm64e only for the iOS-family SDKs it covers
-        # with iOSPackagesShouldBuildARM64e, not for Mac Catalyst, so an arm64e
-        # build cannot import RoamingApp ("Unable to resolve module
-        # dependency"). The rest of Enhanced Security still applies. Lift
-        # this when Xcode builds packages as arm64e here
-        # (spec.roaming.md §2.5).
-        ENABLE_POINTER_AUTHENTICATION: NO
-        ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE: NO
-
   # Windowed visionOS full remote client.
   VisionClient:
     type: application
@@ -248,8 +190,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.chr33s.swiftty
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
-        # Pointer authentication off, as for CatalystClient: Xcode does not
-        # build package products as arm64e for tvOS (spec.roaming.md §2.5).
+        # Pointer authentication off: Xcode does not build package
+        # products as arm64e for tvOS (spec.roaming.md §2.5).
         ENABLE_POINTER_AUTHENTICATION: NO
         ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -277,22 +219,3 @@ targets:
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: dev.chr33s.swiftty
         INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp: NO
         SKIP_INSTALL: YES
-schemes:
-  # Same as the generated target scheme, plus an archive name: Xcode names
-  # archives after the scheme, so without this the Organizer shows
-  # "CatalystClient" instead of "Swiftty".
-  CatalystClient:
-    build:
-      targets:
-        CatalystClient: all
-    run:
-      config: Debug
-    test:
-      config: Debug
-    profile:
-      config: Release
-    analyze:
-      config: Debug
-    archive:
-      config: Release
-      customArchiveName: Swiftty

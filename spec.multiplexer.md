@@ -526,7 +526,7 @@ hardened-process entitlements at `codesign` time remain deferred pending separat
 Developer ID validation. Existing hardened-runtime signing does not establish
 that additional entitlement coverage. See
 [the Xcode configuration](spec.roaming.md#25-xcode-security-build-settings) for
-the separate mobile, Catalyst, visionOS, tvOS and watchOS decisions.
+the separate mobile, visionOS, tvOS and watchOS decisions.
 
 ## 9. Modules and delivery gates
 

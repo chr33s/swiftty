@@ -228,7 +228,7 @@ extension MainActorIntegrationTests {
 
     @Test
     func `capabilities follow the terminal kind`() {
-      let mac = PlatformProfile.profile(for: .catalyst)
+      let mac = PlatformProfile.profile(for: .mac)
       #expect(
         TerminalScreenModel(host: host, profile: mac).capabilities
           == mac.roamingSurface

@@ -1,15 +1,16 @@
 #!/bin/sh
 # XCUITest of a real roaming SSH client app against a real OpenSSH server
-# and a real swifttyd agent (Scripts/real-ssh-env.sh).
+# and a signed durable SwiftMux topology (Scripts/real-ssh-env.sh).
 #
 #   Scripts/test-app-ui.sh <destination> [extra xcodebuild args...]
 #
 # destination selects the app:
 #   'platform=iOS Simulator,id=<udid>'       MobileClient
-#   'platform=macOS,variant=Mac Catalyst'    CatalystClient
 #   'platform=iOS,id=<device-udid>'          MobileClient on a physical device
 #                                            (set RST_PUBLIC_HOST)
-# Mac Catalyst and device destinations sign with Apple Development for team $RST_UI_TEAM
+# On the Mac the roaming client is the native app's Window > Remote Hosts,
+# not a separate app, so there is no macOS destination here.
+# Device destinations sign with Apple Development for team $RST_UI_TEAM
 # (default 72KB9YQR7B) using locally installed profiles; nothing is
 # provisioned. Extra args go to xcodebuild, e.g.
 #   -only-testing:AppUITests/RoamingAppUITests/testRejectUnknownHostKey
@@ -26,10 +27,8 @@ repository_root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
 apps="$repository_root/Apps"
 team=${RST_UI_TEAM:-72KB9YQR7B}
 
-catalyst=NO
 device=NO
 case $destination in
-  *"Mac Catalyst"*) platform=iOS; app=CatalystClient; catalyst=YES ;;
   *"iOS Simulator"*) platform=iOS; app=MobileClient ;;
   # A physical iPhone or iPad: needs RST_PUBLIC_HOST=<this Mac's LAN IP>
   # so the device reaches swifttyd and the SSH relay over the network.
@@ -65,7 +64,7 @@ if [ $device = YES ] && [ -z "${RST_PUBLIC_HOST:-}" ]; then
   echo "physical devices need RST_PUBLIC_HOST=<this Mac's LAN address>" >&2
   exit 2
 fi
-if [ $catalyst = YES ] || [ $device = YES ]; then
+if [ $device = YES ]; then
   signing="CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: $team
         CODE_SIGN_IDENTITY: Apple Development"
@@ -93,15 +92,6 @@ case $app in
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: >-
           UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
           UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES" ;;
-  CatalystClient)
-    sources="[{ path: \"$apps/CatalystClient\", excludes: [\"*.entitlements\"] }]"
-    deps="- { package: Swiftty, product: RoamingApp }"
-    app_settings="PRODUCT_BUNDLE_IDENTIFIER: dev.chr33s.swiftty
-        SUPPORTS_MACCATALYST: YES
-        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
-        TARGETED_DEVICE_FAMILY: \"2,6\"
-        CODE_SIGN_ENTITLEMENTS: $apps/CatalystClient/CatalystClient.entitlements
         INFOPLIST_KEY_UILaunchScreen_Generation: YES" ;;
 esac
 
@@ -144,9 +134,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.swiftty.roaming.uitests
         TEST_TARGET_NAME: $app
-        SUPPORTS_MACCATALYST: $catalyst
-        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
-        TARGETED_DEVICE_FAMILY: "$( [ $catalyst = YES ] && echo 2,6 || echo 1,2 )"
+        SUPPORTS_MACCATALYST: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
         $signing
 schemes:
   RoamingUITests:

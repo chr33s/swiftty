@@ -195,7 +195,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
   /// The last lifecycle call was `enterBackground`.
   @ObservationIgnored
   private var backgrounded = false
-  #if os(macOS) || targetEnvironment(macCatalyst)
+  #if os(macOS)
   @ObservationIgnored
   private var powerMonitor: SystemPowerMonitor?
   #endif
@@ -534,7 +534,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
   func scenePhaseChanged(_ phase: ScenePhase?, scene: UUID) {
     guard let change = scenes.set(phase, for: scene) else { return }
     switch model.profile.kind {
-    case .catalyst: return
+    case .mac: return
     case .mobile, .vision, .tv: break
     }
     switch change.new {
@@ -582,7 +582,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
     }
     monitor.start(queue: DispatchQueue(label: "dev.swiftty.roaming.path"))
     self.monitor = monitor
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     // A Mac: sleep detaches, wake reattaches; focus does not.
     powerMonitor = SystemPowerMonitor(
       onSleep: { [weak self] in self?.serial { await $0.enterBackground() } },
@@ -623,7 +623,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
     layoutQueue.use(nil)
     backend?.stopInput()
     monitor?.cancel()
-    #if os(macOS) || targetEnvironment(macCatalyst)
+    #if os(macOS)
     powerMonitor?.invalidate()
     powerMonitor = nil
     #endif
@@ -1205,7 +1205,7 @@ final class SSHShellController: TerminalSurfaceController {
   func scenePhaseChanged(_ phase: ScenePhase?, scene: UUID) {
     guard let change = scenes.set(phase, for: scene) else { return }
     switch model.profile.kind {
-    case .catalyst: return
+    case .mac: return
     case .mobile, .vision, .tv: break
     }
     switch change.new {

@@ -1,4 +1,4 @@
-#if os(macOS) && !targetEnvironment(macCatalyst)
+#if os(macOS)
 import SessionCore
 import SwifttyCore
 import Synchronization
@@ -8,7 +8,7 @@ public enum LocalPTYBackendError: Error, Equatable {
 }
 
 /// App-local shell on native macOS (spec §A.3.A): Swiftty's own PTY
-/// path. Not available on Mac Catalyst or any other platform.
+/// path. Not available on any other platform.
 ///
 /// The session's lifetime is the app's: deinitializing it hangs up the
 /// shell, unlike helper-owned roaming sessions.

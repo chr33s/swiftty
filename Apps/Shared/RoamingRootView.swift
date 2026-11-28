@@ -77,7 +77,7 @@ public struct RoamingRootView: View {
   /// suspension, so it stays visible there (spec §9).
   private var hidesContent: Bool {
     switch model.profile.kind {
-    case .catalyst: false
+    case .mac: false
     case .mobile, .vision, .tv:
       scenePhase != .active && model.activeSession != nil
     }

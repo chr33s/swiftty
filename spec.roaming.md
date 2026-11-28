@@ -3,7 +3,7 @@
 **Version:** 0.4 — combined proposal, Swiftty integration and design provenance\
 **Research date:** 2026-10-10  
 **First-party language:** Swift 6.4, Swift 6 language mode  
-**Product platform scope:** iOS 27.x, iPadOS 27.x, native macOS 27.x, Mac Catalyst 27 on macOS 27.x, visionOS 27.x, tvOS 27.x, and a watchOS 27.x companion; Linux and Windows deferred  
+**Product platform scope:** iOS 27.x, iPadOS 27.x, native macOS 27.x, visionOS 27.x, tvOS 27.x, and a watchOS 27.x companion; Linux and Windows deferred  
 **Required deployment minimums:** 27.0 for each included Apple platform; see §2.1 for component profiles  
 **Swiftty integration:** Appendix A defines the Swiftty integration and supersedes terminal/frontend-specific choices in this base proposal. Appendix B records design provenance.  
 **Protocol working name:** Remote Screen Transport, `RST/1`  
@@ -46,7 +46,7 @@ The following feature table describes the full-client profile. §2.1 narrows it 
 | Plain SSH fallback when the helper or UDP is unavailable | Automatic conversion of a roaming session into a plain SSH session |
 | Unicode text, common terminal attributes, alternate screen, keyboard/paste; kitty graphics with `kittyGraphics` ([spec.graphics.md §16](spec.graphics.md#16-rst1-roaming-and-swroam)) | Sixel, remote clipboard writes, speculative echo |
 
-A direct client may manage several saved sessions, but **only one roaming terminal is actively attached per client application at a time in the minimal UI**. Each server session permits one controlling client across all platforms. New platforms do not enable concurrent writers or automatic cross-device credential synchronization. [spec.ssh-identity.md](spec.ssh-identity.md) supersedes the device-only credential exclusion for iPhone, iPad, Mac Catalyst and visionOS: SSH identities stay device-only by default, and syncing one through iCloud Keychain, or syncing profiles and public metadata through CloudKit, is an explicit per-identity or per-setting opt-in. The watchOS companion does not attach to RST/1 or acquire a writer lease.
+A direct client may manage several saved sessions, but **only one roaming terminal is actively attached per client application at a time in the minimal UI**. Each server session permits one controlling client across all platforms. New platforms do not enable concurrent writers or automatic cross-device credential synchronization. [spec.ssh-identity.md](spec.ssh-identity.md) supersedes the device-only credential exclusion for iPhone, iPad, the native Mac client and visionOS: SSH identities stay device-only by default, and syncing one through iCloud Keychain, or syncing profiles and public metadata through CloudKit, is an explicit per-identity or per-setting opt-in. The watchOS companion does not attach to RST/1 or acquire a writer lease.
 
 No Mosh, tssh, tsshd, trzsz, or ZMODEM interoperability is claimed. No additional file-transfer utility is required on macOS: Remote Login provides SSH and SFTP. [S2]
 
@@ -56,17 +56,17 @@ No Mosh, tssh, tsshd, trzsz, or ZMODEM interoperability is claimed. No additiona
 |---|---|---|
 | iPhone client | iOS 27.0 | Full client: SSH shell/exec, roaming terminal, SFTP |
 | iPad client | iPadOS 27.0 | Full client: SSH shell/exec, roaming terminal, SFTP |
-| Mac client | Mac Catalyst 27.0, running on macOS 27.x | Full remote client using the UIKit-derived frontend; no app-local PTY (local shells are Swiftty.app's, Appendix A) |
+| Mac client | macOS 27.0, in the native Swiftty.app | Full remote client: the shared `RoamingApp` client in the **Window › Remote Hosts** (⌘⇧R) window on the AppKit terminal surface; remote terminals have no app-local PTY (local shells are the same app's workspace windows, Appendix A) |
 | Spatial client | visionOS 27.0 | Full remote client in a native window; immersive presentation deferred |
 | Television client | tvOS 27.0 | SSH shell/exec and roaming terminal; keyboard/focus-oriented UI; no SFTP in v1 |
 | Watch companion | watchOS 27.0 with paired iOS 27.x app | Read-only, timestamped session status and optional bounded text preview; no direct SSH, QUIC, SFTP, or shell input |
 | `rst-host` helper and per-user agent | macOS 27.0 | The sole persistent server implementation for every direct client |
 
-These are **product requirements, not claims of completed platform ports**. Mac Catalyst and visionOS are first-class full-client targets. tvOS and watchOS are in-scope products with the explicit smaller profiles above. All profiles need implementation and platform-specific validation before release.
+These are **product requirements, not claims of completed platform ports**. The native Mac client and visionOS are first-class full-client targets. tvOS and watchOS are in-scope products with the explicit smaller profiles above. All profiles need implementation and platform-specific validation before release.
 
 Earlier OS releases remain out of scope. **Linux and Windows clients are deferred for now**: no application targets, transport/backend ports, renderer ports, CI jobs, packaging, or release claims for either platform are required (on Linux, `Package.swift` reduces itself to the standalone `swsh` shell and confined-execution targets in [spec.shell.md](spec.shell.md)). The persistent server remains macOS-only. Remote clients such as iOS submit confined workloads to an authenticated remote execution service ([spec.shell.md §11.3](spec.shell.md#113-the-service)); SSH authenticates and transports, and confines nothing, and an agent identity is never given SSH as a way to reach the host. Other unnamed platforms, including Android, web, and DriverKit, are not implicitly included.
 
-The supported major runtime is 27.x for each Apple OS family. Mac Catalyst is a separate application target/SDK environment on macOS, not an additional host operating system. Future major releases require explicit validation before a support claim; deployment minimums are not runtime upper-version locks.
+The supported major runtime is 27.x for each Apple OS family. There is no Mac Catalyst product: the Mac client is part of the native macOS app. Future major releases require explicit validation before a support claim; deployment minimums are not runtime upper-version locks.
 
 ### 2.2 Platform packaging and deployment
 
@@ -78,7 +78,6 @@ Every first-party app, relevant package, test host, and helper MUST set the appl
 platforms: [
     .iOS("27.0"),
     .macOS("27.0"),
-    .macCatalyst("27.0"),
     .visionOS("27.0"),
     .tvOS("27.0"),
     .watchOS("27.0"),
@@ -88,7 +87,7 @@ swiftLanguageModes: [.v6]
 
 The iOS declaration covers both iPhone and iPad. Declare only the relevant minimums in component-specific packages: the host package declares macOS, and the companion package needs iOS/watchOS. SwiftPM platform declarations express deployment minimums, not proof that a dependency or all its APIs compile for each target. Use separate target dependencies and conditional compilation to enforce actual component boundaries. [S17]
 
-Align Xcode deployment settings with these requirements for iOS/iPadOS, native macOS, Mac Catalyst, visionOS, tvOS, and watchOS. Build Mac Catalyst as a distinct destination; an ordinary macOS or iPad build does not validate it. The watch target MUST NOT pull in Swiftty's renderer, SSH, QUIC, or PTY targets. An iPhone bridge may depend on the watch companion's small message-model target without exposing credentials.
+Align Xcode deployment settings with these requirements for iOS/iPadOS, native macOS, visionOS, tvOS, and watchOS. The watch target MUST NOT pull in Swiftty's renderer, SSH, QUIC, or PTY targets. An iPhone bridge may depend on the watch companion's small message-model target without exposing credentials.
 
 Pin the actual Swift 6.4 toolchain, Xcode/SDK versions, and dependency revisions after successful resolution. The 27.0 minimums are product decisions, not inferred Swift 6.4 requirements. No package edit establishes runtime compatibility. If an included platform fails a dependency/API gate, track that gap as in-scope work rather than silently declaring the platform supported or removing it from scope.
 
@@ -96,7 +95,7 @@ First-party code may use APIs available at its 27.0 baseline without older-OS fa
 
 ### 2.3 Platform-specific behavior
 
-**Mac Catalyst:** adapt UIKit menus, keyboard shortcuts, pointer input, file selection, focus, and window lifecycle for Mac use. It is a remote-client product only in v1. `rst-host` remains a separate native macOS executable; a Catalyst app MUST NOT be treated as the launchd agent or reuse the native Mac local-process backend by accident.
+**macOS client:** the native app's Remote Hosts window hosts the shared client with AppKit menus, keyboard shortcuts, pointer input, file selection, focus, and window lifecycle. It needs no local gateway, and its remote terminals MUST NOT use the local-process backend; local shells stay in the app's SwiftMux workspace windows. `rst-host` (the durable gateway) remains separate from the client. Closing the window or quitting detaches the active remote terminal within a bounded wait. Pairing uses Nearby Macs or a pasted code; the Mac has no code scanning or watch companion bridge.
 
 **visionOS:** provide a windowed terminal with text/keyboard input, accessible focus, window sizing, and SFTP import/export using platform-supported document access. Do not reinterpret gaze or gestures as shell commands. Immersive scenes, spatial terminal geometry, and multiple active roaming sessions are excluded from the minimal profile.
 
@@ -110,7 +109,7 @@ Use application-context updates only for nonsensitive status metadata. Deliver a
 
 ### 2.4 Release validation matrix
 
-All included products require distinct build and device/runtime evidence. Test iPhone/iPad, visionOS, tvOS, and watchOS simulator destinations where supported, and physical iPhone, iPad, spatial-device, Apple TV, and paired Apple Watch/iPhone configurations. Test native macOS, Mac Catalyst, and the headless helper separately on Mac hardware. Simulator success alone is not runtime support.
+All included products require distinct build and device/runtime evidence. Test iPhone/iPad, visionOS, tvOS, and watchOS simulator destinations where supported, and physical iPhone, iPad, spatial-device, Apple TV, and paired Apple Watch/iPhone configurations. Test the native macOS app (local workspaces and the Remote Hosts client) and the headless helper separately on Mac hardware. Simulator success alone is not runtime support.
 
 For each advertised platform, cover the 27.0 baseline and the selected shipping 27.x runtime, recording exact toolchain, SDK, runtime, entitlements, dependency revisions, and exercised features. Run SSH/RST tests on every direct client and SFTP tests on every full client; use companion-specific tests rather than direct-network tests on watchOS. Cellular handover applies only to devices with cellular capability; other clients require applicable path-switch, sleep/suspend, and reconnect tests.
 
@@ -129,7 +128,7 @@ physical-device behavior and the full acceptance matrix remain separate gates.
 
 ### 2.5 Xcode security build settings
 
-The XcodeGen targets `MobileClient`, `CatalystClient`, `VisionClient`, `TVClient`
+The XcodeGen targets `MobileClient`, `VisionClient`, `TVClient`
 and `WatchCompanion` use `Apps/project.yml` as the source of build settings; the
 generated `.xcodeproj` is gitignored. Base entitlements live in
 `Apps/<Target>/<Target>.entitlements` and are merged by
@@ -140,7 +139,7 @@ toolchain limitations when upgrading Xcode.
 **Enabled configuration:**
 
 - Set `ENABLE_ENHANCED_SECURITY` in project-level `settings.base`, inherited by
-  all five targets. It enables pointer authentication (arm64 + arm64e), security
+  all four targets. It enables pointer authentication (arm64 + arm64e), security
   compiler warnings, `GCC_WARN_SHADOW`, typed allocator support and libc++ hardening,
   subject to the target overrides below.
 - `Scripts/configure-arm64e-packages.sh`, invoked by XcodeGen's `postGenCommand`,
@@ -149,11 +148,11 @@ toolchain limitations when upgrading Xcode.
   app-wrapper slices alone do not provide pointer-authentication coverage. The
   inspected Xcode 27 frameworks recognize this key, with no `macOS…` or
   `visionOS…` variants; device packages build as arm64e for iOS, visionOS and
-  watchOS, while Catalyst and tvOS packages remain arm64.
+  watchOS, while tvOS packages remain arm64.
 - Set project-level `EXCLUDED_ARCHS[sdk=*simulator*]` to `x86_64`. With the package
   flag enabled, simulator packages build for arm64 only; an x86_64 app slice fails
   to resolve those modules. The configured macOS 27 host baseline is Apple silicon.
-- MobileClient, CatalystClient and VisionClient enable
+- MobileClient and VisionClient enable
   `com.apple.security.hardened-process`, its `enhanced-security-version-string`
   set to `2`, `hardened-heap`, `dyld-ro`, and `platform-restrictions-string` set to
   `2`. They also enable `checked-allocations` and `checked-allocations.soft-mode`
@@ -166,12 +165,12 @@ toolchain limitations when upgrading Xcode.
   duplicated in `project.yml`. The app targets compile only Swift, so these
   C/Objective-C warnings and analyzer settings have little effect there.
 
-**Compatibility overrides:** CatalystClient and TVClient set
+**Compatibility overrides:** TVClient sets
 `ENABLE_POINTER_AUTHENTICATION=NO` and
 `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE=NO`. Generic device builds on
 2026-10-21 could not import `RoamingApp` into an arm64e app slice because Xcode 27
 did not produce matching package slices. Other Enhanced Security settings remain
-enabled, including Catalyst's hardened-process entitlements. Remove these
+enabled. Remove these
 overrides only after matching package builds are supported and validated.
 
 MobileClient and the local package's iOS Swift targets
@@ -236,7 +235,7 @@ The watchOS companion reads bounded cached state from the paired iPhone applicat
 
 SwiftNIO SSH supplies SSH building blocks, not a complete SSH/SFTP application. Host trust, client policies, and the SFTP request layer remain explicit work. [S3]
 
-Swiftty replaces the earlier SwiftTerm choice; Appendix A's pinned source review and required snapshot import/export boundary are authoritative. A platform declaration or an existing UIKit view does not establish a complete Catalyst, visionOS, or tvOS port. Do not add a second terminal engine. [S19] The earlier SwiftTerm source [S4] remains historical background, not an implementation dependency.
+Swiftty replaces the earlier SwiftTerm choice; Appendix A's pinned source review and required snapshot import/export boundary are authoritative. A platform declaration or an existing UIKit view does not establish a complete visionOS or tvOS port. Do not add a second terminal engine. [S19] The earlier SwiftTerm source [S4] remains historical background, not an implementation dependency.
 
 Swift Crypto explicitly supports non-Swift backing implementations; these are permitted. Apple system networking, Security, zlib, and other reviewed upstream native code are also permitted. There is no requirement for transitive source-language purity. [S5]
 
@@ -554,7 +553,7 @@ When a mobile/spatial/TV scene becomes backgrounded or unavailable, stop accepti
 
 Use available background time only for bounded cleanup, then stop networking. No audio, VoIP, location, or background-task workaround is part of this design. iOS may suspend or terminate the process; Apple's background mechanisms provide limited or scheduled runtime, not an indefinitely running terminal. [S14]
 
-For the Mac Catalyst client, loss of window focus alone MUST NOT be treated as process suspension. Honor explicit disconnect, termination, sleep, and network-loss events; preserve the host session and prevent stale input. Each platform adapter maps its actual lifecycle events into the common state machine and validates them on that platform. No Apple client receives an indefinite-background-execution guarantee.
+For the Mac client (the native app's Remote Hosts window), loss of window focus alone MUST NOT be treated as process suspension. Honor explicit disconnect, termination, sleep, and network-loss events; preserve the host session and prevent stale input. Each platform adapter maps its actual lifecycle events into the common state machine and validates them on that platform. No Apple client receives an indefinite-background-execution guarantee.
 
 On foreground return or recovery from sleep, reconnect as needed and obtain a complete current screen before enabling input. On cold launch, reauthenticate with SSH and resume by session ID. Distinguish “temporarily unreachable” from an authenticated “session no longer exists.” A client attaches only to a workspace the user chose or explicitly created; a remembered session ID is a convenience for resuming, never permission to create a replacement ([spec.connection-setup.md](spec.connection-setup.md) §1.3).
 
@@ -604,7 +603,7 @@ Acceptance: `ConnectionResilienceTests` (schedule, clamping, persistence), `SSHR
 
 ## 10. SFTP: independent, resumable file operations
 
-Required on the iOS/iPadOS, native macOS, Mac Catalyst, and visionOS full clients only. tvOS and watchOS deliberately omit SFTP in v1.
+Required on the iOS/iPadOS, native macOS, and visionOS full clients only. tvOS and watchOS deliberately omit SFTP in v1.
 
 Implement the SFTP v3 subset over an SSH `sftp` subsystem channel: initialization, directory listing, stat, open, read, write, close, and rename for completing an upload. SFTP requests use explicit offsets and request identifiers; reconnecting creates a new subsystem and new handles. [S15, S16]
 
@@ -687,7 +686,6 @@ Apps/
   Shared/            shared app model and SwiftUI for the direct clients
   Store/             saved hosts, identities, CloudKit sync, transfer manifests
   MobileClient/      iOS/iPadOS full client and iPhone companion bridge
-  CatalystClient/    UIKit-derived full remote client
   VisionClient/      windowed visionOS full remote client
   TVClient/          tvOS SSH/roaming terminal; no SFTP
   WatchCompanion/    watchOS SwiftUI status/preview; WatchConnectivity only
@@ -771,7 +769,7 @@ All tests below are release gates for their applicable platform profile unless l
 
 | ID | Test | Required result |
 |---|---|---|
-| A0 | Verify the Apple OS 27 build and runtime matrix | All applicable deployment targets are 27.0; separately validate iOS/iPadOS, native macOS, Mac Catalyst, visionOS, tvOS, watchOS companion, and macOS helper under §2.4; record exact compiler, SDK, runtime, entitlements, and dependencies; no Linux/Windows builds required |
+| A0 | Verify the Apple OS 27 build and runtime matrix | All applicable deployment targets are 27.0; separately validate iOS/iPadOS, native macOS (including its Remote Hosts client), visionOS, tvOS, watchOS companion, and macOS helper under §2.4; record exact compiler, SDK, runtime, entitlements, and dependencies; no Linux/Windows builds required |
 | A1 | Close the bootstrap SSH connection after attaching | The same host PTY and shell PID remain alive |
 | A2 | Switch real iOS devices between Wi-Fi and cellular 50 times | Same retained session; no duplicate applied input; usable current screen after recovery |
 | A3 | Inject loss, duplication, and reordering; kill connections at every input acknowledgment boundary | Applied input sequence matches the test oracle, without duplicated byte prefixes |
@@ -781,14 +779,14 @@ All tests below are release gates for their applicable platform profile unless l
 | A7 | Resize repeatedly during alternate-screen use and reconnect | Correct final dimensions, cursor, buffer, and revision ordering |
 | A8 | Run shell editing, `vim`, `less`, `top`, Unicode, combining marks, and wide characters | Server snapshot and client cell model agree for the supported profile |
 | A9 | Trigger terminal queries and malicious clipboard/graphics/control sequences, and fuzz `KGIB/1` image records | Replies occur once on the host; unsupported side effects are blocked and buffers remain bounded |
-| A10 | Background/unavailable-scene tests for mobile/spatial/TV clients; sleep and separate relaunch tests for the Catalyst Mac client | Warm or SSH-authorized cold reattachment to the same retained shell; losing Mac window focus alone does not detach; no claim of continued execution while suspended |
+| A10 | Background/unavailable-scene tests for mobile/spatial/TV clients; sleep, window-close and separate relaunch tests for the native Mac client | Warm or SSH-authorized cold reattachment to the same retained shell; losing Mac window focus alone does not detach; no claim of continued execution while suspended |
 | A11 | Present wrong SSH key, wrong TLS pin, expired capability, old attachment epoch, or early input | Fail closed; no shell input accepted |
 | A12 | Restart helper or reboot Mac | Client reports session loss; it never replays commands into a new shell automatically |
 | A13 | Block UDP while leaving SSH reachable | Honest ordinary-SSH fallback; old roaming session is not presented as resumed |
 | A14 | Interrupt SFTP after arbitrary requests; alter prefix; lose rename response | Correct resume or explicit restart/conflict; never falsely report a completed verified file |
 | A15 | Concurrent file transfer and interactive typing | Bounded queues; bulk transfer can yield; no deadlock or cross-stream application blockage |
 | A16 | Fuzz bootstrap, message decoder, decompressor, terminal parser, input state machine, and companion payload decoder | No unbounded allocation, crash, unauthorized operation, or invalid state transition |
-| A17 | Exercise platform-specific profiles | Catalyst desktop input/file access, visionOS window/input/accessibility, and tvOS focus/keyboard/trust prompts pass; tvOS exposes no SFTP; no direct client has a local PTY; all direct clients use identical RST semantics |
+| A17 | Exercise platform-specific profiles | Mac desktop input/file access in the Remote Hosts window, visionOS window/input/accessibility, and tvOS focus/keyboard/trust prompts pass; tvOS exposes no SFTP; no direct client has a local PTY; all direct clients use identical RST semantics |
 | A18 | Pair physical Apple Watch and iPhone; force unreachable/stale state, lifecycle changes, malformed previews, and opt-out | Companion remains read-only; timestamps stay honest; no network credentials or RST lease exposed; bounds enforced; preview privacy honored; phone is not kept alive or logged in by watch refresh |
 | A19 | Attempt attachment from two client platforms | The existing one-writer policy is enforced; rejected or replaced attachment cannot replay stale input; watch refresh creates no attachment |
 | A20 | With `screenDeltas`, run typing, full-screen scrolling, CR progress bars, alternate-screen switches, resizes and `historyViewport` moves under the A3 loss/duplication/reordering profile, with stream cancellation and reattachment | Every displayed screen equals the host's full snapshot at that revision; a missing base or checksum mismatch recovers through one full snapshot; no old-frame regression; a host without the feature, or a client without it, exchanges full snapshots only |
@@ -801,7 +799,7 @@ Measure typing latency, data usage, CPU, wakeups, and memory separately. For `sc
 
 ## 14. Implementation gates and independent-development record
 
-**Gate 0 — prove the Apple OS 27 platform boundary.** Resolve Swift 6.4 dependencies with the 27.0 deployment targets in §2.1; establish separate build paths for every included profile and pass applicable A0 checks. Demonstrate SSH host verification, no-PTY bootstrap, an independent host PTY, a pinned QUIC connection, multiple snapshot streams with cancellation, and terminal snapshot extraction through the adapter selected in Appendix A. Verify certificate/Keychain integration on every direct-client platform, including physical-device runs and the Mac Catalyst destination. Verify the separate watch/iPhone companion path without adding SSH/QUIC to the watch target. Do not add older-platform compatibility work. If a required Network API is unsuitable on the supported 27.x systems, revise this specification before replacing it with custom UDP security.
+**Gate 0 — prove the Apple OS 27 platform boundary.** Resolve Swift 6.4 dependencies with the 27.0 deployment targets in §2.1; establish separate build paths for every included profile and pass applicable A0 checks. Demonstrate SSH host verification, no-PTY bootstrap, an independent host PTY, a pinned QUIC connection, multiple snapshot streams with cancellation, and terminal snapshot extraction through the adapter selected in Appendix A. Verify certificate/Keychain integration on every direct-client platform, including physical-device runs and the native Mac app. Verify the separate watch/iPhone companion path without adding SSH/QUIC to the watch target. Do not add older-platform compatibility work. If a required Network API is unsuitable on the supported 27.x systems, revise this specification before replacing it with custom UDP security.
 
 **Gate 1 — first vertical slice.** One configured host, one shell, full snapshot display, semantic keyboard input, resize, and explicit detach/reattach. Match server/client cell models. No prediction, deltas, or feature expansion.
 
@@ -818,6 +816,8 @@ Maintain the design-provenance record (Appendix B) citing the paper and public s
 ---
 
 ## Revision record
+
+**2026-11-28 — Native Mac client:** The Mac Catalyst client is removed. The Mac client is the native Swiftty.app's **Window › Remote Hosts** (⌘⇧R) window, which hosts the shared client on the AppKit surface (§2.1, §2.3, §A.6.2). No Catalyst target, destination or package platform remains; universal purchase covers iOS, visionOS and tvOS. Earlier revision and source-review entries below are history. RST/1 is unchanged.
 
 **2026-11-23 — Gateway host, frames only, wheel input:** The durable SwiftMux gateway hosts RST/1; sessions drive workers over SMX ([spec.durability.md](spec.durability.md)). Add `mouseWheel` and the `wheel` input operation; frames carry `mouseTracking`, and clients scroll a mouse-tracking program with wheel notches instead of alternate-scroll arrow keys. `paneFrames` and `mouseWheel` are required (`RSTFeatures.required`); legacy JSON `ScreenSnapshot` records (encodings 0 and 1) are retired.
 
@@ -920,7 +920,7 @@ The product comprises:
 | Product | v1 profile |
 |---|---|
 | iOS 27 / iPadOS 27 | Full SSH, SFTP, and roaming-terminal client |
-| Mac Catalyst 27 on macOS 27 | Full remote client using a UIKit-derived frontend; no local PTY |
+| macOS 27 (native app) | Full remote client in the Remote Hosts window on the AppKit frontend; no local PTY for remote terminals |
 | visionOS 27 | Full remote client in a native window |
 | tvOS 27 | SSH and roaming terminal; focus/keyboard UI; no SFTP |
 | watchOS 27 + paired iPhone | Read-only status and optional bounded text preview over WatchConnectivity; no direct SSH/RST/SFTP |
@@ -1039,7 +1039,7 @@ Use a separate read-only companion store, not a terminal backend, on watchOS.
 
 Adapt the native AppKit view, UIKit-derived full-client views, and tvOS frontend, including their supported keyboard, selection, accessibility, search, and resizing extensions. Changing only the view initializer is insufficient: operations that currently reach into local terminal state need backend-specific behavior.
 
-For RST/1 v1, selection/copy is current-viewport-only where the platform profile provides it. Disable unavailable history search, remote scrollback, mouse reporting (other than wheel notches), clipboard, and local-process actions rather than implying local emulator features automatically work remotely. iPad, Catalyst, and visionOS windows do not expand the one-active-roaming-terminal-per-client scope; a host session still has one writer across all platforms. The watch acquires no writer lease. Capability metadata must also gate SFTP/file access, semantic text input, and companion-only behavior.
+For RST/1 v1, selection/copy is current-viewport-only where the platform profile provides it. Disable unavailable history search, remote scrollback, mouse reporting (other than wheel notches), clipboard, and local-process actions rather than implying local emulator features automatically work remotely. iPad, Mac, and visionOS windows do not expand the one-active-roaming-terminal-per-client scope; a host session still has one writer across all platforms. The watch acquires no writer lease. Capability metadata must also gate SFTP/file access, semantic text input, and companion-only behavior.
 
 #### A.4.2 Export semantic screen data, not memory layout
 
@@ -1094,7 +1094,7 @@ Headless operation must not construct a native view or require a Metal device. T
 
 ### A.6 Platform and packaging decision
 
-**All requested Apple product profiles are in scope, each at a 27.0 deployment minimum.** Full clients: iOS/iPadOS, native macOS, Mac Catalyst, and visionOS. tvOS is an SSH/roaming terminal client without SFTP. watchOS is a read-only iPhone companion, not a direct terminal. §§2.1–2.4 define the authoritative support and validation matrix.
+**All requested Apple product profiles are in scope, each at a 27.0 deployment minimum.** Full clients: iOS/iPadOS, native macOS, and visionOS. tvOS is an SSH/roaming terminal client without SFTP. watchOS is a read-only iPhone companion, not a direct terminal. §§2.1–2.4 define the authoritative support and validation matrix.
 
 **Linux and Windows clients are deferred for now.** No portable socket backend, alternative non-Apple renderer, CLI client, CI destination, or packaging task is required for them. Platform-neutral data structures are permitted but do not imply a non-Apple deliverable. Earlier OS versions remain unsupported, and future major OS releases require explicit validation.
 
@@ -1104,7 +1104,7 @@ Use Swift 6.4 in Swift 6 language mode. Platform-neutral model packages may decl
 
 ```swift
 platforms: [
-    .iOS("27.0"), .macOS("27.0"), .macCatalyst("27.0"),
+    .iOS("27.0"), .macOS("27.0"),
     .visionOS("27.0"), .tvOS("27.0"), .watchOS("27.0"),
 ],
 swiftLanguageModes: [.v6]
@@ -1121,12 +1121,12 @@ Separate reusable model/input/snapshot code from platform-specific views or proc
 | Target | Required integration |
 |---|---|
 | iOS/iPadOS | Existing mobile frontend plus external SSH/RST backends, document access, touch/hardware keyboard, and lifecycle recovery |
-| Mac Catalyst | Adapt the UIKit frontend for desktop menus, shortcuts, pointer/window behavior, document access, entitlement checks, and Mac sleep (IOKit power notifications)/quit handling; no local PTY or embedded launchd agent |
+| macOS (Remote Hosts window) | Host the shared SwiftUI client on the AppKit terminal surface with desktop menus, shortcuts, pointer/window behavior, document access, entitlement checks, and Mac sleep (IOKit power notifications)/window-close/quit handling; no local PTY for remote terminals and no dependence on the local gateway |
 | visionOS | Windowed native frontend sharing rendering/frame logic; validate text/keyboard input, focus, accessibility, resizing, and document access; immersive scenes deferred |
 | tvOS | Focus-first shell/roaming frontend; tested external keyboard/text entry; explicit trust prompts; disable touch-only, clipboard, SFTP, and local-process actions that the profile does not provide |
 | watchOS | Independent SwiftUI status/optional text-preview UI through the paired iPhone; no Swiftty frame import, host credentials, direct networking, or command execution |
 
-For a new native Mac app, extract the reusable AppKit frontend into a library target rather than depending on an executable target as the public embedding API. For an extension of the existing app, retain its target and add backend/profile management there. A Catalyst build is a distinct product destination and does not reuse the macOS-only PTY path by accident.
+For a new native Mac app, extract the reusable AppKit frontend into a library target rather than depending on an executable target as the public embedding API. For an extension of the existing app, retain its target and add backend/profile management there. The repository takes the second route: Swiftty.app's Remote Hosts window, whose remote terminals never reuse the local PTY path.
 
 The watch companion follows the main spec's 16 KiB payload limit, one pending refresh, explicit capture times, stale-state UI, and opt-in preview privacy. Latest-state application context carries only nonsensitive status; preview text uses bounded immediate foreground replies, stays in memory, and is never queued for background delivery. It reads only what the iPhone already observed and does not trigger login or reattachment. No new RST message or host observer API is required. WatchConnectivity's latest-state and reachable-peer modes fit this bounded exchange, but are not a guarantee of live or continuous delivery. [R12]
 
@@ -1134,7 +1134,7 @@ The watch companion follows the main spec's 16 KiB payload limit, one pending re
 
 Keep per-platform input, file-access, and lifecycle adapters instead of assuming identical UIKit behavior. Losing a Mac window's focus is not a disconnect event; sleep, termination, and network loss still need recovery. Mobile/spatial/TV unavailable scenes follow their validated suspension policy. The watch never keeps the phone alive. SFTP applies only to full clients, with the same resume/integrity requirements and platform-specific document access.
 
-The 27.0 baseline does not remove optional-capability or later-27.x availability checks. Before claiming support, pass each destination's build, simulator where applicable, physical hardware, input, trust, snapshot, and lifecycle gates. Test native Mac and Catalyst separately; test visionOS/tvOS and a paired watch/iPhone on physical devices. Record exact runtimes, entitlements, and dependency revisions. Upstream platform declarations and simulator tests alone are not release evidence.
+The 27.0 baseline does not remove optional-capability or later-27.x availability checks. Before claiming support, pass each destination's build, simulator where applicable, physical hardware, input, trust, snapshot, and lifecycle gates. Test the native Mac's local workspaces and its Remote Hosts client separately; test visionOS/tvOS and a paired watch/iPhone on physical devices. Record exact runtimes, entitlements, and dependency revisions. Upstream platform declarations and simulator tests alone are not release evidence.
 
 Application configuration, credentials, lifecycle, SFTP, and RST/1 remain outside SwifttyCore. Keep the integration from expanding into full tssh configuration compatibility or a new SSH server. The macOS helper is the sole server target.
 
@@ -1160,7 +1160,7 @@ Gates apply according to the capability matrix: direct-terminal gates exclude wa
 
 | Gate | Required outcome |
 |---|---|
-| Platform build | Swift 6.4 and applicable 27.0 minimums; distinct iOS/iPadOS, native macOS, Catalyst, visionOS, tvOS, watch companion, and native helper builds/device tests; satisfy A0/§2.4; no Linux/Windows build requirement |
+| Platform build | Swift 6.4 and applicable 27.0 minimums; distinct iOS/iPadOS, native macOS, visionOS, tvOS, watch companion, and native helper builds/device tests; satisfy A0/§2.4; no Linux/Windows build requirement |
 | Plain SSH | Bidirectional shell input/output, correct query replies, resize propagation, clean exit, bounded buffering |
 | Snapshot round-trip | Export/import preserves cells, graphemes, widths, colors, wraps, cursor, and supported attributes |
 | Frame loss | Skip arbitrary intermediate revisions; newest complete snapshot renders correctly with no stale rows |
@@ -1171,19 +1171,19 @@ Gates apply according to the capability matrix: direct-terminal gates exclude wa
 | Safety policy | Remote clipboard/URL actions disabled; malformed and oversized snapshots rejected before rendering |
 | Resource behavior | Blocked network does not exhaust snapshot storage, UI queues, terminal queues, or input bounds |
 | SFTP independence | On full clients only, transfer bytes bypass terminal parsing and interrupted transfer resumes under the original integrity rules; tvOS/watchOS expose no SFTP UI |
-| Platform input and lifecycle | Catalyst desktop handling, visionOS window/focus/input, and tvOS focus/keyboard verified; Mac (Catalyst) focus loss alone does not detach; A17 passes |
+| Platform input and lifecycle | Mac Remote Hosts desktop handling, visionOS window/focus/input, and tvOS focus/keyboard verified; Mac focus loss alone does not detach; A17 passes |
 | Watch companion | Physical paired-device testing, explicit stale/capture-time display, 16 KiB bounds, one pending refresh, opt-in preview, and no credentials/input/login/host attachment; A18 passes |
 | Cross-platform ownership | One host writer across direct-client types; stale epochs cannot inject input; watch refresh acquires no lease; A19 passes |
 
 ### A.10 Minimal delivery order
 
-**First:** establish the Swift 6.4/27.0 build graph and isolated targets for all included Apple profiles. Connect ordinary SSH to the existing iOS/iPadOS and native Mac frontends, then adapt Catalyst, windowed visionOS, and tvOS. Validate keyboard/focus, resize, trust, entitlements, and bounded network adapters. The watch remains a separate non-network-terminal target.
+**First:** establish the Swift 6.4/27.0 build graph and isolated targets for all included Apple profiles. Connect ordinary SSH to the existing iOS/iPadOS and native Mac frontends, then adapt windowed visionOS and tvOS. Validate keyboard/focus, resize, trust, entitlements, and bounded network adapters. The watch remains a separate non-network-terminal target.
 
 **Second:** implement an in-process export/import round-trip and a remote-screen backend. Validate the presentation boundary before adding QUIC.
 
 **Third:** run the server emulator in `rst-host`, add tracked PTY writes and RST/1 attachment, then test actual loss and foreground recovery.
 
-**Fourth:** complete SFTP UI/resume on full clients and the read-only watch/iPhone companion. Pass all per-profile release gates, including physical devices, cross-platform writer ownership, and preview privacy. No Linux/Windows port, new host protocol, or additional terminal engine is required. Staged implementation does not remove Catalyst, visionOS, tvOS, or watchOS from product scope.
+**Fourth:** complete SFTP UI/resume on full clients and the read-only watch/iPhone companion. Pass all per-profile release gates, including physical devices, cross-platform writer ownership, and preview privacy. No Linux/Windows port, new host protocol, or additional terminal engine is required. Staged implementation does not remove the native Mac client, visionOS, tvOS, or watchOS from product scope.
 
 ### A.11 Revision record
 

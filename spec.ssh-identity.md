@@ -35,7 +35,7 @@ Shell's offline queue and sync manager are useful references, but not drop-in co
 
 ### 3.1 Required first release
 
-Full feature support targets iPhone, iPad, Mac Catalyst, and windowed visionOS, retaining the repository's 27.0 deployment minimums and Swift 6.4 toolchain. The existing native Mac application remains the local terminal/host; Mac users manage remote identities through the Catalyst client. [W6–W8]
+Full feature support targets iPhone, iPad, the native Mac app, and windowed visionOS, retaining the repository's 27.0 deployment minimums and Swift 6.4 toolchain. The native Mac application is the local terminal/host; Mac users manage remote identities in its **Window › Remote Hosts** (⌘⇧R) client, whose Keychain and sync depend on how the app is packaged (§10). [W6–W8]
 
 Required capabilities are Ed25519 generation; bounded OpenSSH Ed25519 private-key import, unencrypted or passphrase-protected (§6.4); reusable identities; public-key copy/export; Keychain persistence; device-only or iCloud Keychain storage; profile/public-metadata sync; optional known-host sync; and recovery UI. If Swiftty later exports or backs up a key with passphrase protection, it writes a standard encrypted OpenSSH key with the same `bcrypt_pbkdf` import uses (§6.3); no second password KDF is introduced.
 
@@ -198,7 +198,7 @@ Use `kSecClassGenericPassword` for canonical Ed25519 secret payloads. Service: `
 | This device only | `false` | `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` |
 | iCloud Keychain | `true` | `kSecAttrAccessibleWhenUnlocked` |
 
-Synchronizable items cannot use a `ThisDeviceOnly` accessibility class. Use the data-protection Keychain for any native macOS implementation rather than accidentally targeting its legacy file-based Keychain. Catalyst must be tested as its own destination. [A1–A3]
+Synchronizable items cannot use a `ThisDeviceOnly` accessibility class. Use the data-protection Keychain for any native macOS implementation rather than accidentally targeting its legacy file-based Keychain. The one deliberate exception is the native Mac app packaged without a provisioning profile, which uses the login Keychain for device-only items (§10). [A1–A3]
 
 This release promises unlocked-device protection, not per-use biometric protection. Do not silently remove an authentication requirement to enable sync. Any future biometric/Secure Enclave policy needs a separate compatibility contract and explicit consent; app-level biometric UI must not be described as hardware enforcement on an exportable synced key. [S3]
 
@@ -293,6 +293,13 @@ Swiftty has no installed base, so nothing is migrated. `ConnectionStore` reads o
 
 Access group: `$(AppIdentifierPrefix)dev.chr33s.swiftty`, expanded from one build setting into both entitlements and runtime configuration. Enable CloudKit only for participating direct clients; configure development/production containers and deploy the production schema before TestFlight verification. Missing capability errors must not fall back to plaintext files. Do not add client credential access to SwifttyEngine, SwiftMux services, `swifttyd`, or Watch. [W7, A6]
 
+**Native Mac app (Developer ID, unsandboxed).** On macOS the data-protection Keychain needs a `keychain-access-groups` entitlement, which only a provisioning profile grants; without one every call fails with `errSecMissingEntitlement`. `Scripts/package-swiftmux.sh` therefore has two configurations:
+
+- **With `SWIFTTY_PROVISIONING_PROFILE`** (a Developer ID profile for `com.chr33s.swiftty` with Keychain Sharing): the app is signed with `com.apple.application-identifier`, `com.apple.developer.team-identifier` and `keychain-access-groups` = `<TEAM>.dev.chr33s.swiftty`, the iOS app's group (`SWIFTTY_TEAM_ID`, default the profile's `TeamIdentifier`), and Info.plist `SwifttyKeychainAccessGroup`; it uses the data-protection Keychain (`KeychainBackend.dataProtection`) as iOS does, iCloud Keychain storage included. With `SWIFTTY_CLOUDKIT_CONTAINER` as well (for example `iCloud.dev.chr33s.swiftty`, the iOS container, provisioned in the profile), it adds `com.apple.developer.icloud-container-identifiers`, `com.apple.developer.icloud-services` = `[CloudKit]`, `com.apple.developer.icloud-container-environment` = `Production` and Info.plist `SwifttyCloudKitContainer`, and CloudKit sync (§8) is available.
+- **Without a profile:** a deliberate deviation from §7.1's data-protection rule. Device-only identities, Secure Enclave handles and saved passwords are kept in the file-based login Keychain (`KeychainBackend.file`), readable by the app's code signature; the iCloud Keychain policy reports a missing entitlement, and `CloudKitConnectionDatabase.configured()` returns nil, so nothing syncs. This is still the Keychain, not a plaintext file.
+
+Data from the removed sandboxed Mac Catalyst client (`~/Library/Containers/dev.chr33s.swiftty`) is not migrated (§9); the native app keeps its client state in `~/Library/Application Support/Swiftty`, and CloudKit sync, when configured, restores synced hosts and identity metadata.
+
 **P1 — Local identity foundation:** stable IDs, explicit creation/import, read-only resolution, device-only Keychain tests. Ship no sync promises.
 
 **P2 — Key management UI and import:** identity picker, public export, deletion references, unencrypted and passphrase-protected OpenSSH import fixtures (§6.4), and explicit rejection of unsupported ciphers and KDFs. If passphrase-protected export is added, it writes encrypted `openssh-key-v1` files as §6.3 requires.
@@ -328,7 +335,7 @@ All checks are pending. No builds, device tests, cloud provisioning, or implemen
 | SYN-06 | A stale offline device cannot resurrect a tombstoned identity/profile; sync disabling does not silently delete cloud secrets. |
 | SYN-07 | Account switch during fetch, send, import publication, or withdrawal cannot commit or upload old-account work into the new account. |
 | SYN-08 | Withdrawal preserves a verified local copy, retries failed synchronized deletion, and never claims server-side revocation or immediate remote erasure. |
-| PLAT-01 | Build all existing targets; run full feature checks on physical iPhone/iPad, Mac Catalyst, and visionOS with exact OS, SDK, team, entitlement, and dependency versions recorded. |
+| PLAT-01 | Build all existing targets; run full feature checks on physical iPhone/iPad, the native Mac app (with and without a provisioning profile), and visionOS with exact OS, SDK, team, entitlement, and dependency versions recorded. |
 | PLAT-02 | tvOS retains local login without import/sync controls; Watch and host services gain no credential access or cloud dependencies. |
 | REL-01 | Production CloudKit schema and signed TestFlight-to-TestFlight cross-device behavior pass; simulator-only results cannot satisfy sync release gates. |
 

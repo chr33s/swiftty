@@ -1,14 +1,14 @@
 import Foundation
 import SwifttyCore
 
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+#if canImport(AppKit)
 import AppKit
 #elseif canImport(UIKit)
 import UIKit
 #endif
 
 /// Terminal font, appearance, cursor, and selection preferences for the
-/// roaming client apps (iOS, iPadOS, visionOS, tvOS, Catalyst).
+/// roaming client apps (iOS, iPadOS, visionOS, tvOS, the Mac app).
 /// Non-sensitive; stored per device in `UserDefaults`.
 public struct TerminalDisplaySettings: Hashable, Sendable, Codable {
   public enum Cursor: String, CaseIterable, Identifiable, Hashable, Sendable,
@@ -150,7 +150,7 @@ public struct TerminalDisplaySettings: Hashable, Sendable, Codable {
 
   /// Installed fixed-pitch font families suitable for terminal rendering.
   public static func availableMonospaceFontFamilies() -> [String] {
-    #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+    #if canImport(AppKit)
     let manager = NSFontManager.shared
     return manager.availableFontFamilies
       .filter { family in

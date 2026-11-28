@@ -134,7 +134,7 @@ class AppUICleanupTests(unittest.TestCase):
         self.leases = OwnedToolLeases(self.directory)
         self.addCleanup(self.leases.close)
 
-    def prepare(self, destination="platform=macOS,variant=Mac Catalyst", arguments=()):
+    def prepare(self, destination="platform=iOS Simulator,id=fixture", arguments=()):
         self.leases.stop_pending()
         for name in ["calls.jsonl", "stop.count", "source.resumed", "generated.yml",
                      "advertise.ready", "advertise.stopped", "xcodebuild.ready",
@@ -146,7 +146,7 @@ class AppUICleanupTests(unittest.TestCase):
         argv = [] if destination is None else [destination, *arguments]
         return ["/bin/sh", str(self.script), *argv]
 
-    def invoke(self, destination="platform=macOS,variant=Mac Catalyst", arguments=(), **settings):
+    def invoke(self, destination="platform=iOS Simulator,id=fixture", arguments=(), **settings):
         return subprocess.run(self.prepare(destination, arguments),
                               env={**self.environment, **settings, **self.leases.begin_run()},
                               capture_output=True, text=True, timeout=15)
@@ -263,7 +263,6 @@ class AppUICleanupTests(unittest.TestCase):
 
     def test_destination_and_xcodebuild_arguments_are_preserved(self):
         destinations = [
-            ("platform=macOS,variant=Mac Catalyst", "CatalystClient"),
             ("platform=iOS Simulator,id=fixture", "MobileClient"),
             ("platform=iOS,id=fixture", "MobileClient"),
         ]
@@ -279,7 +278,9 @@ class AppUICleanupTests(unittest.TestCase):
                 self.assertIn("  " + app + ":", (self.directory / "generated.yml").read_text())
 
     def test_argument_errors_do_not_start_resources(self):
-        for destination in [None, "platform=unsupported", ""]:
+        # The Catalyst client is gone: the Mac's client is the native app.
+        for destination in [None, "platform=unsupported", "",
+                            "platform=macOS,variant=Mac Catalyst"]:
             with self.subTest(destination=destination):
                 result = self.invoke(destination)
                 self.assertEqual(result.returncode, 2, result.stderr)

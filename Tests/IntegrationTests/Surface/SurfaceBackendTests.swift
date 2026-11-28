@@ -255,7 +255,7 @@ struct SSHStreamBackendTests {
   }
 }
 
-#if os(macOS) && !targetEnvironment(macCatalyst)
+#if os(macOS)
 struct LocalPTYBackendTests {
   @Test
   func `local PTY backend runs a shell with full capabilities`() async throws {

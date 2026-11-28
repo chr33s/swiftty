@@ -131,7 +131,7 @@ private struct ConnectToMacSettingsView: View {
     .hostEditorPresentation(adding: $adding, editing: $editing, model: model)
     .background {
       // A separate presentation anchor from the editor sheets.
-      Color.clear.adaptiveSheet(item: $connecting) { sheet in
+      Color.clear.glassSheet(item: $connecting) { sheet in
         ConnectSheetView(sheet: sheet, connecting: $connecting, model: model)
           .macSheetFrame(width: 480, height: 460)
       }

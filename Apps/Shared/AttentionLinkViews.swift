@@ -92,6 +92,12 @@ final class AttentionRouter {
   }
 }
 
+/// A link from `RoamingAppModel.openAttentionLink`, taken once.
+struct PendingAttentionLink: Equatable {
+  let id = UUID()
+  let url: URL
+}
+
 struct AttentionLinkRouting: ViewModifier {
   let model: RoamingAppModel
   @State
@@ -104,6 +110,12 @@ struct AttentionLinkRouting: ViewModifier {
 
   func body(content: Content) -> some View {
     content.onOpenURL { url in router.open { await $0.open(url) } }
+      // A link the app delegate received; the first root view takes it.
+      .onChange(of: model.pendingAttentionLink, initial: true) { _, link in
+        guard let link else { return }
+        model.pendingAttentionLink = nil
+        router.open { await $0.open(link.url) }
+      }
       .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
         guard let url = activity.webpageURL else { return }
         router.open { await $0.open(url) }
@@ -120,7 +132,7 @@ struct AttentionLinkRouting: ViewModifier {
       }
       // Inbox entries open through the same navigator, in this scene.
       .environment(router)
-      // iPadOS/visionOS/Catalyst: an attention link goes to an existing
+      // iPadOS/visionOS/Mac: an attention link goes to an existing
       // window (this one, when it is frontmost) instead of a new scene;
       // every scene shares the one app model and its single terminal.
       .preferringAttentionEvents()

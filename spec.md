@@ -11,7 +11,7 @@ a small C helper is acceptable when justified.
 | ---------------------- | ---------- | ----------- | -------------------- |
 | macOS                  | required   | required    | AppKit, required     |
 | iOS/iPadOS             | required   | unavailable | UIKit, required      |
-| Mac Catalyst, visionOS | must build | unavailable | UIKit reuse optional |
+| visionOS               | must build | unavailable | UIKit reuse optional |
 
 Scope includes session lifecycle, parsing, terminal state/history, input encoding,
 resize, Unicode/graphemes, snapshots, fonts, rendering and frontend features.

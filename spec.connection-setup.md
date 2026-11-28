@@ -1,16 +1,20 @@
 # Swiftty: Connect to Mac
 
-**Scope:** connecting an iPhone or iPad (`MobileClient`) to the native Swiftty
-Mac app, then choosing a workspace. This document adds a connection and
+**Scope:** connecting an iPhone or iPad (`MobileClient`), or another Mac's
+Swiftty Remote Hosts window, to the native Swiftty Mac app, then choosing a
+workspace. This document adds a connection and
 workspace-selection step. It does not change SMX/2, RST/1, the native window
 model in [spec.md](spec.md) and [spec.multiplexer.md](spec.multiplexer.md),
 or the ownership and lease rules in [spec.inbox.md](spec.inbox.md), which
 remain authoritative where they apply.
 
-Initial product scope is the native Swiftty host app (`Sources/Swiftty`) and
-`MobileClient`. Shared code builds for the other direct clients. Discovery
+Product scope is the native Swiftty host app (`Sources/Swiftty`), `MobileClient`
+and the native app's **Window › Remote Hosts** client (⌘⇧R, the same shared
+`RoamingApp` code). Shared code builds for the other direct clients. Discovery
 and camera scanning are gated by `PlatformProfile.nearbyDiscovery` and
-`PlatformProfile.codeScanning`, which are enabled only on iPhone and iPad.
+`PlatformProfile.codeScanning`. Nearby Macs is enabled on iPhone, iPad and the
+Mac; camera scanning only on iPhone and iPad, so a Mac pairs by Nearby Macs or
+a pasted code.
 Pasting a code (`codeImport`) is available on every direct client except
 tvOS. The watch companion is unchanged.
 
@@ -52,14 +56,15 @@ roaming configuration stay under the existing explicit setup workflow
 (`Scripts/install.sh --roaming`). Saved hosts keep working when the Mac is
 not advertising.
 
-### 1.2 On the iPhone or iPad: Connect to Mac
+### 1.2 On the iPhone, iPad or another Mac: Connect to Mac
 
-**Settings › Connect to Mac** offers these entries:
+**Settings › Connect to Mac** (on a Mac, in the Remote Hosts window's
+Settings) offers these entries:
 
 | Entry | What it does |
 |---|---|
 | Nearby Macs | Browses `_swiftty._tcp` while the sheet is open (§3). Choosing a Mac resolves it to a host name and port. |
-| Scan Mac Code | Starts the camera only in this sheet. A valid code stops the camera; refused camera access offers Paste instead. |
+| Scan Mac Code | iPhone and iPad only; not shown on a Mac. Starts the camera only in this sheet. A valid code stops the camera; refused camera access offers Paste instead. |
 | Paste Mac Code | Decodes a pasted code. The pasteboard is read only through the explicit Paste control. |
 | Enter Address Manually | The existing Add Host form (`HostEditorView`, `HostProfile.validate()`). |
 
@@ -249,7 +254,7 @@ fresh browse, for example after the user returns from Settings.
 | `Apps/project.yml` (all direct clients) | `NSLocalNetworkUsageDescription`: "Find and connect to your Mac to access terminal workspaces on your local network." |
 | `Apps/project.yml` (`MobileClient` only) | `NSCameraUsageDescription`: "Scan the connection code displayed by your Mac." |
 | `Apps/Config/AttentionLinks.plist`, copied by `Scripts/configure-links.sh` | `NSBonjourServices` = `[_swiftty._tcp]`, as a real array. URL schemes and domains are unchanged. |
-| `Scripts/package-swiftmux.sh` (`Swiftty.app`) | `NSLocalNetworkUsageDescription` and the same `NSBonjourServices`. Signing and the optional associated-domains entitlement are unchanged. |
+| `Scripts/package-swiftmux.sh` (`Swiftty.app`) | `NSLocalNetworkUsageDescription` and the same `NSBonjourServices`, covering both advertising and the Remote Hosts window's Nearby Macs browse. No camera declaration. Signing and the optional associated-domains entitlement are unchanged. |
 | Watch | No discovery, camera or new permissions |
 
 No configuration requests `com.apple.developer.networking.multicast`. Manual
@@ -302,6 +307,7 @@ workspace. Connectivity is never tested by sending a create request.
 | Physical, LAN | 2026-10-15, `Scripts/test-app-ui.sh` against real OpenSSH and `swifttyd`: `RoamingAppUITests` on an iPad Pro 12.9" (5th gen) and an iPhone 16 over the LAN (192.168.1.3). `ConnectToMacUITests` on the iPhone 16 covered Nearby Macs against a real `_swiftty._tcp` registration through to the chooser, a pasted code with a matching key and with another key, camera deny then allow, and Local Network denial on a fresh app identity (`RST_UI_BUNDLE_SUFFIX`). |
 | T13 | 2026-10-15, iPhone 16 over Tailscale: SSH and the grant's roaming endpoint both used the VPN IP (100.84.104.15) and then the MagicDNS name (`mbp.tail11b15.ts.net`). Both `RoamingAppUITests` passed each time. The owner accepted these runs as the separately configured VPN/DNS deployment. Bonjour over cellular and NAT traversal are not claimed. |
 | Camera scan | 2026-10-15, iPhone 16: `ConnectToMacUITests.testScanningTheMacPairingCodeOpensConfirmation` (`RST_UI_SCAN=1`). Scan Mac Code scanned this Mac's code as rendered by the panel's `PairingCodeView`. The confirm screen showed `mbp.local`, port 22, account `chr33s`, and both SSH host-key fingerprints (ECDSA `SHA256:Fv7tb7QA…`, ed25519 `SHA256:KR7Jr73/…`). Connect stayed disabled until the source was confirmed, and no password prompt appeared. |
+| Mac client | Not yet recorded: the Remote Hosts window's Nearby Macs and pasted-code flows have no UI-test run (macOS UI tests for the native app are not yet available). |
 | Panel | `ConnectDeviceTests`: the panel's QR, rendered to pixels and scanned with CoreImage, decodes to the exported descriptor. A real `DNSServiceRegister` resolves with `dns-sd -L` to the chosen port and TXT, and is withdrawn on stop. |
 
 Excluded: another native window unification, renderer parity rewrites, a
