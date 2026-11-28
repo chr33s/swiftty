@@ -53,11 +53,27 @@ struct GatewayGraphTests {
     #expect(graph?.panes.count == 1)
     #expect(graph?.attachmentRole == nil)
     _ = try await writer.execute(.endWorkspace(.id(workspace)))
-    guard
-      case .workspaceGraph(nil) = try await observer.nextEvent(
-        timeout: .seconds(2)
-      )
-    else { throw MuxError(.invalidRequest, "graph removal was not observed") }
+    // The shell's program report (250 ms after its prompt) is graph state
+    // too: when it took the credit first, the removal coalesces into the
+    // rearm snapshot that follows instead of its own event.
+    var removed = false
+    for _ in 0 ..< 4 where !removed {
+      guard
+        case let .workspaceGraph(event) = try await observer.nextEvent(
+          timeout: .seconds(2)
+        )
+      else { throw MuxError(.invalidRequest, "missing graph notification") }
+      if event == nil {
+        removed = true
+      } else if case .workspaceGraph(nil) = try await observer.execute(
+        .observeWorkspaceGraph(true)
+      ) {
+        removed = true
+      }
+    }
+    guard removed else {
+      throw MuxError(.invalidRequest, "graph removal was not observed")
+    }
     _ = try await observer.execute(.observeWorkspaceGraph(false))
     await observer.close()
     await writer.close()
