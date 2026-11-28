@@ -8,8 +8,8 @@ import TerminalHost
 /// `swifttyd`: the fixed, no-PTY SSH bootstrap helper (spec.inbox.md §1–2).
 /// sshd runs it as the authenticated user; it relays one bounded request
 /// envelope to the SwiftMux service's control socket and prints the
-/// response. It owns no sessions: the SwiftMux service (`swiftmux-agent`,
-/// started with a roaming configuration) is the only PTY owner.
+/// response. It owns no sessions: the durable SwiftMux gateway serves roaming
+/// and its guardian owns every PTY.
 /// Diagnostics go to stderr only; stdout carries exactly one envelope.
 enum SwifttydCommand {
   static let usage = """

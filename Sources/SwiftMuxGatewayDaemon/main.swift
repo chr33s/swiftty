@@ -6,8 +6,8 @@ import SwiftMuxGatewayRoaming
 import SwiftMuxGuardian
 import TerminalHost
 
-// This is a separate native control service, not a replacement registration for
-// the legacy SMX agent. Installation must explicitly choose the durable topology.
+// The durable gateway: native control for local clients and, when configured,
+// roaming for remote ones. Its helper bundle registers its own agent.
 if CommandLine.arguments.count == 2,
   ["register", "unregister", "status"].contains(CommandLine.arguments[1])
 {

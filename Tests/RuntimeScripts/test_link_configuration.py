@@ -162,7 +162,7 @@ class LinkConfigurationTests(unittest.TestCase):
         tools.mkdir()
         products = self.root / "products"
         products.mkdir()
-        for name in ["swiftty", "swiftmux-agent", "swmux-launcher", "swmux"]:
+        for name in ["swiftty", "swmux-launcher", "swmux"]:
             (products / name).write_text("owned fixture executable\n")
         for target in ["SwifttyCore", "Swiftty", "MuxNavigation"]:
             resources = products / f"swiftty_{target}.bundle"

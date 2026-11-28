@@ -95,22 +95,12 @@ struct WorkspaceServiceStartupTests {
   }
 
   @Test
-  func `connection failures become recoverable service errors`() async {
-    for error in [
-      MuxError(.incompatibleVersion, "SMX/2"), MuxError(.connectionLost),
-    ] {
-      await #expect(throws: MuxUnavailable.self) {
-        _ = try await MuxWorkspaceController.connect { throw error }
-      }
-    }
-    // Alerts show the service's message, not a bridged error number.
+  func `alerts show the service's message`() {
+    // Not a bridged error number.
     #expect(
       MuxError(.invalidRequest, "decode").localizedDescription
         == "invalidRequest: decode"
     )
-    await #expect(throws: CancellationError.self) {
-      _ = try await MuxWorkspaceController.connect { throw CancellationError() }
-    }
   }
 }
 

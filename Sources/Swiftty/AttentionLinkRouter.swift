@@ -6,8 +6,10 @@ import SwifttyCore
 
 /// Routes `swiftty://attention/open?ref=…` (and configured Universal
 /// Links) into the attention navigator and renders its states as alerts
-/// (spec.inbox.md §4). The native app has one host: this Mac's
-/// SwiftMux service over local XPC.
+/// (spec.inbox.md §4). The native app has one host, this Mac; the
+/// navigator's connector reaches its SwiftMux service. The durable gateway
+/// does not resolve attention references yet, so the app declines links
+/// (AppDelegate) and only tests drive this router.
 @MainActor
 final class AttentionLinkRouter {
   /// This Mac as a navigation host. Its ID is per-install, so links made
@@ -23,26 +25,6 @@ final class AttentionLinkRouter {
   private var shown: AttentionNavigationState?
   private var requestID = UUID()
   private var startTask: Task<Void, Never>?
-
-  /// `reveal` opens the workspace window (explicitly taking over when
-  /// given a lease generation) and activates the pane.
-  convenience init(
-    ownsWorkspace: @escaping @MainActor (WorkspaceID) -> Bool,
-    reveal:
-      @escaping @MainActor @Sendable (PaneTarget, UInt64?) async throws -> Void
-  ) {
-    let opener = Opener(reveal: reveal)
-    let navigator = AttentionNavigator(
-      configuration: AttentionLinkConfiguration(
-        infoDictionary: Bundle.main.infoDictionary
-      ),
-      hosts: StaticHostDirectory([Self.thisMac]),
-      connector: SMXAttentionConnector(opener: opener) {
-        try await MuxWorkspaceController.connect()
-      }
-    )
-    self.init(navigator: navigator, ownsWorkspace: ownsWorkspace)
-  }
 
   init(
     navigator: AttentionNavigator,
@@ -267,6 +249,7 @@ final class AttentionLinkRouter {
     return id
   }
 
+  /// Activates a pane by revealing its window (`AttentionPaneOpener`).
   struct Opener: AttentionPaneOpener {
     let reveal: @MainActor @Sendable (PaneTarget, UInt64?) async throws -> Void
 

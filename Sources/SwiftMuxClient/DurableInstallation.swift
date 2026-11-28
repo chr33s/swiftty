@@ -10,17 +10,6 @@ public protocol DurableAgent: Sendable {
   func unregister() async throws
 }
 
-/// Today's monolithic agent, during the one-time transition.
-public protocol LegacyMux: Sendable {
-  /// Live workspaces, including retained screens.
-  func workspaceCount() async throws -> Int
-  /// Ends every workspace with normal bounded termination.
-  func endAll() async throws
-  func unregister() async throws
-  /// Restores the agent when the transition fails before completing.
-  func register() async throws
-}
-
 /// The running durable topology, as the gateway reports it.
 public protocol DurableStatus: Sendable {
   /// Nil while the gateway is unreachable.
@@ -40,9 +29,9 @@ extension DurableStatus {
 /// never session authority (spec.durability.md §9).
 public struct DurableInstallationRecord: Codable, Sendable, Equatable {
   public enum Phase: String, Codable, Sendable {
-    /// Leaving the monolithic agent: it is unregistered, durable agents
-    /// are not yet verified.
-    case transitioning
+    /// First install: the durable agents are registered but not yet
+    /// verified.
+    case installing
     case installed
     /// Guardian maintenance or uninstall in progress.
     case maintaining
@@ -63,10 +52,10 @@ public struct DurableInstallationRecord: Codable, Sendable, Equatable {
   }
 }
 
-/// Initial adoption, guardian maintenance, uninstall and reboot reporting
+/// First install, guardian maintenance, uninstall and reboot reporting
 /// (spec.durability.md §9, UA8). Every disruptive step sits behind the
-/// empty-state barrier and an explicit End confirmation; nothing adopts a
-/// live shell, and nothing claims sessions survived a guardian restart.
+/// empty-state barrier and an explicit End confirmation, and nothing claims
+/// sessions survived a guardian restart.
 public actor DurableInstallation {
   public enum Outcome: Sendable, Equatable {
     case installed(guardian: UUID)
@@ -85,7 +74,7 @@ public actor DurableInstallation {
     case sessionsEnded(previous: UUID?, guardian: UUID)
     /// The gateway is unreachable; no local shell is started instead.
     case unavailable
-    /// A transition or maintenance did not finish.
+    /// A first install or maintenance did not finish.
     case interrupted(DurableInstallationRecord.Phase)
   }
 
@@ -116,37 +105,22 @@ public actor DurableInstallation {
     self.poll = poll
   }
 
-  // MARK: Initial adoption
+  // MARK: First install
 
-  /// The one-time move from the monolithic agent. Its shells are never
-  /// adopted: they end (after confirmation) before it is unregistered.
-  public func adopt(
-    from legacy: any LegacyMux,
-    confirm: Confirm
-  ) async throws -> Outcome {
+  /// Registers the guardian, then the gateway, and records the verified
+  /// incarnation. A failed first install leaves nothing registered.
+  public func install() async throws -> Outcome {
     if let current = try load(), current.phase == .installed {
       throw MuxError(.invalidRequest, "the durable topology is installed")
     }
-    let live = try await legacy.workspaceCount()
-    if live > 0 {
-      guard await confirm(live) else { return .declined(workspaces: live) }
-      try await legacy.endAll()
-      try await waitUntil("legacy sessions to end") {
-        try await legacy.workspaceCount() == 0
-      }
-    }
-    try save(.init(phase: .transitioning, guardianIncarnation: nil))
-    try await legacy.unregister()
+    try save(.init(phase: .installing, guardianIncarnation: nil))
     do {
       let incarnation = try await start()
       try save(.init(phase: .installed, guardianIncarnation: incarnation))
       return .installed(guardian: incarnation)
     } catch {
-      // Not yet durable: both new agents are empty, so restore the old
-      // one rather than leave the user with no terminal service.
       try? await gateway.unregister()
       try? await guardian.unregister()
-      try await legacy.register()
       remove()
       throw error
     }
@@ -195,8 +169,7 @@ public actor DurableInstallation {
     }
   }
 
-  /// Removes the durable agents behind the same barrier. The monolithic
-  /// agent is not reinstated.
+  /// Removes the durable agents behind the same barrier.
   public func uninstall(confirm: Confirm) async throws -> Outcome {
     guard let current = try await barrier(confirm: confirm) else {
       return .declined(workspaces: try await liveCount())

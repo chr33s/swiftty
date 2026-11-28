@@ -252,7 +252,9 @@ public final class RoamingHost: Sendable {
       // Retried at the next check; until then roaming attaches fail and
       // clients keep retrying.
       FileHandle.standardError.write(
-        Data("swiftmux-agent: QUIC certificate renewal failed: \(error)\n".utf8)
+        Data(
+          "swiftmux-gateway: QUIC certificate renewal failed: \(error)\n".utf8
+        )
       )
       return false
     }

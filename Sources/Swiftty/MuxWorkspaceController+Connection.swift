@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 import SwiftMuxClient
 import SwiftMuxProtocol
 import SwifttyCore
@@ -43,16 +42,15 @@ extension MuxWorkspaceController {
     return window
   }
 
-  /// Attaches to `selector` (creating a workspace when nil) in a new window.
-  /// With `expectedLease`, takes it over from its current holder; callers
-  /// pass it only after the user confirmed.
+  /// Attaches to `selector` (creating a workspace when nil) in a new window
+  /// on the connection `createConnection` makes (a gateway route, or an
+  /// in-process service in tests). With `expectedLease`, takes it over from
+  /// its current holder; callers pass it only after the user confirmed.
   static func open(
     _ selector: WorkspaceSelector?,
     configuration: Configuration,
     takeover expectedLease: UInt64? = nil,
-    createConnection: @MainActor () async throws -> MuxConnection = {
-      try await connect()
-    },
+    createConnection: @MainActor () async throws -> MuxConnection,
     beforeReturnForTesting: (
       @MainActor (MuxWorkspaceController) async -> Void
     )? = nil,
@@ -73,8 +71,8 @@ extension MuxWorkspaceController {
     }
   }
 
-  /// Explicit durable topology. Never registers or connects to the legacy agent,
-  /// and never creates a workspace as a side effect of a failed route selection.
+  /// Through the durable gateway. Never creates a workspace as a side effect
+  /// of a failed route selection.
   static func open(
     _ selector: WorkspaceSelector,
     configuration: Configuration,
@@ -129,86 +127,6 @@ extension MuxWorkspaceController {
     return controller
   }
 
-  // MARK: Service connection
-
-  enum ServiceState: Equatable {
-    case available
-    case requiresApproval
-    case unavailable(String)
-  }
-
-  /// Registers the bundled agent when running from an app bundle and
-  /// reports its state; never starts a second service on its own.
-  static func ensureAgent() -> ServiceState {
-    guard Bundle.main.bundleURL.pathExtension == "app" else {
-      return .available
-    }
-    let service = SMAppService.agent(plistName: SMX.agentPlistName)
-    switch service.status {
-    case .enabled: return .available
-    case .requiresApproval: return .requiresApproval
-    case .notFound:
-      return .unavailable(
-        "The SwiftMux helper is missing from this app bundle."
-      )
-    case .notRegistered:
-      do {
-        try service.register()
-        return service.status == .requiresApproval
-          ? .requiresApproval : .available
-      } catch {
-        return .unavailable(
-          "Registering the SwiftMux helper failed: \(error.localizedDescription)"
-        )
-      }
-    @unknown default: return .unavailable("Unknown SwiftMux helper state.")
-    }
-  }
-
-  static func connect(
-    createConnection: @MainActor () async throws -> MuxConnection = {
-      try await MuxConnection.connect(
-        frontend: .native,
-        capabilities: MuxWorkspaceController.clientCapabilities
-      )
-    }
-  ) async throws -> MuxConnection {
-    try Task.checkCancellation()
-    switch ensureAgent() {
-    case .available: break
-    case .requiresApproval:
-      SMAppService.openSystemSettingsLoginItems()
-      throw MuxUnavailable(
-        message:
-          "Allow the SwiftMux helper in System Settings › Login Items. It keeps terminals running after Swiftty closes.",
-      )
-    case let .unavailable(reason): throw MuxUnavailable(message: reason)
-    }
-    do { return try await createConnection() } catch is CancellationError {
-      throw CancellationError()
-    } catch let error as MuxError where error.code == .incompatibleVersion {
-      // Preserve the running service and its sessions.
-      throw MuxUnavailable(
-        message: "The running SwiftMux service is a different version "
-          + "(\(error.message)). Its sessions are kept: reopen the Swiftty "
-          + "version that started it, or restart the service to use this "
-          + "one (its sessions end) with `swiftty --swiftmux-agent "
-          + "unregister` and reopen Swiftty.",
-      )
-    } catch {
-      // A bundled agent registered under another signing team is killed
-      // at launch (launch constraint) until it is registered again.
-      let remedy =
-        Bundle.main.bundleURL.pathExtension == "app"
-        ? "If Swiftty was re-signed, reinstall it with Scripts/install.sh "
-          + "or run `swiftty --swiftmux-agent unregister`, then reopen Swiftty."
-        : "Install it with `swmux agent install`."
-      throw MuxUnavailable(
-        message: "SwiftMux service unavailable (\(error)). \(remedy)",
-      )
-    }
-  }
-
   static func listing(
     gateway: MuxGatewayConnection
   ) async throws -> WorkspaceListing {
@@ -225,18 +143,15 @@ extension MuxWorkspaceController {
 
   /// Workspaces known to the service (no lease needed).
   static func listWorkspaces(
-    createConnection: @MainActor () async throws -> MuxConnection = {
-      try await connect()
-    }
+    createConnection: @MainActor () async throws -> MuxConnection
   ) async throws -> [WorkspaceSummary] {
     try await listing(createConnection: createConnection).workspaces
   }
 
-  /// Workspaces known to the service, with the instance they belong to.
+  /// Workspaces known to one service connection, with the instance they
+  /// belong to.
   static func listing(
-    createConnection: @MainActor () async throws -> MuxConnection = {
-      try await connect()
-    }
+    createConnection: @MainActor () async throws -> MuxConnection
   ) async throws -> WorkspaceListing {
     let connection = try await createConnection()
     do {

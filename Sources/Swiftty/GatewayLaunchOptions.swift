@@ -1,7 +1,9 @@
 import SwiftMuxProtocol
 
-/// Explicit topology selection. Reject mixtures before any legacy registration
-/// command can execute. Normal macOS launch arguments keep their existing path.
+/// `--gateway-service NAME`: connect to another durable gateway than the
+/// installed one (tests, qualification fixtures). It stands alone, so it never
+/// combines with an installer command. Normal macOS launch arguments keep the
+/// installed gateway.
 struct GatewayLaunchOptions {
   static func service(arguments: [String]) throws -> String? {
     guard arguments.contains("--gateway-service") else { return nil }

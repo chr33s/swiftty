@@ -60,7 +60,9 @@ policy, and ordinary SSH/SFTP does not require roaming.
 | Roaming workspace | Same agent-side runtime; validated RST snapshots | Outlives network attachment within service retention guarantees |
 | Confined execution ([spec.shell.md §11](spec.shell.md#11-confined-execution-an-execution-context-with-swsh-as-its-runner)) | Confined pane PTY or headless `swsh` runner inside a per-context Linux VM | Bounded by execution-service lease and grant |
 
-`swiftmux-agent` remains the single persistent workspace/PTY authority. Local
+The durable SwiftMux topology ([spec.durability.md](spec.durability.md): a
+guardian that owns every PTY, per-workspace workers and the gateway) is the
+single persistent workspace/PTY authority. Local
 SMX and roaming RST address the same workspaces and leases. Confined execution
 is a proposed design, not an implemented path: `SwifttyExec` holds the protocol
 and admission only, `SwshAgent` is its sole importer, and no process hosts the

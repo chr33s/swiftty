@@ -12,7 +12,9 @@ specification.
 
 ## 1. Runtime ownership
 
-The persistent `swiftmux-agent` service owns one JavaScriptCore runtime. It
+A SwiftMux service (`MuxService`) given a JavaScript directory owns one
+JavaScriptCore runtime. Durable workers are not given one yet, so the installed
+topology does not load `config.js`. The runtime
 loads `config.js` once, before its first pane starts, and supplies automation
 filters and events to its pane runtimes. Closing or reopening a native window
 does not reload the script. Applying configuration changes requires restarting
@@ -33,7 +35,7 @@ script code and `finally` blocks do not run. The limit uses JavaScriptCore's
 `JSContextGroupSetExecutionTimeLimit`, which is not public API; it is resolved
 at run time and `JavaScriptRuntimeTests.runawayScriptsAreTerminated` fails if
 an OS release removes it. `SwifttyJS` is linked only by the native macOS app and
-`swiftmux-agent`, which are distributed with Developer ID and notarized, not
+the SwiftMux worker, which are distributed with Developer ID and notarized, not
 through the App Store; the App Store clients (`RoamingApp`) must not link it.
 
 The native client provisions editor assets at launch and subscribes to automation

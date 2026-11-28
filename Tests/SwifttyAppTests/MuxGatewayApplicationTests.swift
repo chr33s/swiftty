@@ -12,7 +12,7 @@ import Testing
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct MuxGatewayApplicationTests {
   @Test
-  func gatewayLaunchOptionsCannotInvokeLegacyRegistration() throws {
+  func gatewayLaunchOptionsAcceptOneServiceName() throws {
     #expect(try GatewayLaunchOptions.service(arguments: []) == nil)
     #expect(
       try GatewayLaunchOptions.service(arguments: [
@@ -23,8 +23,8 @@ struct MuxGatewayApplicationTests {
       ["--gateway-service"], ["--gateway-service", ""],
       ["--gateway-service", "bad/service"],
       ["--gateway-service", "test.gateway", "--gateway-service", "other"],
-      ["--swiftmux-agent", "unregister", "--gateway-service", "test.gateway"],
-      ["--gateway-service", "test.gateway", "--swiftmux-agent", "register"],
+      ["--durable-sessions", "status", "--gateway-service", "test.gateway"],
+      ["--gateway-service", "test.gateway", "--durable-sessions", "status"],
     ] {
       #expect(throws: MuxError.self) {
         try GatewayLaunchOptions.service(arguments: arguments)

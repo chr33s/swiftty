@@ -22,10 +22,8 @@ func gatewayCommand(service: String) async -> Never {
       .options
   case "saved": await savedCommand(service: service)
   default:
-    fail(
-      "\(command) is not supported by the gateway control protocol",
-      code: 64
-    )
+    FileHandle.standardError.write(Data(usage.utf8))
+    exit(64)
   }
   if ["attach", "a", ""].contains(command)
     || (["new", "restore"].contains(command) && options["-d"] == nil)

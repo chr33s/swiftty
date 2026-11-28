@@ -94,7 +94,7 @@ extension PaneProcess {
   ) { resize(columns: columns, rows: rows, completion: completion) }
 }
 
-/// Local process owner used by the existing monolithic service. The guardian
+/// Local process owner of an in-process service (tests, benchmarks). The guardian
 /// remains the sole byte-writer owner; the runtime sees actual admissions and
 /// credit releases, never a snapshot of mutable writer counters.
 extension GuardianPTY: PaneProcess {

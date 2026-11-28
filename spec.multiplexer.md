@@ -74,6 +74,8 @@ The inspected tmux baseline is tag 3.8 at `7f2a35ad3321f9ba57a1062ca73b1f3ff26ac
 
 ### One service activation model
 
+*Superseded by [spec.durability.md](spec.durability.md) §9 and §13.79: the single LaunchAgent described here (`swiftmux-agent`) has been removed. The app carries separately signed guardian and gateway helpers, each registering its own agent through `SMAppService`, and clients connect to the gateway's native control service; per-workspace workers speak SMX/2. The original design follows for reference.*
+
 For this Swiftty-only package, the proposed distribution is a Swiftty app containing an unprivileged SwiftMux LaunchAgent and the optional `swmux` client. Register the agent through `SMAppService`; expose one local Mach/XPC endpoint. Both the terminal client and later native views connect to it. This brings helper packaging into the first phase but avoids a second startup mechanism or a later transport migration. [S2], [S3]
 
 Run the agent directly under launchd; it does not self-fork, call `setsid` or perform a second daemonization sequence. Only a fresh PTY launcher establishes a terminal session for its shell. Use an on-demand job without unconditional restart or memory-pressure exit policy for active terminal sessions. The service stays in its event loop while workspaces, retained exit screens, interactive attachments, pending launches or teardowns exist. It may exit only at an ordered empty-state barrier. App disconnection alone is not that barrier. Respect launchd's launch-throttling behavior when choosing an empty-service idle delay. [S4]

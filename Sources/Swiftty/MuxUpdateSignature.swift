@@ -14,9 +14,7 @@ extension MuxUpdateBundle {
 
   /// Executables in Contents/MacOS that are signed separately, as
   /// `<identifier>.<name>` (Scripts/package-swiftmux.sh).
-  static let nestedExecutables = [
-    "swiftmux-agent", "swmux-launcher", "swmux", "swsh",
-  ]
+  static let nestedExecutables = ["swmux-launcher", "swmux", "swsh"]
 
   /// Checks `staged` against the running app's own signer. `notarized`
   /// also requires a notarization ticket (downloaded releases; stapled, so

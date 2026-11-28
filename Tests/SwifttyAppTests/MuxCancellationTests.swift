@@ -9,6 +9,14 @@ import Synchronization
 import Testing
 import TestSupport
 
+/// A gateway the test replaces with injected listing and open callbacks.
+@MainActor
+private func unusedGateway() -> MuxGatewayApplication {
+  MuxGatewayApplication(connect: {
+    throw MuxError(.connectionLost, "no gateway in this test")
+  })
+}
+
 extension MuxNativeTests {
   @Test
   func repeatedNewWorkspaceActionsShareOnePendingOpen() async throws {
@@ -18,6 +26,7 @@ extension MuxNativeTests {
     var reports = 0
     weak var reentrantDelegate: AppDelegate?
     let delegate = AppDelegate(
+      gatewayApplication: unusedGateway(),
       openMuxWorkspace: { _, _, _ in
         opens += 1
         for await _ in gate.stream { break }
@@ -51,6 +60,7 @@ extension MuxNativeTests {
     var reports = 0
     weak var reentrantDelegate: AppDelegate?
     let delegate = AppDelegate(
+      gatewayApplication: unusedGateway(),
       listMuxWorkspaces: {
         queries += 1
         for await _ in gate.stream { break }
@@ -75,15 +85,6 @@ extension MuxNativeTests {
     try #require(await until { reports > 1 })
     #expect(queries == 2)
     #expect(reports == 2)
-  }
-
-  @Test
-  func canceledServiceConnectPreservesCancellationError() async throws {
-    await #expect(throws: CancellationError.self) {
-      try await MuxWorkspaceController.connect(createConnection: {
-        throw CancellationError()
-      })
-    }
   }
 
   @Test(.enabled(if: hasMetal))

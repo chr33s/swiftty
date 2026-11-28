@@ -1,13 +1,11 @@
 import AppKit
 import Foundation
-import ServiceManagement
 import SwiftMuxClient
 import SwiftMuxGuardian
-import SwiftMuxProtocol
 import Synchronization
 
-// `swiftty --swiftmux-agent register|unregister|status` manages the bundled
-// SwiftMux LaunchAgent without opening windows (packaging checks, scripts).
+// `swiftty --durable-sessions ...` installs and maintains the SwiftMux helpers
+// without opening windows (Scripts/install.sh, maintenance tasks).
 let arguments = CommandLine.arguments
 let gatewayService: String?
 do {
@@ -50,51 +48,11 @@ if arguments.dropFirst().first == "--durable-sessions" {
   done.wait()
   exit(status.withLock { $0 })
 }
-if let i = arguments.firstIndex(of: "--swiftmux-agent") {
-  let service = SMAppService.agent(plistName: SMX.agentPlistName)
-  func describe(_ status: SMAppService.Status) -> String {
-    switch status {
-    case .enabled: "enabled"
-    case .requiresApproval: "requiresApproval"
-    case .notFound: "notFound"
-    case .notRegistered: "notRegistered"
-    @unknown default: "unknown"
-    }
-  }
-  let action = i + 1 < arguments.count ? arguments[i + 1] : "status"
-  do {
-    switch action {
-    case "register": try service.register()
-    case "unregister":
-      try AgentUnregisterWait.run { completion in
-        service.unregister(completionHandler: completion)
-      }
-    case "status": break
-    default:
-      FileHandle.standardError.write(
-        Data(
-          "usage: swiftty --swiftmux-agent register|unregister|status\n".utf8
-        )
-      )
-      exit(64)
-    }
-    print(describe(service.status))
-    exit(0)
-  } catch {
-    print(
-      "\(action) failed: \(error.localizedDescription); status \(describe(service.status))"
-    )
-    exit(1)
-  }
-}
-
 let app = NSApplication.shared
-// Once the durable topology is installed, the app uses its gateway; an
-// explicit `--gateway-service` still wins.
-let selectedGateway =
-  gatewayService
-  ?? (DurableSessions.isInstalled ? DurableSessions.gatewayControl : nil)
-let gatewayApplication = selectedGateway.map { service in
+// The durable gateway is the only SwiftMux topology; `--gateway-service`
+// selects another installation (tests, qualification fixtures).
+@MainActor
+func gatewayApplication(service: String) -> MuxGatewayApplication {
   MuxGatewayApplication(connect: {
     try await MuxGatewayConnection.connect(
       peerRequirement: GuardianPeerSigningPolicy.requirementForCurrentProcess(),
@@ -102,10 +60,14 @@ let gatewayApplication = selectedGateway.map { service in
     )
   })
 }
-let delegate = AppDelegate(gatewayApplication: gatewayApplication)
+let delegate = AppDelegate(
+  gatewayApplication: gatewayApplication(
+    service: gatewayService ?? DurableSessions.gatewayControl
+  )
+)
 app.delegate = delegate
 app.setActivationPolicy(.regular)
-if DurableSessions.isInstalled {
+if gatewayService == nil {
   Task { @MainActor in
     guard let notice = await DurableSessions.startupNotice() else { return }
     let alert = NSAlert()

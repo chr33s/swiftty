@@ -1,7 +1,8 @@
 #!/bin/sh
-# Assembles Swiftty.app with the SwiftMux LaunchAgent, PTY launcher and
-# swmux client, then signs it. SMAppService registers the bundled agent
-# when the app first enables SwiftMux.
+# Assembles Swiftty.app with the durable SwiftMux helpers (guardian, gateway
+# and a worker build), the PTY launcher and the swmux client, then signs it.
+# `swiftty --durable-sessions install` (Scripts/install.sh) copies the helpers
+# out of the app and registers them.
 #
 # usage: Scripts/package-swiftmux.sh [signing-identity] [output-dir]
 #   signing-identity  Developer ID identity, or "-" for ad-hoc (default).
@@ -27,7 +28,6 @@ set -f
 
 identity=${1:--}
 out=${2:-.build/package}
-label=com.chr33s.swiftty.swiftmux
 bundle_id=com.chr33s.swiftty
 version=${SWIFTTY_VERSION:-0.2}
 build=${SWIFTTY_BUILD:-$(date -u +%Y%m%d%H%M%S)}
@@ -59,10 +59,9 @@ bin=$(swift build -c release --show-bin-path)
 
 app="$out/Swiftty.app"
 rm -rf -- "${app:?}"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" \
-  "$app/Contents/Library/LaunchAgents"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-for exe in swiftty swiftmux-agent swmux-launcher swmux swsh; do
+for exe in swiftty swmux-launcher swmux swsh; do
   cp "$bin/$exe" "$app/Contents/MacOS/$exe"
 done
 for bundle in SwifttyCore Swiftty SwifttyJS MuxNavigation; do
@@ -115,30 +114,11 @@ cat > "$app/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Mach-service activation and login startup for configured roaming hosts;
-# no KeepAlive or pressured exit.
-cat > "$app/Contents/Library/LaunchAgents/$label.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>$label</string>
-  <key>BundleProgram</key><string>Contents/MacOS/swiftmux-agent</string>
-  <key>AssociatedBundleIdentifiers</key><array><string>$bundle_id</string></array>
-  <key>MachServices</key><dict><key>$label</key><true/></dict>
-  <key>RunAtLoad</key><true/>
-  <key>ProcessType</key><string>Interactive</string>
-  <key>EnablePressuredExit</key><false/>
-  <key>EnableTransactions</key><false/>
-</dict>
-</plist>
-EOF
-
 # Notarization needs a secure timestamp; ad-hoc signatures cannot have one.
 if [ "$identity" = "-" ]; then timestamp=--timestamp=none; else timestamp=--timestamp; fi
 
 # Sign nested code first, then the app (no --deep).
-for exe in swiftmux-agent swmux-launcher swmux swsh; do
+for exe in swmux-launcher swmux swsh; do
   codesign --force --options runtime "$timestamp" --sign "$identity" \
     --identifier "$bundle_id.$exe" "$app/Contents/MacOS/$exe"
 done
@@ -146,7 +126,7 @@ done
 # guardian and gateway helpers (the gateway also serves roaming clients) and a
 # worker build, each separately signed. The app copies them into the owner's
 # support directory and each registers its own agent
-# (`swiftty --durable-sessions adopt`); nothing here registers.
+# (`swiftty --durable-sessions install`); nothing here registers.
 {
   helpers="$app/Contents/Library/Helpers"
   guardian_label=com.chr33s.swiftty.swiftmux-guardian

@@ -233,11 +233,9 @@ public actor MuxConnection {
     requestTimeoutTimer?.cancel()
   }
 
-  /// Connects to the launchd service and performs the handshake.
+  /// Connects to a launchd Mach service and performs the handshake.
   public static func connect(
-    machService name: String = ProcessInfo.processInfo.environment[
-      "SWMUX_SERVICE"
-    ] ?? SMX.defaultMachService,
+    machService name: String,
     frontend: FrontendKind,
     terminalProfile: String? = nil,
     capabilities: ClientCapabilities = .supported

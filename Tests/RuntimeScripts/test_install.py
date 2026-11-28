@@ -103,8 +103,6 @@ class InstallTests(unittest.TestCase):
         scripts = self.repo / "Scripts"
         scripts.mkdir(parents=True)
         source = (ROOT / "Scripts/install.sh").read_text()
-        source = source.replace('dev_plist="$HOME/Library/LaunchAgents/$label.plist"',
-                                'dev_plist=' + shlex.quote(str(self.root / "absent-dev-agent.plist")))
         # Keep roaming setup and every privileged operation inside the fixture.
         source = source.replace('helper=/usr/local/libexec/swifttyd',
                                 'helper=' + shlex.quote(str(self.root / "libexec/swifttyd")))
@@ -141,7 +139,7 @@ class InstallTests(unittest.TestCase):
     def create_app(self, path, marker):
         executables = path / "Contents/MacOS"
         executables.mkdir(parents=True)
-        for name in ["swiftty", "swiftmux-agent", "swmux-launcher", "swmux", "swsh"]:
+        for name in ["swiftty", "swmux-launcher", "swmux", "swsh"]:
             file = executables / name
             file.write_text(APP.replace("/PYTHON", sys.executable))
             file.chmod(0o700)
@@ -267,7 +265,7 @@ class InstallTests(unittest.TestCase):
                 self.assertNotIn("Traceback", result.stderr)
                 self.assert_prior_app()
         metadata.write_bytes(original)
-        executable = self.built / "Contents/MacOS/swiftmux-agent"
+        executable = self.built / "Contents/MacOS/swmux-launcher"
         executable.chmod(0o600)
         result = self.install()
         self.assertNotEqual(result.returncode, 0, result.stderr)
@@ -463,11 +461,11 @@ class InstallTests(unittest.TestCase):
                                   input="int main(void) { return 0; }\n", text=True,
                                   capture_output=True, timeout=20)
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
-        for name in ["swiftty", "swiftmux-agent", "swmux-launcher", "swmux", "swsh"]:
+        for name in ["swiftty", "swmux-launcher", "swmux", "swsh"]:
             target = self.built / "Contents/MacOS" / name
             shutil.copyfile(executable, target)
             target.chmod(0o700)
-        for name in ["swiftmux-agent", "swmux-launcher", "swmux", "swsh"]:
+        for name in ["swmux-launcher", "swmux", "swsh"]:
             target = self.built / "Contents/MacOS" / name
             signed = subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-",
                                      "--timestamp=none", str(target)], capture_output=True,

@@ -663,8 +663,8 @@ Local hashing and upload staging must observe cancellation before queued executi
 
 ## 11. Swift structure and ownership rules
 
-The provisional `rst-host` helper became the unified `swiftmux-agent`
-service plus the `swifttyd` bootstrap relay ([spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports)).
+The provisional `rst-host` helper became the roaming host of the durable
+SwiftMux gateway plus the `swifttyd` bootstrap relay ([spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports)).
 Other `rst-host` references in this document describe that role.
 
 ```text
@@ -1245,7 +1245,7 @@ Required by §14. Records where the roaming design and its implementation come f
 |---|---|---|
 | Server-authoritative terminal | Winstein & Balakrishnan, *Mosh* paper draft, §§2–3 [S1] | The SwiftMux service keeps the only parser of the PTY output; `TerminalHost` exports its current screen |
 | Synchronising replaceable display state instead of a byte log | [S1] | Complete frames (or deltas against an acknowledged one); missed screens are never replayed |
-| Session survives network changes | [S1] | `swiftmux-agent` owns the PTY; clients reattach to its workspace by session ID |
+| Session survives network changes | [S1] | The SwiftMux guardian owns the PTY; clients reattach to its workspace by session ID |
 | Speculative local echo | [S1] | **Not adopted** in v1 |
 
 No Mosh source, tests, protobuf definitions, packet captures, prediction

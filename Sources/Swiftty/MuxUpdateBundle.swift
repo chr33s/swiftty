@@ -1,8 +1,7 @@
 import Darwin
 import Foundation
-import SwiftMuxProtocol
 
-/// Structural preflight for the packaged app, independent of registration.
+/// Structural preflight for the packaged app and its durable helpers.
 /// Signature trust is `validateSignature` (MuxUpdateSignature.swift); neither
 /// makes the selected files immutable.
 enum MuxUpdateBundle {
@@ -77,9 +76,7 @@ enum MuxUpdateBundle {
           "The selected bundle is not an update for this Swiftty app."
       )
     }
-    for name in [
-      "swiftty", "swiftmux-agent", "swmux-launcher", "swmux", "swsh",
-    ] {
+    for name in ["swiftty", "swmux-launcher", "swmux", "swsh"] {
       let file = source.appendingPathComponent("Contents/MacOS/\(name)")
         .resolvingSymlinksInPath()
       guard file.pathComponents.starts(with: source.pathComponents),
@@ -93,26 +90,34 @@ enum MuxUpdateBundle {
         )
       }
     }
-    let agent = try plist(
-      source.appendingPathComponent(
-        "Contents/Library/LaunchAgents/\(SMX.agentPlistName)"
-      ),
-      inside: source,
-      beforeOpen: beforeMetadataOpenForTesting
-    )
-    guard agent["Label"] as? String == SMX.defaultMachService,
-      agent["BundleProgram"] as? String == "Contents/MacOS/swiftmux-agent",
-      (agent["AssociatedBundleIdentifiers"] as? [String])?.contains(identifier)
-        == true,
-      (agent["MachServices"] as? [String: Any])?[SMX.defaultMachService]
-        as? Bool == true
-    else {
-      throw Invalid(
-        description:
-          "The selected app has an incompatible SwiftMux helper configuration."
+    // The durable helpers (spec.durability.md §9) the app installs and
+    // updates from: each a bundle with its own identifier and executable.
+    for (bundle, executable) in helpers {
+      let helper = try plist(
+        source.appendingPathComponent(
+          "Contents/Library/Helpers/\(bundle)/Contents/Info.plist"
+        ),
+        inside: source,
+        beforeOpen: beforeMetadataOpenForTesting
       )
+      guard
+        (helper["CFBundleIdentifier"] as? String)?.hasPrefix(identifier + ".")
+          == true, helper["CFBundleExecutable"] as? String == executable
+      else {
+        throw Invalid(
+          description:
+            "The selected app has an incompatible SwiftMux helper configuration."
+        )
+      }
     }
   }
+
+  /// Helper bundles under Contents/Library/Helpers, with their executables.
+  static let helpers = [
+    ("SwiftMuxGuardian.app", "swiftmux-guardian"),
+    ("SwiftMuxGateway.app", "swiftmux-gateway"),
+    ("Worker.app", "swiftmux-worker"),
+  ]
 
   private static func plist(
     _ input: URL,
