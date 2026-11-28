@@ -4,6 +4,7 @@ import SwiftMuxClient
 import SwiftMuxProtocol
 import SwiftMuxService
 @testable import Swiftty
+import Security
 import Synchronization
 import Testing
 
@@ -233,6 +234,7 @@ struct MuxUpdateBundleTests {
       },
       report: { title, _ in reports.append(title) },
       currentBundle: fixture.current,
+      validateSignature: { _ in },
     )
     controller.stage()
     #expect(controller.staged == fixture.candidate)
@@ -255,6 +257,7 @@ struct MuxUpdateBundleTests {
       selectBundle: { selection },
       report: { _, _ in rejections += 1 },
       currentBundle: fixture.current,
+      validateSignature: { _ in },
     )
     controller.stage()
     selection = fixture.current
@@ -300,6 +303,65 @@ struct MuxUpdateBundleTests {
     #expect(!status.quiescing)
     #expect(await service.isEmpty)
     await observer.close()
+  }
+
+  @Test
+  func signatureRequirementPinsIdentifierAndTeam() throws {
+    let text = try MuxUpdateBundle.requirement(
+      identifier: "dev.swiftty.app",
+      team: "ABCDE12345"
+    )
+    #expect(text.contains(#"identifier "dev.swiftty.app""#))
+    #expect(text.contains(#"leaf[subject.OU] = "ABCDE12345""#))
+    #expect(text.contains("anchor apple generic"))
+    var rule: SecRequirement?
+    #expect(
+      SecRequirementCreateWithString(text as CFString, [], &rule)
+        == errSecSuccess
+    )
+  }
+
+  @Test(arguments: [
+    ("dev.swiftty.app\" or anchor apple", "ABCDE12345"),
+    ("", "ABCDE12345"),
+    ("dev.swiftty.app", "abcde12345"),
+    ("dev.swiftty.app", "ABCDE1234"),
+    ("dev.swiftty.app", "ABCDE12345\" or true"),
+  ])
+  func signatureRequirementRejectsUnsafeValues(
+    identifier: String,
+    team: String
+  ) {
+    #expect(throws: MuxUpdateBundle.Invalid.self) {
+      try MuxUpdateBundle.requirement(identifier: identifier, team: team)
+    }
+  }
+
+  @Test
+  func unsignedCandidateFailsSignatureValidation() throws {
+    let fixture = try Fixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    // Structurally valid, but carries no signature at all.
+    try MuxUpdateBundle.validate(fixture.candidate, replacing: fixture.current)
+    #expect(throws: MuxUpdateBundle.Invalid.self) {
+      try MuxUpdateBundle.validateSignature(
+        fixture.candidate,
+        signer: .init(identifier: "dev.swiftty.test", team: "ABCDE12345")
+      )
+    }
+  }
+
+  @Test
+  func otherDevelopersSignatureFailsValidation() throws {
+    // Validly signed, but by Apple rather than the pinned Developer ID team.
+    let app = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+    try #require(FileManager.default.fileExists(atPath: app.path))
+    #expect(throws: MuxUpdateBundle.Invalid.self) {
+      try MuxUpdateBundle.validateSignature(
+        app,
+        signer: .init(identifier: "com.apple.calculator", team: "ABCDE12345")
+      )
+    }
   }
 
   private struct Fixture {

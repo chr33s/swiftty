@@ -32,7 +32,10 @@ final class MuxUpdateController {
       .chooseInstall,
     report: @escaping @MainActor (String, String) -> Void = NSAlert.show,
     currentBundle: URL = Bundle.main.bundleURL,
-    validateBundle: (@MainActor (URL) throws -> Void)? = nil
+    validateBundle: (@MainActor (URL) throws -> Void)? = nil,
+    validateSignature: @escaping @Sendable (URL) throws -> Void = {
+      try MuxUpdateBundle.validateSignature($0)
+    }
   ) {
     self.selectBundle = selectBundle
     self.confirmInstall = confirmInstall
@@ -40,6 +43,7 @@ final class MuxUpdateController {
     self.validateBundle =
       validateBundle ?? {
         try MuxUpdateBundle.validate($0, replacing: currentBundle)
+        try validateSignature($0)
       }
     self.coordinator =
       coordinator
@@ -49,6 +53,7 @@ final class MuxUpdateController {
         replace: { staged in
           let current = currentBundle
           try MuxUpdateBundle.validate(staged, replacing: current)
+          try validateSignature(staged)
           _ = try FileManager.default.replaceItemAt(
             current,
             withItemAt: staged,
@@ -56,7 +61,10 @@ final class MuxUpdateController {
             options: [.usingNewMetadataOnly]
           )
         },
-        validate: { try MuxUpdateBundle.validate($0, replacing: currentBundle) }
+        validate: {
+          try MuxUpdateBundle.validate($0, replacing: currentBundle)
+          try validateSignature($0)
+        }
       )
   }
   private(set) var staged: URL?

@@ -3,7 +3,8 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Structural preflight for the packaged app, independent of registration.
-/// This does not establish signature trust or make the selected files immutable.
+/// Signature trust is `validateSignature` (MuxUpdateSignature.swift); neither
+/// makes the selected files immutable.
 enum MuxUpdateBundle {
   struct Invalid: Error, CustomStringConvertible { let description: String }
 
