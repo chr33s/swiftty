@@ -77,8 +77,16 @@ Behaviour:
 - Skip This Version, and a release whose download failed verification,
   are never downloaded again unattended (Check for Updates… still offers
   them).
-- The update dialog holds an `offering` state, so a background check that
-  fires while it is open cannot take over the user's choice.
+- Checks keep running while a verified download waits to be installed,
+  and choosing **Install … and Relaunch…** checks first. The download is
+  kept only while §4 still selects its version: a newer release replaces
+  it (download or notify, as above), and one that was pulled (stable's
+  `/releases/latest` no longer names it, or nothing newer than the running
+  app remains) is removed. A failed check keeps it, and the menu can still
+  install it offline.
+- The update and install dialogs hold an `offering` state, so a background
+  check that fires while one is open cannot take over the user's choice;
+  checks never start while downloading or installing.
 
 ## 4. Choosing a release
 

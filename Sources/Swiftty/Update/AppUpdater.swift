@@ -8,14 +8,21 @@ import UserNotifications
 /// development, `swift run`) reports that it cannot update itself.
 @MainActor
 final class AppUpdater {
+  /// A verified app waiting to be installed.
+  struct Prepared: Equatable {
+    let version: AppVersion
+    let app: URL
+  }
+
   enum State: Equatable {
     case idle
-    case checking
-    /// The update dialog is open; background checks wait.
+    /// A check is running; it carries the prepared download it started
+    /// from, which it keeps, replaces or withdraws.
+    case checking(Prepared?)
+    /// An update or install dialog is open; background checks wait.
     case offering
     case downloading(AppVersion)
-    /// A verified app, ready to install.
-    case ready(AppVersion, URL)
+    case ready(Prepared)
     case installing
   }
 
@@ -97,8 +104,8 @@ final class AppUpdater {
     case .idle, .offering: "Check for Updates…"
     case .checking: "Checking for Updates…"
     case let .downloading(version): "Downloading Swiftty \(version.short)…"
-    case let .ready(version, _):
-      "Install Swiftty \(version.short) and Relaunch…"
+    case let .ready(prepared):
+      "Install Swiftty \(prepared.version.short) and Relaunch…"
     case .installing: "Installing Update…"
     }
   }
@@ -117,72 +124,100 @@ final class AppUpdater {
     reschedule()
   }
 
-  /// The menu item: check, or install what is ready.
-  func menuAction() {
-    if case let .ready(version, app) = state {
-      confirmInstall(version, app)
-    } else {
-      check(userInitiated: true)
-    }
-  }
+  /// The menu item: check, then install what is ready if it is still the
+  /// newest release (it may have been replaced or withdrawn since).
+  func menuAction() { check(userInitiated: true) }
 
   // MARK: Checking
 
+  /// Runs while idle and while a download is ready: a release newer than
+  /// the prepared one replaces it, and one the feed no longer selects is
+  /// withdrawn (spec.updates.md §3).
   func check(userInitiated: Bool) {
-    guard state == .idle else { return }
+    let prepared: Prepared?
+    switch state {
+    case .idle: prepared = nil
+    case let .ready(ready): prepared = ready
+    case .checking, .offering, .downloading, .installing: return
+    }
     guard let current, unavailableReason == nil else {
       if userInitiated {
         NSAlert.show("Swiftty cannot update itself.", unavailableReason ?? "")
       }
       return
     }
-    state = .checking
+    state = .checking(prepared)
     let channel = settings.channel
     Task {
-      do {
-        let releases = try await fetchReleases(channel)
-        defaults.set(Date(), forKey: Key.lastCheck)
-        state = .idle
-        guard
-          let candidate = GitHubReleaseFeed.select(
-            releases,
-            current: current,
-            channel: channel
-          )
-        else {
-          if userInitiated {
-            NSAlert.show(
-              "Swiftty is up to date.",
-              "Version \(current) is the newest \(channel == .preview ? "preview" : "release")."
-            )
-          }
-          return
-        }
-        if userInitiated {
-          offer(candidate)
-        } else if ![Key.skipped, Key.rejected]
-          .contains(where: {
-            defaults.string(forKey: $0) == candidate.version.description
-          })
-        {
-          if settings.install {
-            download(candidate, userInitiated: false)
-          } else {
-            notify(
-              "Swiftty \(candidate.version.short) is available",
-              "Choose Check for Updates… in the swiftty menu to install it."
-            )
-          }
-        }
-      } catch {
-        state = .idle
-        if userInitiated {
+      let releases: [GitHubReleaseFeed.Release]
+      do { releases = try await fetchReleases(channel) } catch {
+        // Only `restorePreparedDownload` changes a checking state.
+        guard case let .checking(prepared) = state else { return }
+        state = prepared.map(State.ready) ?? .idle
+        if userInitiated, let prepared {
+          // Offline: the verified download can still be installed.
+          confirmInstall(prepared)
+        } else if userInitiated {
           NSAlert.show(
             "Swiftty could not check for updates.",
             String(describing: error)
           )
         } else {
           NSLog("Swiftty update check: %@", String(describing: error))
+        }
+        return
+      }
+      defaults.set(Date(), forKey: Key.lastCheck)
+      guard case let .checking(prepared) = state else { return }
+      let candidate = GitHubReleaseFeed.select(
+        releases,
+        current: current,
+        channel: channel
+      )
+      if let prepared {
+        if GitHubReleaseFeed.keepsPrepared(prepared.version, newest: candidate)
+        {
+          state = .ready(prepared)
+          if userInitiated { confirmInstall(prepared) }
+          return
+        }
+        // Superseded or withdrawn: nothing is downloading or installing
+        // while checking, so the stale download can go.
+        removeDownloads(except: nil)
+        NSLog(
+          "Swiftty update: discarded %@, no longer the newest release",
+          prepared.version.description
+        )
+      }
+      state = .idle
+      guard let candidate else {
+        if userInitiated {
+          let withdrawn =
+            prepared.map {
+              "Swiftty \($0.version.short) is no longer available and its download was removed. "
+            } ?? ""
+          NSAlert.show(
+            "Swiftty is up to date.",
+            withdrawn
+              + "Version \(current) is the newest \(channel == .preview ? "preview" : "release")."
+          )
+        }
+        return
+      }
+      if userInitiated {
+        offer(candidate)
+      } else if ![Key.skipped, Key.rejected]
+        .contains(where: {
+          defaults.string(forKey: $0) == candidate.version.description
+        })
+      {
+        if settings.install {
+          download(candidate, userInitiated: false)
+        } else {
+          notify(
+            "Swiftty \(candidate.version.short) is available",
+            "Choose Check for Updates… in the swiftty menu to install it."
+          )
         }
       }
     }
@@ -289,9 +324,10 @@ final class AppUpdater {
       do {
         let app = try await downloader.prepare(candidate)
         removeDownloads(except: app)
-        state = .ready(candidate.version, app)
+        let prepared = Prepared(version: candidate.version, app: app)
+        state = .ready(prepared)
         if userInitiated {
-          confirmInstall(candidate.version, app)
+          confirmInstall(prepared)
         } else {
           notify(
             "Swiftty \(candidate.version.short) is ready to install",
@@ -317,17 +353,24 @@ final class AppUpdater {
 
   // MARK: Installing
 
-  private func confirmInstall(_ version: AppVersion, _ app: URL) {
+  private func confirmInstall(_ prepared: Prepared) {
+    guard state == .ready(prepared) else { return }
+    // Held while the dialog is open, so a background check cannot replace
+    // the download the user is about to install.
+    state = .offering
     let alert = NSAlert()
-    alert.messageText = "Install Swiftty \(version.short) and relaunch?"
+    alert.messageText =
+      "Install Swiftty \(prepared.version.short) and relaunch?"
     alert.informativeText =
       "Swiftty quits and reopens. Terminal sessions keep running and reattach after the relaunch."
     alert.addButton(withTitle: "Install and Relaunch")
     alert.addButton(withTitle: "Later")
-    guard alert.runModal() == .alertFirstButtonReturn,
-      state == .ready(version, app)
-    else { return }
+    guard alert.runModal() == .alertFirstButtonReturn else {
+      state = .ready(prepared)
+      return
+    }
     state = .installing
+    let app = prepared.app
     Task {
       do {
         try await installation.install(app)
@@ -336,7 +379,7 @@ final class AppUpdater {
         // A verified download that is still there can be retried.
         state =
           FileManager.default.fileExists(atPath: app.path)
-          ? .ready(version, app) : .idle
+          ? .ready(prepared) : .idle
         if !(error is CancellationError) {
           NSAlert.show(
             "The update was not installed.",
@@ -404,11 +447,14 @@ final class AppUpdater {
           } catch { return false }
         }
         .value
-      guard state == .idle else { return }
-      if verified {
-        state = .ready(prepared.version, prepared.app)
-      } else {
-        removeDownloads(except: nil)
+      let ready = Prepared(version: prepared.version, app: prepared.app)
+      switch state {
+      // A check that started meanwhile decides whether it is still newest.
+      case .checking(nil) where verified: state = .checking(ready)
+      case .idle where verified: state = .ready(ready)
+      case .idle, .checking(nil): removeDownloads(except: nil)
+      // A download or install started meanwhile owns the directory now.
+      default: break
       }
     }
   }

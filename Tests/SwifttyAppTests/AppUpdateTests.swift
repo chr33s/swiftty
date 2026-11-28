@@ -130,6 +130,38 @@ struct GitHubReleaseFeedTests {
     )
   }
 
+  @Test
+  func preparedDownloadIsKeptOnlyWhileItIsTheNewestRelease() throws {
+    let prepared = AppVersion(short: "1.4", build: "40")!
+    func newest(
+      _ releases: [[String: Any]]
+    ) throws -> GitHubReleaseFeed.Candidate? {
+      GitHubReleaseFeed.select(
+        try Self.decode(releases),
+        current: Self.current,
+        channel: .stable
+      )
+    }
+    let v140 = Self.release(tag: "v1.4", assets: Self.pair("1.4", 40))
+    let v141 = Self.release(tag: "v1.4.1", assets: Self.pair("1.4.1", 41))
+    let v139 = Self.release(tag: "v1.3.9", assets: Self.pair("1.3.9", 39))
+    // Still the latest: kept.
+    #expect(
+      GitHubReleaseFeed.keepsPrepared(prepared, newest: try newest([v140]))
+    )
+    // Pulled and replaced by 1.4.1: superseded.
+    let replacement = try newest([v141, v139])
+    #expect(replacement?.version.short == "1.4.1")
+    #expect(!GitHubReleaseFeed.keepsPrepared(prepared, newest: replacement))
+    // Pulled, latest is older again: withdrawn even though 1.3.9 is newer
+    // than the running app.
+    #expect(
+      !GitHubReleaseFeed.keepsPrepared(prepared, newest: try newest([v139]))
+    )
+    // No release newer than the running app at all.
+    #expect(!GitHubReleaseFeed.keepsPrepared(prepared, newest: nil))
+  }
+
   static var malformed: [[[String: Any]]] {
     [
       // No checksum.

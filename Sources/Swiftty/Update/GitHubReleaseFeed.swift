@@ -82,6 +82,13 @@ enum GitHubReleaseFeed {
       .max { $0.version < $1.version }
   }
 
+  /// Whether a prepared download survives a check: only while it is still
+  /// the release `select` chooses. A newer one supersedes it; an older one
+  /// or none means it was pulled (stable reads `/releases/latest`, so a
+  /// deleted or demoted release is no longer chosen).
+  static func keepsPrepared(_ prepared: AppVersion, newest: Candidate?) -> Bool
+  { newest?.version == prepared }
+
   /// A release with exactly one well-formed macOS archive and its checksum
   /// on GitHub's download host; anything else is skipped, not guessed at.
   static func candidate(_ release: Release) -> Candidate? {
