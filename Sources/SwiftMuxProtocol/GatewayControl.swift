@@ -74,8 +74,8 @@ public enum GatewayControlCommand: Codable, Sendable, Equatable {
 /// worker whose service epoch it names, and merges inbox pages across
 /// workers; it never takes a lease or grants input authority.
 public enum GatewayAttentionRequest: Codable, Sendable, Equatable {
-  /// One merged page, newest first. Paging across workers is not
-  /// supported: the merged page has no next cursor.
+  /// One page merged across workers, newest first. Its next cursor names a
+  /// gateway-held position for the rest (spec.inbox.md §3.7).
   case inbox(InboxQuery)
   case locate(AttentionReference)
   case markSeen(AttentionReference)

@@ -616,8 +616,9 @@ lease, across every workspace's worker:
   `incompatibleVersion` with "Update required: …" and sends nothing (an
   older gateway would refuse the unknown request by closing the control
   connection). The navigator shows that as `unavailable`.
-- **`swmux inbox`** lists this Mac's items and resolves each one the same
-  way.
+- **`swmux inbox`** lists this Mac's items, each section paged to its
+  end, and resolves each one the same way (one `locate` per item: there
+  is no batched locate).
 
 ## 4. Deep links and navigation
 

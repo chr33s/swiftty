@@ -118,15 +118,25 @@ func gatewayCommand(service: String) async -> Never {
 /// This Mac's attention inbox across every workspace (spec.inbox.md §3.7),
 /// each item resolved through the gateway as a link to it would be.
 /// Program text is untrusted: printed sanitized, as plain text.
+///
+/// Each section is paged to its end. Every item is then located on its
+/// own: the page has neither the pane's live exit state nor its current
+/// placement, there is no batched locate, and the gateway control
+/// connection answers one request at a time.
 private func gatewayInbox(_ control: MuxGatewayConnection) async throws {
   var items: [AttentionItem] = []
   for section in [InboxQuery.Section.needsYou, .results] {
-    guard
-      case let .inbox(page) = try await control.attention(
-        .inbox(InboxQuery(section: section))
-      )
-    else { throw MuxError(.invalidRequest, "unexpected inbox reply") }
-    items += page.items
+    var cursor: String?
+    repeat {
+      guard
+        case let .inbox(page) = try await control.attention(
+          .inbox(InboxQuery(section: section, cursor: cursor))
+        )
+      else { throw MuxError(.invalidRequest, "unexpected inbox reply") }
+      items += page.items
+      // An empty page that claims more would never end.
+      cursor = page.items.isEmpty ? nil : page.nextCursor
+    } while cursor != nil
   }
   if items.isEmpty { print("nothing needs you") }
   for item in items {
