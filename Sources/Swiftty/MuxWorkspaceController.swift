@@ -55,7 +55,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// as the gap between split panes, so the window's padding is even.
   static let cardMargin = CGFloat(MuxLayoutView.divider)
   let automationStatus = JavaScriptStatusBar()
-  var automationKeys: Set<String> = []
   var automationTabIcons: [TabID: String] = [:]
   /// Icon names scripts chose per pane (`ui.setPaneIcon`), from the
   /// local table only.

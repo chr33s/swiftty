@@ -19,6 +19,12 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
   /// nil (the default) is left out of the file, so builds that predate the
   /// key can still read a file Settings saved.
   public var updates: UpdatesConfig?
+  /// The `swmux` terminal frontend: prefix key, escape delay and pane
+  /// retention.
+  public var multiplexer: MultiplexerConfig
+  /// Ordinary SSH recovery and transport options of the direct (Remote
+  /// Hosts) client, spec.roaming.md §9.1.
+  public var connection: ConnectionConfig
   public static let `default` = Self()
   public init(
     schema: String? = Self.schemaURL,
@@ -32,7 +38,9 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     mouseScrollMultiplier: Double? = nil,
     cursorStyle: String? = nil,
     cursorStyleBlink: Bool? = nil,
-    updates: UpdatesConfig? = nil
+    updates: UpdatesConfig? = nil,
+    multiplexer: MultiplexerConfig = .default,
+    connection: ConnectionConfig = .default
   ) {
     self.schema = schema
     self.font = font
@@ -46,6 +54,8 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     self.cursorStyle = cursorStyle
     self.cursorStyleBlink = cursorStyleBlink
     self.updates = updates
+    self.multiplexer = multiplexer
+    self.connection = connection
   }
   enum CodingKeys: String, CodingKey {
     case schema = "$schema"
@@ -60,6 +70,8 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
     case cursorStyle = "cursor_style"
     case cursorStyleBlink = "cursor_style_blink"
     case updates
+    case multiplexer
+    case connection
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +108,192 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
       forKey: .cursorStyleBlink
     )
     updates = try values.decodeIfPresent(UpdatesConfig.self, forKey: .updates)
+    multiplexer =
+      try values.decodeIfPresent(MultiplexerConfig.self, forKey: .multiplexer)
+      ?? .default
+    connection =
+      try values.decodeIfPresent(ConnectionConfig.self, forKey: .connection)
+      ?? .default
+  }
+}
+
+/// How the direct client's ordinary SSH connections survive network
+/// trouble (spec.roaming.md §9.1).
+public struct ConnectionConfig: Codable, Equatable, Hashable, Sendable {
+  public static let attemptRange = 1 ... 10
+  public static let probeIntervalRange = 15 ... 300
+  /// Interval choices offered in Settings (Pickers work on every platform,
+  /// including tvOS, which has no Stepper).
+  public static let probeIntervals = [15, 30, 60, 120, 300]
+
+  /// Open a new shell automatically after an ordinary SSH connection drops.
+  public var autoReconnect: Bool
+  /// Attempts in each recovery burst before slowing to the cooldown.
+  public var attemptsPerBurst: Int
+  /// TCP keepalive on every SSH connection.
+  public var keepAlive: Bool
+  /// Periodic connection health checks while a shell is shown.
+  public var healthChecks: Bool
+  /// Seconds between health checks.
+  public var probeInterval: Int
+  /// Connect over IPv4 only.
+  public var forceIPv4: Bool
+  public static let `default` = Self()
+
+  public init(
+    autoReconnect: Bool = true,
+    attemptsPerBurst: Int = 3,
+    keepAlive: Bool = true,
+    healthChecks: Bool = true,
+    probeInterval: Int = 30,
+    forceIPv4: Bool = false
+  ) {
+    self.autoReconnect = autoReconnect
+    self.attemptsPerBurst = attemptsPerBurst
+    self.keepAlive = keepAlive
+    self.healthChecks = healthChecks
+    self.probeInterval = probeInterval
+    self.forceIPv4 = forceIPv4
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case autoReconnect = "auto_reconnect"
+    case attemptsPerBurst = "attempts_per_burst"
+    case keepAlive = "keep_alive"
+    case healthChecks = "health_checks"
+    case probeInterval = "probe_interval"
+    case forceIPv4 = "force_ipv4"
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    let d = Self.default
+    autoReconnect =
+      try values.decodeIfPresent(Bool.self, forKey: .autoReconnect)
+      ?? d.autoReconnect
+    attemptsPerBurst =
+      try values.decodeIfPresent(Int.self, forKey: .attemptsPerBurst)
+      ?? d.attemptsPerBurst
+    keepAlive =
+      try values.decodeIfPresent(Bool.self, forKey: .keepAlive) ?? d.keepAlive
+    healthChecks =
+      try values.decodeIfPresent(Bool.self, forKey: .healthChecks)
+      ?? d.healthChecks
+    probeInterval =
+      try values.decodeIfPresent(Int.self, forKey: .probeInterval)
+      ?? d.probeInterval
+    forceIPv4 =
+      try values.decodeIfPresent(Bool.self, forKey: .forceIPv4) ?? d.forceIPv4
+  }
+}
+
+extension SwifttyConfig {
+  /// `cursor_style` as the Settings pickers offer it.
+  public enum Cursor: String, CaseIterable, Identifiable, Sendable {
+    /// nil: the program's choice.
+    case terminal, block, bar, underline, hollowBlock
+    public var id: Self { self }
+
+    public init(cursorStyle: String?) {
+      switch cursorStyle {
+      case "block": self = .block
+      case "bar": self = .bar
+      case "underline": self = .underline
+      case "block_hollow": self = .hollowBlock
+      default: self = .terminal
+      }
+    }
+
+    public var cursorStyle: String? {
+      switch self {
+      case .terminal: nil
+      case .block: "block"
+      case .bar: "bar"
+      case .underline: "underline"
+      case .hollowBlock: "block_hollow"
+      }
+    }
+  }
+
+  /// `cursor_style_blink` as the Settings pickers offer it.
+  public enum Blink: String, CaseIterable, Identifiable, Sendable {
+    /// nil: the program's choice.
+    case terminal, on, off
+    public var id: Self { self }
+
+    public init(_ value: Bool?) {
+      self =
+        switch value {
+        case nil: .terminal
+        case true?: .on
+        case false?: .off
+        }
+    }
+
+    public var value: Bool? {
+      switch self {
+      case .terminal: nil
+      case .on: true
+      case .off: false
+      }
+    }
+  }
+
+  public var cursor: Cursor {
+    get { Cursor(cursorStyle: cursorStyle) }
+    set { cursorStyle = newValue.cursorStyle }
+  }
+
+  public var blink: Blink {
+    get { Blink(cursorStyleBlink) }
+    set { cursorStyleBlink = newValue.value }
+  }
+}
+
+/// The `swmux` terminal frontend. The keys after the prefix come from the
+/// workspace action table (`WorkspaceAction.prefixKey`).
+public struct MultiplexerConfig: Codable, Equatable, Sendable {
+  /// The prefix key, `C-<letter>`.
+  public var prefix: String
+  /// How long a lone ESC waits for the rest of a sequence (0...1000 ms).
+  public var escapeDelayMilliseconds: Int
+  /// Keep a pane's final screen after its process exits.
+  public var remainOnExit: Bool
+  public static let defaultEscapeDelayMilliseconds = 30
+  public static let `default` = Self()
+  public init(
+    prefix: String = "C-b",
+    escapeDelayMilliseconds: Int = Self.defaultEscapeDelayMilliseconds,
+    remainOnExit: Bool = false
+  ) {
+    self.prefix = prefix
+    self.escapeDelayMilliseconds = escapeDelayMilliseconds
+    self.remainOnExit = remainOnExit
+  }
+  enum CodingKeys: String, CodingKey {
+    case prefix
+    case escapeDelayMilliseconds = "escape_delay_ms"
+    case remainOnExit = "remain_on_exit"
+  }
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    prefix = try values.decodeIfPresent(String.self, forKey: .prefix) ?? "C-b"
+    escapeDelayMilliseconds =
+      try values.decodeIfPresent(Int.self, forKey: .escapeDelayMilliseconds)
+      ?? Self.defaultEscapeDelayMilliseconds
+    remainOnExit =
+      try values.decodeIfPresent(Bool.self, forKey: .remainOnExit) ?? false
+  }
+
+  /// The control byte for `prefix` (`C-b` is 0x02); nil when it is not
+  /// `C-<letter>`.
+  public var prefixByte: UInt8? {
+    let lower = prefix.lowercased()
+    guard lower.hasPrefix("c-"), lower.count == 3,
+      let ch = lower.last?.asciiValue,
+      (UInt8(ascii: "a") ... UInt8(ascii: "z")).contains(ch)
+    else { return nil }
+    return ch - 0x60
   }
 }
 

@@ -246,13 +246,15 @@ public final class JavaScriptRuntime: @unchecked Sendable {
     }
   }
 
-  public func handleKey(_ shortcut: String, pane: String? = nil) -> Bool {
+  /// Runs the `registerKeybinding` handler named `name` (a `js:name` key
+  /// binding); false when none is registered or it was terminated.
+  public func handleAction(_ name: String, pane: String? = nil) -> Bool {
     queue.sync {
       var handled = false
       let completed = bounded {
         handled =
-          context.objectForKeyedSubscript("__key")?
-          .call(withArguments: [shortcut, pane as Any? ?? NSNull()])?
+          context.objectForKeyedSubscript("__keybinding")?
+          .call(withArguments: [name, pane as Any? ?? NSNull()])?
           .toBool() ?? false
       }
       return completed && handled

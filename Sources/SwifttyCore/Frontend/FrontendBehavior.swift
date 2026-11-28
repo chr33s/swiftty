@@ -143,6 +143,7 @@ public enum ActionDispatch {
     case .reset: "Reset Terminal"
     case .text, .textBytes, .csi, .esc: "Send Text"
     case .ignore: "Ignore"
+    case let .javaScript(name): name
     }
   }
 }
@@ -338,7 +339,7 @@ extension SurfaceCapabilities {
     case .clearScreen, .reset: !presentation
     case .text, .textBytes, .csi, .esc: textInput && !presentation
     case .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
-      .ignore, .workspace:
+      .ignore, .workspace, .javaScript:
       true
     }
   }

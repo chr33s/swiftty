@@ -16,11 +16,6 @@ extension MuxPaneView {
 
   /// Key bindings run before the menu's key equivalents.
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if window?.firstResponder === self, !hasMarkedText(),
-      controller?.handleAutomationKey(event, pane: pane) == true
-    {
-      return true
-    }
     return keyboard.keyEquivalent(
       in: self,
       composing: hasMarkedText(),
@@ -141,6 +136,10 @@ extension MuxPaneView: KeyActionTarget {
   }
 
   /// The workspace window performs every workspace action on this pane.
+  func performJavaScriptAction(_ name: String) -> Bool {
+    controller?.performJavaScriptAction(name, pane: pane) == true
+  }
+
   func performWorkspaceAction(_ action: WorkspaceAction) -> Bool {
     controller?.perform(action, pane: pane) ?? false
   }

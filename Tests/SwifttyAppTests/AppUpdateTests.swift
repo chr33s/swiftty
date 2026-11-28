@@ -543,23 +543,17 @@ struct UpdatesConfigTests {
 
   @Test
   func otherSettingsEditsDoNotWriteTheUpdatesKey() throws {
-    let text = try ConfigurationEditor.setting(
-      "copy-on-select",
-      to: "true",
-      in: "{}"
-    )
+    let text = try ConfigurationEditor.editing("{}") { $0.copyOnSelect = true }
     #expect(!text.contains("updates"))
   }
 
   @Test
   func restoringTheDefaultsRemovesTheUpdatesKey() throws {
-    var text = try ConfigurationEditor.setting(
-      "update-check",
-      to: "true",
-      in: "{}"
-    )
+    var text = try ConfigurationEditor.editing("{}") {
+      $0.updates = UpdatesConfig(check: true)
+    }
     #expect(text.contains("updates"))
-    text = try ConfigurationEditor.setting("update-check", to: nil, in: text)
+    text = try ConfigurationEditor.editing(text) { $0.updates?.check = false }
     #expect(!text.contains("updates"))
   }
 
@@ -581,21 +575,14 @@ struct UpdatesConfigTests {
 
   @Test
   func settingsEditsRoundTrip() throws {
-    var text = try ConfigurationEditor.setting(
-      "update-check",
-      to: "true",
-      in: "{}"
-    )
-    text = try ConfigurationEditor.setting(
-      "update-channel",
-      to: "preview",
-      in: text
-    )
+    var text = try ConfigurationEditor.editing("{}") {
+      $0.updates = UpdatesConfig(check: true)
+    }
+    text = try ConfigurationEditor.editing(text) {
+      $0.updates?.channel = .preview
+    }
     let config = try ConfigLoader.decode(text)
     #expect(config.updates?.check == true)
     #expect(config.updates?.channel == .preview)
-    #expect(throws: ConfigurationEditor.Failure.self) {
-      try ConfigurationEditor.setting("update-channel", to: "nightly", in: text)
-    }
   }
 }

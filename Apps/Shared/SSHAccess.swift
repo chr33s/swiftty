@@ -181,7 +181,7 @@ final class SSHAccess {
     for host: HostProfile,
     expectedHostKeys: Set<String>? = nil
   ) -> SSHClient.SSHClientConfiguration {
-    let resilience = app?.resilience ?? .default
+    let resilience = app?.config.connection ?? .default
     return SSHClient.SSHClientConfiguration(
       host: host.host,
       port: host.port,

@@ -59,11 +59,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       reportOpenError: reportMuxOpenError,
       defaults: workspaceDefaults
     )
-    appInbox = AppInbox(gateway: gatewayApplication, workspaces: workspaces)
+    appInbox = AppInbox(
+      gateway: gatewayApplication,
+      workspaces: workspaces,
+      makeRemoteModel: { .macApp(configuration: config) }
+    )
     super.init()
     let inbox = appInbox
     workspaces.onInstall = { inbox.adopt($0) }
     appInbox.presentRemoteHosts = { [weak self] in self?.showRemoteHosts(nil) }
+    // The model follows the configuration current when it is first used.
+    appInbox.makeRemoteModel = { [unowned self] in
+      .macApp(configuration: self.config)
+    }
   }
 
   /// `swiftty://attention/open?ref=…` and configured Universal Links
@@ -248,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     updater?.settings = config.updates
     NSApp.mainMenu = makeMenu()
     workspaces.apply(config.accommodating(.current))
+    appInbox.remoteModel?.followConfiguration(config)
     settings?.model.refresh(config)
   }
 
@@ -474,10 +483,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       position != config.tabPosition
     else { return }
     do {
-      try ConfigurationEditor.apply(
-        [("tab-position", value)],
-        to: Configuration.activeURL
-      )
+      try ConfigurationEditor.edit(Configuration.activeURL) {
+        $0.window.tabs = position.rawValue
+      }
     } catch {
       let alert = NSAlert()
       alert.messageText = "Tabs not moved"

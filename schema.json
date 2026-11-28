@@ -344,7 +344,7 @@
           "action": {
             "type": "string",
             "minLength": 1,
-            "description": "A terminal action (copy_to_clipboard, increase_font_size:N, scroll_page_lines:N, jump_to_prompt:N, start_search, clear_screen, reset, text:…, csi:…, esc:…, ignore, unbind, …) or a workspace action: new_tab, close_tab, next_tab, previous_tab, split_right, split_down, close_pane, zoom_pane, float_pane, dock_pane, focus_left, focus_right, focus_up, focus_down, resize_left, resize_right, resize_up, resize_down.",
+            "description": "A terminal action (copy_to_clipboard, increase_font_size:N, scroll_page_lines:N, jump_to_prompt:N, start_search, clear_screen, reset, text:…, csi:…, esc:…, ignore, unbind, …) or a workspace action: new_tab, close_tab, next_tab, previous_tab, split_right, split_down, close_pane, zoom_pane, float_pane, dock_pane, focus_left, focus_right, focus_up, focus_down, resize_left, resize_right, resize_up, resize_down; or js:NAME, the handler config.js registers with swiftty.events.registerKeybinding(NAME, callback).",
             "examples": [
               "clear_screen",
               "new_tab",
@@ -359,6 +359,7 @@
               "dock_pane",
               "focus_left",
               "resize_left",
+              "js:split-below",
               "unbind"
             ]
           }
@@ -379,6 +380,70 @@
     "copy_on_select": {
       "type": "boolean",
       "default": false
+    },
+    "multiplexer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The swmux terminal frontend. Keys after the prefix come from the workspace action table.",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "pattern": "^[Cc]-[A-Za-z]$",
+          "default": "C-b",
+          "description": "The prefix key, C-<letter>."
+        },
+        "escape_delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "default": 30,
+          "description": "How long a lone ESC waits for the rest of a key sequence."
+        },
+        "remain_on_exit": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep a pane's final screen after its process exits."
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Ordinary SSH recovery and transport options of the direct (Remote Hosts) client.",
+      "properties": {
+        "auto_reconnect": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open a new shell automatically after an ordinary SSH connection drops."
+        },
+        "attempts_per_burst": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 3
+        },
+        "health_checks": {
+          "type": "boolean",
+          "default": true,
+          "description": "Probe the connection while a shell is shown."
+        },
+        "probe_interval": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 300,
+          "default": 30,
+          "description": "Seconds between health checks."
+        },
+        "keep_alive": {
+          "type": "boolean",
+          "default": true,
+          "description": "TCP keepalive on every SSH connection."
+        },
+        "force_ipv4": {
+          "type": "boolean",
+          "default": false
+        }
+      }
     },
     "updates": {
       "type": "object",

@@ -162,7 +162,7 @@ extension JavaScriptPaneTests {
     defer { try? FileManager.default.removeItem(at: directory) }
     try """
     let count = 0;
-    swiftty.events.bindKey('cmd+b', () => {
+    swiftty.events.registerKeybinding('count', () => {
       swiftty.ui.setBadge(String(++count));
       swiftty.ui.notify('event', String(count));
     });
@@ -181,10 +181,9 @@ extension JavaScriptPaneTests {
       _ = try await controller.attachAndShow(.id(ws.id))
       let subscriber = try await harness.connect()
       _ = try await subscriber.execute(.subscribeAutomation(true))
-      _ = try await automationEvent(subscriber, kind: .keybinding)
       #expect(await harness.service.automation.subscribers.count == 1)
       _ = try await controller.execute(
-        .automationKey(pane: ws.tabs[0].activePane, shortcut: "cmd+b")
+        .automationAction(pane: ws.tabs[0].activePane, name: "count")
       )
       #expect(try await automationEvent(subscriber, kind: .badge).text == "1")
       #expect(
@@ -193,7 +192,7 @@ extension JavaScriptPaneTests {
       _ = try await subscriber.execute(.subscribeAutomation(false))
       #expect(await harness.service.automation.subscribers.isEmpty)
       _ = try await controller.execute(
-        .automationKey(pane: ws.tabs[0].activePane, shortcut: "cmd+b")
+        .automationAction(pane: ws.tabs[0].activePane, name: "count")
       )
       // The notification is queued when there are no subscribers. Await that
       // service-side barrier before requesting replay on a different connection.
@@ -207,7 +206,6 @@ extension JavaScriptPaneTests {
       #expect(replayedNotification.kind == .notification)
       #expect(replayedNotification.text == "2")
       #expect(try await automationEvent(subscriber, kind: .badge).text == "2")
-      _ = try await automationEvent(subscriber, kind: .keybinding)
       #expect(await harness.service.automation.notifications.isEmpty)
       await subscriber.close()
       let disconnectedDeadline = ContinuousClock.now + .seconds(5)
@@ -259,11 +257,11 @@ extension JavaScriptPaneTests {
     const settings = swiftty.jsonc.read('automation.jsonc');
     swiftty.ui.setBadge(settings.badge);
     swiftty.ui.registerStatusItem('left', {align: 'left', render: () => 'hello'});
-    swiftty.events.bindKey('cmd+k', () => {
+    swiftty.events.registerKeybinding('split', () => {
       const child = swiftty.action('split_down');
       child.write("printf 'JS_CHILD_OK\\n'\\n");
     });
-    swiftty.events.bindKey('cmd+w', () => swiftty.action('close_pane'));
+    swiftty.events.registerKeybinding('close', () => swiftty.action('close_pane'));
     """
     .write(to: config, atomically: true, encoding: .utf8)
     var configuration = MuxServiceConfiguration(
@@ -289,7 +287,7 @@ extension JavaScriptPaneTests {
       )
       let parent = ws.tabs[0].activePane
       _ = try await connection.execute(
-        .automationKey(pane: parent, shortcut: "cmd+k")
+        .automationAction(pane: parent, name: "split")
       )
       let split = try await withTimeout(.seconds(5)) {
         while let event = try await connection.nextEvent() {
@@ -314,7 +312,7 @@ extension JavaScriptPaneTests {
           })
       )
       _ = try await connection.execute(
-        .automationKey(pane: child, shortcut: "cmd+w")
+        .automationAction(pane: child, name: "close")
       )
       let remaining = try await withTimeout(.seconds(5)) {
         while let event = try await connection.nextEvent() {

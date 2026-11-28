@@ -26,7 +26,8 @@ final class AppInbox {
   let links: AttentionLinkRouter
   /// Shows the Remote Hosts window (the app delegate owns it).
   var presentRemoteHosts: (() -> Void)?
-  private let makeRemoteModel: @MainActor () -> RoamingAppModel
+  /// Builds the saved-hosts model on first use.
+  var makeRemoteModel: @MainActor () -> RoamingAppModel
   private(set) var remoteModel: RoamingAppModel?
   private var windows: [WeakWindow] = []
   private var pendingLocalRefresh: Task<Void, Never>?
@@ -37,7 +38,7 @@ final class AppInbox {
   convenience init(
     gateway: MuxGatewayApplication,
     workspaces: WorkspaceCoordinator,
-    makeRemoteModel: @escaping @MainActor () -> RoamingAppModel = { .macApp() }
+    makeRemoteModel: @escaping @MainActor () -> RoamingAppModel
   ) {
     let connect: @Sendable () async throws -> MuxGatewayConnection = {
       try await gateway.connection()

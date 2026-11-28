@@ -61,6 +61,13 @@ public protocol KeyActionTarget: AnyObject {
   /// A workspace action, which the surface's host performs; false when it
   /// has none (`workspaceActionHandler`).
   func performWorkspaceAction(_ action: WorkspaceAction) -> Bool
+  /// A `js:` binding's handler; false when the surface has no JavaScript
+  /// (only SwiftMux panes do).
+  func performJavaScriptAction(_ name: String) -> Bool
+}
+
+extension KeyActionTarget {
+  public func performJavaScriptAction(_ name: String) -> Bool { false }
 }
 
 /// Workspace actions a terminal surface's host performs for its key
@@ -114,6 +121,7 @@ public enum KeyActionPerformer {
       return target.sendBindingBytes(bytes)
     case let .workspace(workspace):
       return target.performWorkspaceAction(workspace)
+    case let .javaScript(name): return target.performJavaScriptAction(name)
     case .ignore: break
     case .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
       .scrollPageLines:

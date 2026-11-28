@@ -32,8 +32,8 @@ struct SettingsModelTests {
       reloads += 1
       return .load(from: url)
     }
-    model.set("font-size", "18")
-    model.set("cursor-style", SettingsModel.Cursor.hollowBlock.value)
+    model.edit { $0.font.size = 18 }
+    model.edit { $0.cursor = .hollowBlock }
     #expect(reloads == 2)
     #expect(model.fontSize == 18)
     #expect(model.cursor == .hollowBlock)
@@ -53,7 +53,7 @@ struct SettingsModelTests {
     let model = SettingsModel(url: url, configuration: .load(from: url)) {
       .load(from: url)
     }
-    model.set("font-family", "Fira Code")
+    model.edit { $0.font.family = "Fira Code" }
     #expect(model.fontFamily == "Fira Code")
     #expect(model.error == nil)
   }
@@ -68,7 +68,7 @@ struct SettingsModelTests {
       let model = SettingsModel(url: url, configuration: .load(from: url)) {
         .load(from: url)
       }
-      model.set("font-size", "0")
+      model.edit { $0.font.size = 0 }
       #expect(model.error != nil)
       #expect(try String(contentsOf: url, encoding: .utf8) == source)
     }

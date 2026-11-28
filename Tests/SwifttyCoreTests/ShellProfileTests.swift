@@ -46,12 +46,12 @@ struct ShellProfileTests {
       .write(to: url, atomically: true, encoding: .utf8)
     let original = Configuration.load(from: url)
     #expect(original.diagnostics.isEmpty)
-    try ConfigurationEditor.apply([("shell-profile", "swsh")], to: url)
+    try ConfigurationEditor.edit(url) { $0.terminal.preferredShell = .swsh }
     let updated = Configuration.load(from: url)
     #expect(updated.diagnostics.isEmpty)
     #expect(updated.preferredShell == .swsh)
     #expect(updated.shellProfiles == original.shellProfiles)
-    try ConfigurationEditor.apply([("shell-profile", "bash")], to: url)
+    try ConfigurationEditor.edit(url) { $0.terminal.preferredShell = .bash }
     #expect(
       Configuration.load(from: url).sessionConfiguration().command == [
         "/bin/bash", "--login",

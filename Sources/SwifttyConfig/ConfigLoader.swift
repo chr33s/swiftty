@@ -93,10 +93,15 @@ public enum ConfigLoader {
       "": [
         "$schema", "font", "window", "terminal", "keybindings", "theme",
         "copy_on_select", "mouse_hide_while_typing", "mouse_scroll_multiplier",
-        "cursor_style", "cursor_style_blink", "updates",
+        "cursor_style", "cursor_style_blink", "updates", "multiplexer",
+        "connection",
       ], "font": ["family", "size", "line_height"],
       "updates": ["check", "install", "channel"],
-      "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
+      "multiplexer": ["prefix", "escape_delay_ms", "remain_on_exit"],
+      "connection": [
+        "auto_reconnect", "attempts_per_burst", "keep_alive", "health_checks",
+        "probe_interval", "force_ipv4",
+      ], "window": ["opacity", "blur", "padding", "width", "height", "tabs"],
       "terminal": [
         "shell", "scrollback_limit", "preferred_shell", "shell_profiles",
         "image_storage_limit", "images_on_cellular",
@@ -230,6 +235,27 @@ public enum ConfigLoader {
         config.cursorStyle.map {
           ["block", "bar", "underline", "block_hollow"].contains($0)
         } ?? true, "Invalid cursor style"
+      ),
+      (
+        ["multiplexer", "prefix"], config.multiplexer.prefixByte != nil,
+        "Prefix must look like \"C-b\""
+      ),
+      (
+        ["multiplexer", "escape_delay_ms"],
+        (0 ... 1000).contains(config.multiplexer.escapeDelayMilliseconds),
+        "Escape delay must be between 0 and 1000 milliseconds"
+      ),
+      (
+        ["connection", "attempts_per_burst"],
+        ConnectionConfig.attemptRange.contains(
+          config.connection.attemptsPerBurst
+        ), "Attempts per burst must be between 1 and 10"
+      ),
+      (
+        ["connection", "probe_interval"],
+        ConnectionConfig.probeIntervalRange.contains(
+          config.connection.probeInterval
+        ), "Probe interval must be between 15 and 300 seconds"
       ),
       (
         ["window", "tabs"],

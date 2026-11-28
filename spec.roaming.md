@@ -578,7 +578,7 @@ If UDP is blocked, offer ordinary SSH. This opens a **different** shell; the ret
 
 Adapted from Shell's mobile-connectivity contract. Ordinary SSH has no continuity: a replacement transport is a **new shell** and is always reported as one. Roaming RST/1 recovery above is unchanged.
 
-**Settings → Connection** (per device, `UserDefaults` key `connection.resilience.v1`, never synced):
+**Settings → Connection** edits the configuration's `connection` section ([spec.md](spec.md#typed-model-and-editor-schema)): on iOS, iPadOS, visionOS and tvOS the device's stored configuration (never synced); on the Mac, config.jsonc through Settings › Remote Hosts. Keys are `auto_reconnect`, `attempts_per_burst`, `health_checks`, `probe_interval`, `keep_alive` and `force_ipv4`:
 
 | Setting | Default | Effect |
 |---|---|---|

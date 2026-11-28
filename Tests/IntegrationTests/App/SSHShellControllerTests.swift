@@ -5,6 +5,7 @@ import SessionCore
 import SSHClient
 import SSHIdentity
 import SwiftUI
+import SwifttyConfig
 import Testing
 
 extension MainActorIntegrationTests {
@@ -349,7 +350,7 @@ extension MainActorIntegrationTests {
     @Test
     func withoutAutomaticReconnectALostShellStaysLost() async throws {
       try await withController(
-        resilience: ConnectionResilienceSettings(autoReconnect: false)
+        resilience: ConnectionConfig(autoReconnect: false)
       ) { server, app, controller in
         try await signIn(controller, app: app)
         #expect(try await eventually { controller.phase == .running })
@@ -395,7 +396,7 @@ extension MainActorIntegrationTests {
     }
 
     private func withController(
-      resilience: ConnectionResilienceSettings = .default,
+      resilience: ConnectionConfig = .default,
       _ operation: (TestSSHServer, RoamingAppModel, SSHShellController, )
         async throws -> Void,
     ) async throws {
@@ -418,7 +419,7 @@ extension MainActorIntegrationTests {
           savedPasswords: InMemorySavedPasswordStore(),
           settingsDefaults: defaults,
         )
-        app.resilience = resilience
+        app.config.connection = resilience
         let host = HostProfile(
           nickname: "Host",
           host: "127.0.0.1",

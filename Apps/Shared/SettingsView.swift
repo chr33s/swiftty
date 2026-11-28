@@ -32,21 +32,25 @@ struct SettingsView: View {
       }
       .listRowBackground(Color.clear)
       Section {
-        NavigationLink {
-          TerminalSettingsView(model: model)
-        } label: {
-          Label(.localized("Terminal"), systemImage: "terminal")
+        // The Mac app's terminal and connection settings are its own
+        // Settings window and config.jsonc.
+        if model.profile.kind != .mac {
+          NavigationLink {
+            TerminalSettingsView(model: model)
+          } label: {
+            Label(.localized("Terminal"), systemImage: "terminal")
+          }
+          .accessibilityIdentifier("settings.terminal")
+          NavigationLink {
+            ConnectionSettingsView(model: model)
+          } label: {
+            Label(
+              .localized("Connection"),
+              systemImage: "antenna.radiowaves.left.and.right"
+            )
+          }
+          .accessibilityIdentifier("settings.connection")
         }
-        .accessibilityIdentifier("settings.terminal")
-        NavigationLink {
-          ConnectionSettingsView(model: model)
-        } label: {
-          Label(
-            .localized("Connection"),
-            systemImage: "antenna.radiowaves.left.and.right"
-          )
-        }
-        .accessibilityIdentifier("settings.connection")
       }
       .listRowBackground(Color.clear)
       if pairs {

@@ -207,7 +207,7 @@ private func gatewayAttach(
     capabilities: ClientCapabilities.supported.union(.images)
   )
   do {
-    let settings = try Settings.load()
+    let settings = try multiplexerSettings()
     let selected = try await session.select(selector)
     let terminal = TerminalClient(
       gateway: control,

@@ -1,4 +1,5 @@
 import Foundation
+import SwifttyConfig
 @testable import SwifttyCore
 import Testing
 
@@ -8,52 +9,37 @@ struct ConfigurationEditorTests {
   func settingsPreserveOtherFieldsAndRestoreDefaults() throws {
     let source =
       ##"{/* comment */"font":{"size":12},"keybindings":[{"trigger":"cmd+k","action":"clear_screen"}],}"##
-    let edited = try ConfigurationEditor.setting(
-      "font-size",
-      to: "16",
-      in: source
-    )
+    let edited = try ConfigurationEditor.editing(source) { $0.font.size = 16 }
     #expect(Configuration.parse(edited).fontSize == 16)
     #expect(
       Configuration.parse(edited).keybindings.trigger(for: .clearScreen) != nil
     )
     #expect(!edited.contains("/*"))
-    let reset = try ConfigurationEditor.setting(
-      "font-size",
-      to: nil,
-      in: edited
-    )
+    let reset = try ConfigurationEditor.editing(edited) {
+      $0.font.size = FontConfig.default.size
+    }
     #expect(Configuration.parse(reset).fontSize == 13)
   }
 
   @Test
   func invalidInputAndLegacyDocumentsAreRejected() {
-    #expect(throws: (any Error).self) {
-      try ConfigurationEditor.setting("font-size", to: "huge", in: "{}")
+    #expect(throws: ConfigError.self) {
+      try ConfigurationEditor.editing("{}") { $0.font.size = 500 }
     }
-    #expect(throws: ConfigurationEditor.Failure.notEditable("keybind")) {
-      try ConfigurationEditor.setting("keybind", to: "a=ignore", in: "{}")
-    }
-    #expect(throws: (any Error).self) {
-      try ConfigurationEditor.setting(
-        "font-size",
-        to: "14",
-        in: "font-size = 12"
-      )
+    #expect(throws: ConfigError.self) {
+      try ConfigurationEditor.editing("{}") {
+        $0.keybindings = [KeybindingConfig(trigger: "", action: "ignore")]
+      }
     }
     #expect(throws: (any Error).self) {
-      try ConfigurationEditor.setting("font-size", to: "\"14\"", in: "{}")
+      try ConfigurationEditor.editing("font-size = 12") { $0.font.size = 14 }
     }
   }
 
   @Test
   func stringValuesAreLiteralJSONData() throws {
     let name = "Quoted \"Font\"\nfont-size=1"
-    let edited = try ConfigurationEditor.setting(
-      "font-family",
-      to: name,
-      in: "{}"
-    )
+    let edited = try ConfigurationEditor.editing("{}") { $0.font.family = name }
     let config = Configuration.parse(edited)
     #expect(config.fontFamily == name)
     #expect(config.fontSize == 13)
@@ -68,12 +54,12 @@ struct ConfigurationEditorTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let target = root.appendingPathComponent("dotfile")
     let link = root.appendingPathComponent("config.jsonc")
-    try ConfigurationEditor.apply([("theme", "Swiftty Dark")], to: target)
+    try ConfigurationEditor.edit(target) { $0.theme = "Swiftty Dark" }
     try FileManager.default.createSymbolicLink(
       at: link,
       withDestinationURL: target
     )
-    try ConfigurationEditor.apply([("font-size", "15")], to: link)
+    try ConfigurationEditor.edit(link) { $0.font.size = 15 }
     #expect(
       try FileManager.default.attributesOfItem(atPath: link.path)[.type]
         as? FileAttributeType == .typeSymbolicLink

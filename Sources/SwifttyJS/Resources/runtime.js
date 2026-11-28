@@ -24,7 +24,7 @@
   const subscribe = __subscribe;
   delete globalThis.__subscribe;
   for (const event of Object.values(hooks)) listeners[event] = [];
-  const keys = new Map();
+  const keybindings = new Map();
   const items = new Map();
   const host = __host;
   const identifier = __identifier;
@@ -89,9 +89,6 @@
     if (typeof value !== 'function') throw new TypeError('Expected a function');
     return value;
   }
-  function shortcut(value) {
-    return String(value).toLowerCase().split('+').map(x => x.trim()).sort().join('+');
-  }
   function jsoncValue(operation, value) {
     if (typeof value !== 'string') throw new TypeError('JSONC input must be a string');
     const result = jsonc(operation, value);
@@ -148,10 +145,12 @@
       onDirectoryChanged(fn) { listeners.directory.push(callback(fn)); },
       ...Object.fromEntries(Object.entries(hooks).map(([method, event]) =>
         [method, fn => { listeners[event].push(callback(fn)); subscribe(event); }])),
-      bindKey(key, fn) {
-        const normalized = shortcut(key);
-        keys.set(normalized, callback(fn));
-        emit({kind: 'keybinding', text: normalized});
+      registerKeybinding(name, fn) {
+        name = String(name);
+        if (!/^[A-Za-z0-9_.-]{1,128}$/.test(name)) {
+          throw new TypeError('Keybinding handler names are 1-128 letters, digits, _, - or .');
+        }
+        keybindings.set(name, callback(fn));
       }
     }
   };
@@ -175,8 +174,8 @@
     if (listeners[event]?.length) globalThis.__emit(event, JSON.parse(json), id);
   };
   globalThis.__status = (json, id) => globalThis.__emit("status", [JSON.parse(json)], id);
-  globalThis.__key = (key, id) => inPane(id, () => {
-    const fn = keys.get(shortcut(key));
+  globalThis.__keybinding = (name, id) => inPane(id, () => {
+    const fn = keybindings.get(name);
     if (!fn) return false;
     try { fn(); } catch (error) { emit({kind: 'error', text: String(error)}); }
     return true;

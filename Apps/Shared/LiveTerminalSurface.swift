@@ -6,6 +6,7 @@ import ScreenProtocol
 import SwiftMuxProtocol
 import SessionCore
 import SwiftUI
+import SwifttyConfig
 import SwifttyCore
 import Synchronization
 import TerminalSurface
@@ -611,8 +612,9 @@ final class RoamingTerminalController: TerminalSurfaceController {
   private var imageVariant: ImageVariant {
     if pathCost.constrained { return .reduced }
     guard pathCost.expensive else { return .full }
-    return ImageVariant(rawValue: Configuration.load().imagesOnCellular)
-      ?? .reduced
+    return app.flatMap {
+      ImageVariant(rawValue: $0.terminalConfiguration.imagesOnCellular)
+    } ?? .reduced
   }
 
   /// A path change is a hint to probe, never proof of failure.
@@ -916,8 +918,8 @@ final class SSHShellController: TerminalSurfaceController {
     model.previewLines = { [session] in session.withState { $0.screenLines } }
   }
 
-  private var settings: ConnectionResilienceSettings {
-    app?.resilience ?? .default
+  private var settings: ConnectionConfig {
+    app?.config.connection ?? .default
   }
 
   /// Until a shell is open, input is refused rather than queued for it.

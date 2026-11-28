@@ -199,7 +199,6 @@ extension MuxService {
     case .tabIcon: key = action.id.map { "icon:" + $0 }
     case .paneIcon: key = action.id.map { "paneIcon:" + $0 }
     case .status: key = action.status.map { "status:" + $0.id }
-    case .keybinding: key = action.text.map { "key:" + $0 }
     default: key = nil
     }
     if let key,

@@ -805,7 +805,7 @@ Deltas cut bytes per screen by 59% (typing) and 70% (scrolling). They cost 16–
 - *Presentation selection.* A new word or line selection no longer inherits an end that the previous live selection had clamped to the frame (`TerminalState.beginSelection`). A rectangle with an end clamped to the frame keeps its own columns instead of being drawn from column 0.
 - *`swsh` launcher payload.* The payload file is moved above the standard descriptors. In a shell started with stdin or stdout closed, a pipeline stage's wiring could overwrite it before the launcher read it.
 - *JSONC configuration.* The source index records positions only to depth 8 (every configuration key lies within depth 5), and unknown keys are checked in stored-offset order. A deeply nested 1 MiB file had taken about 30 s and 1.5 GB before it was rejected.
-- *`bindKey`.* A shortcut's key is named by its unshifted character, so `cmd+shift+1` matches ⌘⇧1, and the `+` key is named `plus`.
+- *JavaScript key bindings.* Superseded: scripts no longer match keys; config.jsonc binds a key to `js:NAME` and `events.registerKeybinding(NAME, …)` supplies the handler (spec.javascript.md §4.5).
 
 ### Follow-up review — 2026-11-21
 

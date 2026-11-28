@@ -11,6 +11,7 @@ import SSHIdentity
 import ScreenProtocol
 import SessionCore
 import SwiftUI
+import SwifttyConfig
 import SwifttyCore
 import TerminalSurface
 
@@ -378,21 +379,32 @@ public final class RoamingAppModel {
   var pendingAttentionLink: PendingAttentionLink?
   /// Hosts with a remembered roaming session to resume.
   public private(set) var resumableHosts: Set<UUID> = []
-  /// Ordinary SSH recovery, keepalive and address-family settings
-  /// (spec.roaming.md §9.1). Applies to connections opened afterwards.
-  public var resilience: ConnectionResilienceSettings {
+  /// The configuration, in the one JSONC model every platform shares:
+  /// terminal appearance (Settings › Terminal) and ordinary SSH recovery
+  /// (Settings › Connection, spec.roaming.md §9.1). iOS, visionOS and tvOS
+  /// keep it in this device's defaults; the Mac app sets it from
+  /// config.jsonc (`followConfiguration`). Terminal changes apply live to
+  /// open surfaces, connection changes to new connections.
+  public var config: SwifttyConfig {
     didSet {
-      guard resilience != oldValue else { return }
-      resilience.save(to: settingsDefaults)
+      guard config != oldValue, storesConfig else { return }
+      terminalConfiguration = Configuration(jsonc: config)
+      DeviceConfigStore.save(config, to: settingsDefaults)
     }
   }
-  /// Terminal font, theme, opacity, cursor, and selection settings.
-  /// Applies live to open terminal surfaces.
-  public var terminalSettings: TerminalDisplaySettings {
-    didSet {
-      guard terminalSettings != oldValue else { return }
-      terminalSettings.save(to: settingsDefaults)
-    }
+  /// What terminal surfaces render with: `config` resolved, or the Mac
+  /// app's loaded config.jsonc.
+  public private(set) var terminalConfiguration: Configuration
+  /// False on the Mac, whose configuration lives in config.jsonc.
+  @ObservationIgnored
+  private var storesConfig = true
+
+  /// The Mac app: the model follows its loaded config.jsonc, which only the
+  /// Settings window and the file itself edit.
+  public func followConfiguration(_ configuration: Configuration) {
+    storesConfig = false
+    config = configuration.source
+    terminalConfiguration = configuration
   }
   @ObservationIgnored
   private let settingsDefaults: UserDefaults
@@ -533,8 +545,9 @@ public final class RoamingAppModel {
     self.profile = profile
     let settingsDefaults = settingsDefaults ?? UITesting.defaults ?? .standard
     self.settingsDefaults = settingsDefaults
-    self.resilience = ConnectionResilienceSettings.load(from: settingsDefaults)
-    self.terminalSettings = TerminalDisplaySettings.load(from: settingsDefaults)
+    let config = DeviceConfigStore.load(from: settingsDefaults)
+    self.config = config
+    self.terminalConfiguration = Configuration(jsonc: config)
     self.savedPasswords =
       savedPasswords ?? IdentityKeychainConfiguration.savedPasswordStore()
     self.store = store

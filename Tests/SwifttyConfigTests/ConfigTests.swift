@@ -249,4 +249,41 @@ struct ConfigTests {
         == primary.path
     )
   }
+
+  @Test
+  func multiplexerSectionDefaultsAndValidates() throws {
+    #expect(try ConfigLoader.decode("{}").multiplexer == .default)
+    #expect(MultiplexerConfig.default.prefixByte == 0x02)
+    let config = try ConfigLoader.decode(
+      """
+      { "multiplexer": { "prefix": "C-a", "escape_delay_ms": 0,
+        "remain_on_exit": true, }, }
+      """
+    )
+    #expect(
+      config.multiplexer
+        == MultiplexerConfig(
+          prefix: "C-a",
+          escapeDelayMilliseconds: 0,
+          remainOnExit: true
+        )
+    )
+    #expect(config.multiplexer.prefixByte == 0x01)
+    for (body, path) in [
+      (#"{"multiplexer": {"prefix": "M-b"}}"#, "multiplexer.prefix"),
+      (#"{"multiplexer": {"prefix": "C-1"}}"#, "multiplexer.prefix"),
+      (
+        #"{"multiplexer": {"escape_delay_ms": 1001}}"#,
+        "multiplexer.escape_delay_ms"
+      ),
+      (#"{"multiplexer": {"remainOnExit": true}}"#, "multiplexer.remainOnExit"),
+    ] {
+      do {
+        _ = try ConfigLoader.decode(body)
+        Issue.record("accepted \(body)")
+      } catch let error as ConfigError {
+        #expect(error.codingPath.joined(separator: ".") == path)
+      }
+    }
+  }
 }

@@ -248,8 +248,13 @@ export interface LifecycleHooks {
   /** Tailscale's tunnel came up, went down, or changed address. */
   onTailscaleStatusChanged(callback: (status: { running: boolean; addresses: string[] }) => void): void;
 
-  /** Bind a keyboard shortcut to an automation routine */
-  bindKey(shortcut: string, callback: () => void): void;
+  /**
+   * Register the handler a config.jsonc key binding runs with the action
+   * `js:<name>` (for example `{"trigger": "cmd+shift+e", "action": "js:split-below"}`).
+   * Names are 1-128 letters, digits, `_`, `-` or `.`; registering a name again
+   * replaces its handler. `currentPane` is the pane the key was pressed in.
+   */
+  registerKeybinding(name: string, callback: () => void): void;
 }
 
 /** JSON values parsed as data, never evaluated as JavaScript. */

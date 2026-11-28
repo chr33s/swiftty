@@ -1,6 +1,7 @@
 import Foundation
 @testable import RoamingApp
 import SSHClient
+import SwifttyConfig
 import Testing
 
 /// spec.roaming.md §9.1: ordinary SSH recovery bursts and settings.
@@ -42,36 +43,19 @@ struct ConnectionResilienceTests {
   }
 
   @Test
-  func settingsClampAndDecodeOlderPayloads() throws {
-    let clamped = ConnectionResilienceSettings(
-      attemptsPerBurst: 99,
-      probeInterval: 1
+  func settingsAreTheConfigurationsConnectionSection() throws {
+    let config = try ConfigLoader.decode(
+      #"{"connection": {"force_ipv4": true, "attempts_per_burst": 5}}"#
     )
-    #expect(clamped.attemptsPerBurst == 10)
-    #expect(clamped.probeInterval == 15)
-    let partial = try JSONDecoder()
-      .decode(
-        ConnectionResilienceSettings.self,
-        from: Data(#"{"forceIPv4":true}"#.utf8)
-      )
-    #expect(partial.forceIPv4)
-    #expect(partial.autoReconnect)
-    #expect(partial.keepalive == .standard)
-    #expect(ConnectionResilienceSettings(keepAlive: false).keepalive == nil)
-  }
-
-  @Test
-  func settingsPersistPerDevice() throws {
-    let suite = "resilience-" + UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    #expect(ConnectionResilienceSettings.load(from: defaults) == .default)
-    let custom = ConnectionResilienceSettings(
-      autoReconnect: false,
-      attemptsPerBurst: 5,
-      forceIPv4: true
-    )
-    custom.save(to: defaults)
-    #expect(ConnectionResilienceSettings.load(from: defaults) == custom)
+    #expect(config.connection.forceIPv4)
+    #expect(config.connection.attemptsPerBurst == 5)
+    #expect(config.connection.autoReconnect)
+    #expect(config.connection.keepalive == .standard)
+    #expect(ConnectionConfig(keepAlive: false).keepalive == nil)
+    for body in [
+      #"{"connection": {"attempts_per_burst": 99}}"#,
+      #"{"connection": {"probe_interval": 1}}"#,
+      #"{"connection": {"forceIPv4": true}}"#,
+    ] { #expect(throws: ConfigError.self) { try ConfigLoader.decode(body) } }
   }
 }

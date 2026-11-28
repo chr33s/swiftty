@@ -59,14 +59,18 @@ no silent overwriting of unrelated advanced options.
   rather than silently overwritten. Writes resolve symlink targets so linked
   dotfiles keep their links. Edit Configuration File creates a commented
   template on demand when no file exists.
-- Common scalar settings are editable (`ConfigurationEditor.editableKeys`);
-  keybindings and other JSONC fields stay in the file. Legacy line-oriented
-  configuration and includes are not supported. Settings values are literal
-  control values, not quoted configuration expressions.
-- The direct clients keep their existing native `SettingsView`
-  (`Apps/Shared/SettingsView.swift`). On the Mac it belongs to the
-  Remote Hosts window (Window › Remote Hosts, ⌘⇧R) and is separate from
-  the terminal's Settings window.
+- Each control edits its typed `SwifttyConfig` field
+  (`ConfigurationEditor.edit(url) { $0.font.size = 14 }`); keybindings and
+  other JSONC fields stay in the file. Legacy line-oriented configuration and
+  includes are not supported.
+- The direct clients keep their native `SettingsView`
+  (`Apps/Shared/SettingsView.swift`). Its Terminal page edits the same
+  `SwifttyConfig` model, as does its Connection page (`connection`), stored as
+  canonical JSON in the device's `UserDefaults` (`config`) on iOS, iPadOS,
+  visionOS and tvOS. On the Mac the view belongs to the Remote Hosts window
+  (Window › Remote Hosts, ⌘⇧R) and has neither page: remote terminals and
+  connections use the app's loaded config.jsonc, reloaded with it, and the
+  Settings window's Remote Hosts section edits `connection`.
 - Tests: `ConfigurationEditorTests`, `SettingsModelTests`,
   `JSONCConfigurationTests` and `SwifttyConfigTests`; cover selected-path writes,
   canonical JSONC saves, invalid-input diagnostics and unrelated-setting retention.
