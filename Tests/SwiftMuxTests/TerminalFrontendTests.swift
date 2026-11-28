@@ -8,6 +8,7 @@ import SwiftMuxProtocol
 @testable import TTYKit
 import SwifttyCore
 import SwifttyEngine
+import TestSupport
 import Testing
 
 @Suite
@@ -474,7 +475,7 @@ struct DiffRendererTests {
 
 /// Runs the real `swmux` client against the service with an outer PTY
 /// whose output is parsed by the Swiftty engine (the fixed host profile).
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .processSignals, .timeLimit(.minutes(1)))
 @MainActor
 struct TerminalClientTests {
   final class Outer: @unchecked Sendable {

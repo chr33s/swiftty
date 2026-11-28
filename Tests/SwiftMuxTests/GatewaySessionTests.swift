@@ -10,11 +10,12 @@ import SwiftMuxTerminal
 import SwiftMuxXPC
 import Synchronization
 import TTYKit
+import TestSupport
 import Testing
 
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct GatewaySessionTests {
-  @Test(arguments: [false, true])
+  @Test(.processSignals, arguments: [false, true])
   @MainActor
   func switchPreservesOldSelectionOnRefusalAndRequiresExplicitTakeover(
     detachDuringRecovery: Bool

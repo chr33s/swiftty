@@ -7,6 +7,7 @@ import SwiftMuxService
 @testable import SwiftMuxTerminal
 import TTYKit
 import SwifttyCore
+import TestSupport
 import Testing
 
 /// Regression tests for the frame, delta and live-selection review.
@@ -146,7 +147,7 @@ struct ReviewFixTests {
 
   // MARK: TTY keyed diffing in copy mode
 
-  @Test
+  @Test(.processSignals)
   @MainActor
   func `copy mode keys rows with the palette it draws`() async throws {
     let h = try Harness()
