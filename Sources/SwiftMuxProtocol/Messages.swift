@@ -233,12 +233,15 @@ public struct ServiceFeatures: OptionSet, Codable, Sendable, Equatable {
   /// Floating layers: `floatPane`, `newLayer`, `placeLayer`, `orderLayer`,
   /// `minimizeLayer`, `closeLayer`, `dockPane` and `setLayerRatio`.
   public static let floatingLayers = ServiceFeatures(rawValue: 1 << 16)
+  /// `automationAction`: a `js:NAME` key binding runs a registered
+  /// `config.js` handler. Older workers only know `automationKey`.
+  public static let javaScriptKeyActions = ServiceFeatures(rawValue: 1 << 17)
 
   public static let supported: ServiceFeatures = [
     .mouseReporting, .historyJumps, .terminalControl, .shellIntegration,
     .keypadKeys, .kittyClipboard, .dropTargets, .javaScript, .binaryFrames,
     .frameDeltas, .liveSelection, .inboxAcknowledgementTokens, .roamingControl,
-    .kittyGraphics, .floatingLayers,
+    .kittyGraphics, .floatingLayers, .javaScriptKeyActions,
   ]
 }
 

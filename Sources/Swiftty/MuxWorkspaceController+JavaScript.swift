@@ -31,9 +31,12 @@ extension MuxWorkspaceController {
   }
 
   /// A `js:name` key binding: the service runs the `config.js` handler
-  /// for `pane`. False (the key passes on) without control or JavaScript.
+  /// for `pane`. False (the key passes on) without control or JavaScript,
+  /// or from a worker that predates `js:` bindings.
   func performJavaScriptAction(_ name: String, pane: PaneID) -> Bool {
-    guard holdsLease, features.contains(.javaScript) else { return false }
+    guard holdsLease, features.contains(.javaScriptKeyActions) else {
+      return false
+    }
     command(.automationAction(pane: pane, name: name))
     return true
   }
