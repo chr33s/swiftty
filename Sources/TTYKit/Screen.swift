@@ -110,7 +110,7 @@ public struct ScreenCell: Hashable, Sendable {
 }
 
 /// Everything that produced one composed row, compared exactly
-/// (spec.multiplexer.md §6, "Keyed row diffing"). Two rows with equal
+/// (docs/specs/swiftmux.md §6, "Keyed row diffing"). Two rows with equal
 /// keys hold equal cells, so the diff can skip comparing them.
 public struct RowKey: Hashable, Sendable {
   public var parts: [UInt64]

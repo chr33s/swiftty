@@ -1,7 +1,7 @@
 import Foundation
 import SwifttyConfig
 
-/// Release selection from the GitHub Releases API (spec.updates.md §4).
+/// Release selection from the GitHub Releases API (docs/specs/apple.md §U.4).
 /// Pure: no I/O, so every rule is unit-tested from fixture JSON.
 enum GitHubReleaseFeed {
   static let repository = "chr33s/swiftty"
@@ -142,7 +142,7 @@ enum GitHubReleaseFeed {
   }
 
   /// Release downloads start on github.com and redirect to GitHub's asset
-  /// hosts; nothing else is followed (spec.updates.md §4).
+  /// hosts; nothing else is followed (docs/specs/apple.md §U.4).
   static let trustedHosts: Set<String> = [
     "github.com", "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",

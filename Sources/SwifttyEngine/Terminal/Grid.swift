@@ -13,7 +13,8 @@ public enum RowMark: UInt8, Sendable {
 }
 
 /// Noncopyable screen and history storage, shared only through borrowed views.
-/// Scrolling rotates row ids; resize replaces the pool and copies retained cells.
+/// Scrolling rotates row ids; resize replaces the pool and copies retained
+/// cells.
 public struct Grid: ~Copyable {
   public private(set) var columns: Int
   public private(set) var rows: Int
@@ -136,7 +137,8 @@ public struct Grid: ~Copyable {
     precondition(top >= 0 && top <= bottom && bottom < rows && count >= 0)
   }
 
-  /// Internal writes must extend the row; pointers must not survive pool mutation.
+  /// Internal writes must extend the row; pointers must not survive pool
+  /// mutation.
   @inline(__always)
   func _unsafeRow(_ y: Int) -> UnsafeMutablePointer<Cell> {
     return physical(storage.rowMap[y])
@@ -790,7 +792,7 @@ public struct Grid: ~Copyable {
   }
 }
 
-// MARK: Checkpoint (spec.durability.md §6)
+// MARK: Checkpoint (docs/specs/durability.md §6)
 
 extension Grid {
   /// Logical rows only: history oldest first, then the screen, each with

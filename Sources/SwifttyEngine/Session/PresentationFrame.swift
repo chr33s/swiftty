@@ -61,14 +61,15 @@ public struct PresentationFrame: Sendable, Equatable {
   public var mouseTracking: Bool = false
   public var title: String
   /// Per row, the host's row identity `[generation, alternate, row,
-  /// version, screen]` when the host sends shared frames (spec.roaming.md
-  /// §6): equal identities mean equal row content, so a terminal frontend
-  /// can skip comparing the row, and a selection can follow its rows
-  /// across frames. `screen` is 1 for a row that can still change in
-  /// place. Nil otherwise.
+  /// version, screen]` when the host sends shared frames
+  /// (docs/specs/roaming.md §6): equal identities mean equal row content,
+  /// so a terminal frontend can skip comparing the row, and a selection can
+  /// follow its rows across frames. `screen` is 1 for a row that can still
+  /// change in place. Nil otherwise.
   public var rowKeys: [[UInt64]]? = nil
   /// Kitty graphics placements the host resolved, relative to row 0, with
-  /// the host cell size their pixel geometry assumes (spec.graphics.md §16).
+  /// the host cell size their pixel geometry assumes
+  /// (docs/specs/graphics.md §16).
   public var images: [KittyGraphics.Placement] = []
   public var imageCellSize = SIMD2<Int>.zero
 
@@ -109,9 +110,8 @@ extension PresentationFrame {
   public static let maxColumns = 1024
   public static let maxRows = 1024
   public static let maxCells = 262_144
-  /// Longest cell grapheme, in UTF-8 bytes (spec.roaming.md §12).
+  /// Longest cell grapheme, in UTF-8 bytes (docs/specs/roaming.md §12).
   public static let maxGraphemeUTF8 = 64
-  /// Longest title, in UTF-8 bytes.
   public static let maxTitleUTF8 = 1024
 
   /// Whether the frame can be installed: dimensions, cell and style
@@ -161,7 +161,7 @@ extension PresentationFrame {
 
 /// What a frontend may offer for the session it displays. Remote
 /// presentation sessions disable features that would otherwise operate on
-/// a local emulator (spec.roaming.md §A.4.1).
+/// a local emulator (docs/specs/roaming.md §A.4.1).
 public struct SurfaceCapabilities: Sendable, Hashable {
   public var scrollback: Bool
   public var search: Bool
@@ -173,7 +173,6 @@ public struct SurfaceCapabilities: Sendable, Hashable {
   public var remoteClipboardWrites: Bool
   /// User-initiated local copy of the displayed frame.
   public var localCopy: Bool
-  /// Paste from the local clipboard.
   public var paste: Bool
   public var openURLs: Bool
   public var localProcess: Bool

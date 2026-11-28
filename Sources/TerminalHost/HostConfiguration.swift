@@ -78,7 +78,8 @@ public struct HostConfiguration: Sendable, Hashable {
 extension HostConfiguration {
   /// The `roaming` section of the configuration both `swiftmux-gateway` and
   /// `swifttyd bootstrap` select, so they agree on the control socket:
-  /// `$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`
+  /// `$SWIFTTY_CONFIG`, else
+  /// `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`
   /// (`ScriptedSettings`, so `config.js` beside it applies; neither takes
   /// `--config`). Nil when the default file and script are absent or
   /// there is no `roaming` section. A missing explicit file

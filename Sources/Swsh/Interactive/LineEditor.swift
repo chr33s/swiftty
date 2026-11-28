@@ -6,8 +6,9 @@ import Glibc
 import Musl
 #endif
 
-/// A small terminal editor: append/backspace, kill-line/word, history and bracketed paste.
-/// Input readiness shares the supervisor's event source, so background children are reaped.
+/// A small terminal editor: append/backspace, kill-line/word, history and
+/// bracketed paste. Input readiness shares the supervisor's event source, so
+/// background children are reaped.
 struct LineEditor {
   enum Result {
     case line([UInt8])

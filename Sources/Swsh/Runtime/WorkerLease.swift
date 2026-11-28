@@ -6,9 +6,10 @@ import Glibc
 import Musl
 #endif
 
-/// One supervisor-owned read endpoint per source worker. The worker announces its
-/// reaper before evaluating source and keeps the write end CLOEXEC. EOF therefore
-/// distinguishes an exec replacement from a process that still owns child cleanup.
+/// One supervisor-owned read endpoint per source worker. The worker announces
+/// its reaper before evaluating source and keeps the write end CLOEXEC. EOF
+/// therefore distinguishes an exec replacement from a process that still owns
+/// child cleanup.
 struct WorkerLease: ~Copyable {
   let pid: pid_t
   private let input: OwnedFD

@@ -66,7 +66,6 @@ final class ControlSender: Sendable {
     }
   }
 
-  /// Closes the connection once every queued record has been sent.
   func closeAfterFlush() {
     enum Action { case none, close, limit }
     let action = state.withLock { s -> Action in

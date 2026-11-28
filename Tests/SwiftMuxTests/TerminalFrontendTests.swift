@@ -919,8 +919,8 @@ struct TerminalClientTests {
         )
       }
       run.cancel()
-      // Give the old implementation a bounded escape without concealing its
-      // lack of cancellation: that escape returns a different outcome.
+      // A bounded escape if cancellation is ignored; it returns a different
+      // outcome, so the failure still shows.
       let fallback = Task {
         try? await Task.sleep(for: .milliseconds(500))
         if !Task.isCancelled {

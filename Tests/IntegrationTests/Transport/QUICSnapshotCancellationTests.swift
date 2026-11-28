@@ -8,8 +8,7 @@ import Synchronization
 import Testing
 
 /// A snapshot cancelled before the client processes its stream's
-/// readiness still returns its stream credit (split from
-/// QUICTransportTests to keep both files within lint limits).
+/// readiness still returns its stream credit.
 extension QUICTransportTests {
   @Test(arguments: [false, true], [false, true])
   func cancellationBeforeClientProcessesReadinessReturnsSnapshotCredit(

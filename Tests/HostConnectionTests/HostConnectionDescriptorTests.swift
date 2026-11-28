@@ -3,7 +3,7 @@ import HostConnection
 import Testing
 import TestSupport
 
-/// Pairing-code codec bounds (spec.connection-setup.md acceptance T6).
+/// Pairing-code codec bounds (docs/specs/roaming.md acceptance T6).
 struct HostConnectionDescriptorTests {
   /// A syntactically valid fingerprint: 32 zero bytes. Not a real key.
   static let zeroPrint = "SHA256:" + String(repeating: "A", count: 43)

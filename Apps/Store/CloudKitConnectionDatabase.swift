@@ -5,7 +5,7 @@ import Foundation
 import CloudKit
 
 /// The user's private CloudKit database, custom zone
-/// `SwifttyConnectionsV1` (spec.ssh-identity.md §8.1). Never Shell's
+/// `SwifttyConnectionsV1` (docs/specs/ssh-identity.md §8.1). Never Shell's
 /// container. Only used when the build declares a container in
 /// `SwifttyCloudKitContainer` (written with the entitlement by
 /// Scripts/configure-links.sh), so an unprovisioned build never touches

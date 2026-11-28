@@ -1,6 +1,6 @@
 import XCTest
 
-/// Connect to Mac on a device (spec.connection-setup.md D1–D5): a pasted
+/// Connect to Mac on a device (docs/specs/roaming.md D1–D5): a pasted
 /// code with matching and mismatched SSH keys, Nearby Macs against a real
 /// `_swiftty._tcp` registration, and the Local Network and camera
 /// permission prompts. Run through Scripts/test-app-ui.sh; the Nearby

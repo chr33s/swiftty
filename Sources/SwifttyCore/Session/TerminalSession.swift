@@ -23,7 +23,7 @@ import Synchronization
 /// produced (`installPresentation`), forwards semantic input to
 /// `semanticInputHandler` and proposes grid sizes to
 /// `gridProposalHandler`, so remote modes and side effects stay with the
-/// terminal that owns them (spec.roaming.md §A.4.3–4.4).
+/// terminal that owns them (docs/specs/roaming.md §A.4.3–4.4).
 ///
 /// Sendable: terminal state, parser, transport sources and buffers are
 /// confined to `queue`; callbacks live behind `SessionCallbacks`' lock. The
@@ -36,8 +36,8 @@ public final class TerminalSession: @unchecked Sendable {
   )
   private let queueKey = DispatchSpecificKey<Bool>()
   private let callbacks = SessionCallbacks()
-  // Public send remains unbounded. This separate credit bounds view-originated
-  // work, while accounting for all bytes sharing the PTY's pending buffer.
+  // This separate credit bounds view-originated work, while accounting for
+  // all bytes sharing the PTY's pending buffer.
   private let viewInputAdmission = PTYInputAdmission(limit: readBufferSize)
   package var pendingViewInputBytes: Int { viewInputAdmission.pendingBytes }
 
@@ -117,7 +117,7 @@ public final class TerminalSession: @unchecked Sendable {
 
   /// Called on `queue` when the cell size in pixels changes (layout, font
   /// size, display scale). Remote frontends forward it so the remote PTY
-  /// reports pixel sizes (spec.graphics.md §16.2).
+  /// reports pixel sizes (docs/specs/graphics.md §16.2).
   public var cellPixelSizeHandler: (@Sendable (Int, Int) -> Void)? {
     get { cellPixelHandler.withLock { $0 } }
     set { cellPixelHandler.withLock { $0 = newValue } }
@@ -125,8 +125,8 @@ public final class TerminalSession: @unchecked Sendable {
   private let cellPixelHandler = Mutex<(@Sendable (Int, Int) -> Void)?>(nil)
 
   /// Presentation mode: a tap on an image. Returns true when it consumed
-  /// the tap (a roaming client loading images that are off, spec.graphics.md
-  /// §16.4). Called on the main thread.
+  /// the tap (a roaming client loading images that are off,
+  /// docs/specs/graphics.md §16.4). Called on the main thread.
   public var imageTapHandler: (@Sendable () -> Bool)? {
     get { imageTap.withLock { $0 } }
     set { imageTap.withLock { $0 = newValue } }
@@ -153,7 +153,7 @@ public final class TerminalSession: @unchecked Sendable {
   }
 
   /// Copies a presentation selection that reaches beyond the shown frame
-  /// from the remote host (spec.roaming.md §7.5). Calls back with the
+  /// from the remote host (docs/specs/roaming.md §7.5). Calls back with the
   /// text, or nil when the host refused (the selection changed or left
   /// history); never partial text.
   public var remoteCopyHandler:
@@ -745,7 +745,8 @@ public final class TerminalSession: @unchecked Sendable {
   /// Builds an immutable frame, reusing unretained storage when available;
   /// retaining every frame may allocate more.
   /// - Parameter overscan: Extra rows below a scrolled viewport.
-  /// - Returns: A snapshot whose borrowed views remain valid while it is retained.
+  /// - Returns: A snapshot whose borrowed views remain valid while it is
+  ///   retained.
   /// - Complexity: O(rows + damaged cells); grapheme changes copy all cells,
   ///   and a pending search refresh may scan history.
   public func snapshot(overscan: Int = 0) -> RenderSnapshot {
@@ -804,7 +805,7 @@ public final class TerminalSession: @unchecked Sendable {
 
   /// Advances kitty graphics animations on the active screen; seconds
   /// until the next frame change, or nil when nothing animates. Frontends
-  /// call it only while visible (spec.graphics.md §13.4).
+  /// call it only while visible (docs/specs/graphics.md §13.4).
   public func advanceImageAnimations() -> Double? {
     let now = DispatchTime.now().uptimeNanoseconds / 1_000_000
     let tick = { (state: inout TerminalState) -> Double? in

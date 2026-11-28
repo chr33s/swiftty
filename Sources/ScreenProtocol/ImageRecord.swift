@@ -7,9 +7,9 @@ import CoreGraphics
 import ImageIO
 #endif
 
-/// Kitty graphics pixels over RST/1 (spec.graphics.md §16.3): one image per
-/// server-initiated stream, `KGIB/1` with encoding 4, never inside a
-/// snapshot. Frames reference images by key; the digest of the full-size
+/// Kitty graphics pixels over RST/1 (docs/specs/graphics.md §16.3): one
+/// image per server-initiated stream, `KGIB/1` with encoding 4, never inside
+/// a snapshot. Frames reference images by key; the digest of the full-size
 /// RGBA pixels lets clients keep images across attachment epochs.
 public enum ImageVariant: String, Sendable, Hashable, Codable {
   /// Lossless, downsampled only to fit `ImageBlob.maxSide` and the
@@ -146,8 +146,8 @@ public enum ImageBlobCodec {
   }
 
   /// Encodes straight-alpha RGBA as `variant` (the user's decision in
-  /// spec.graphics.md §24): lossless PNG for `full`, shrinking only to fit;
-  /// for `reduced`, PNG when it fits 1 MiB, else HEIC from quality 0.75
+  /// docs/specs/graphics.md §24): lossless PNG for `full`, shrinking only to
+  /// fit; for `reduced`, PNG when it fits 1 MiB, else HEIC from quality 0.75
   /// down to 0.5, then halved dimensions.
   public static func encode(
     key: UInt64,

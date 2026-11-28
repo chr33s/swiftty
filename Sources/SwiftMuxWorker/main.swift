@@ -42,7 +42,7 @@ do {
 }
 
 /// The settings directory (`JavaScriptConfiguration.defaultDirectory`), as
-/// the app provisions it (spec.javascript.md §2.1).
+/// the app provisions it (docs/specs/javascript.md §2.1).
 /// SwifttyJS's resources must ship with this build: without them provisioning
 /// would trap, so the workspace runs without automation instead.
 func automationDirectory() -> URL? {

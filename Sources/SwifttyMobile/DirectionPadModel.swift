@@ -4,7 +4,7 @@ import SwifttyCore
 
 // UIKit-independent geometry and state for the accessory's directional
 // pad, its row layout and the virtual key repeat owner
-// (spec.keyboard.md §2, §4 and §5).
+// (docs/specs/apple.md §K.2, §K.4 and §K.5).
 
 // MARK: - Directions and intents
 
@@ -218,7 +218,6 @@ struct DirectionPadModel: Equatable, Sendable {
 
 // MARK: - Accessory row layout
 
-/// Controls on the accessory bar.
 enum AccessoryItem: Hashable, Sendable {
   case key(AccessoryKey)
   case paste

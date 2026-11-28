@@ -97,7 +97,6 @@ struct ReviewFixTests {
     let frame = try await c.frame(of: pane) { $0.lines.contains("keep-me") }
     let y = try #require(frame.lines.firstIndex(of: "keep-me"))
     let identity = try #require(frame.rowIdentity(y))
-    // More attachments than the old wipe-everything bound of eight.
     for _ in 0 ..< 10 {
       let observer = try await h.connect()
       _ = try await observer.execute(

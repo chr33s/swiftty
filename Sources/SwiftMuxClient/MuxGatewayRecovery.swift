@@ -2,11 +2,13 @@
 import Foundation
 import SwiftMuxProtocol
 
-/// Bounded read-only readiness discovery shared by native and terminal frontends.
+/// Bounded read-only readiness discovery shared by native and terminal
+/// frontends.
 @MainActor
 public enum MuxGatewayRecovery {
   /// Retry only connection establishment and read-only inventory. Once ready,
-  /// the caller submits one attach; uncertain attachment outcomes are not retried.
+  /// the caller submits one attach; uncertain attachment outcomes are not
+  /// retried.
   public static func waitForWorkspace(
     _ workspace: WorkspaceID,
     reconnect: @escaping @MainActor () async throws -> MuxGatewayConnection,
@@ -19,8 +21,9 @@ public enum MuxGatewayRecovery {
       MuxGatewayConnection, any Error
     >
     .makeStream(bufferingPolicy: .bufferingOldest(1))
-    // The caller owns shared control. Abandoning this wait cancels discovery but
-    // must neither close that control nor await a noncooperative shared handshake.
+    // The caller owns shared control. Abandoning this wait cancels discovery
+    // but must neither close that control nor await a noncooperative shared
+    // handshake.
     let discovery = Task {
       do {
         let gateway = try await discoverGatewayWorkspace(

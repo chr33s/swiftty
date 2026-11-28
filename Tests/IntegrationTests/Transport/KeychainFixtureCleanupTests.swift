@@ -113,7 +113,8 @@ struct KeychainFixtureCleanupTests {
               throw Failure.body
             }
             group.addTask {
-              // This writer deliberately finishes even after group cancellation.
+              // This writer deliberately finishes even after group
+              // cancellation.
               try? await Task.sleep(for: .milliseconds(20))
               await store.storeKey(SSHEd25519Key.generate(), label: "shared")
               writers.withLock { $0 += 1 }

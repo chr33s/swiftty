@@ -10,7 +10,7 @@ import SwifttyJS
 extension MuxLimits {
   /// The standard limits with the user's `terminal.image_storage_limit`
   /// (0 disables images) capped at the protocol's per-screen budget
-  /// (spec.graphics.md §8.2). Production entry points use this; tests
+  /// (docs/specs/graphics.md §8.2). Production entry points use this; tests
   /// keep `standard` and never read the user's settings.
   public static func userConfigured() -> MuxLimits {
     var limits = MuxLimits.standard
@@ -50,8 +50,8 @@ public typealias PreferredShellSource =
   @Sendable (String?) -> PreferredShellLaunch?
 
 extension Workspace {
-  /// What a new pane runs when its command names no launch (spec.md,
-  /// SwiftMux native workspace): the preferred shell when one is chosen,
+  /// What a new pane runs when its command names no launch
+  /// (docs/specs/swiftmux.md §13): the preferred shell when one is chosen,
   /// else the workspace's own command for a tab and the login shell for a
   /// split or layer. The workspace's environment is kept, the profile's
   /// over it; a split or layer starts in `directory` (the pane it grows
@@ -77,7 +77,8 @@ extension Workspace {
 }
 
 public struct MuxServiceConfiguration: Sendable {
-  /// The shared automation VM. The host installs callbacks before creating the service.
+  /// The shared automation VM. The host installs callbacks before creating
+  /// the service.
   public var javaScriptRuntime: JavaScriptRuntime?
   /// Production config, evaluated once before the first pane starts.
   public var javaScriptDirectory: URL?
@@ -98,8 +99,7 @@ public struct MuxServiceConfiguration: Sendable {
   public var scrollbackCompression = true
   /// The shell a new tab, split or layer runs when its command names no
   /// launch, read as the pane starts from the workspace's settings file.
-  /// Nil (tests) keeps the workspace's own launch: its command for a tab,
-  /// the login shell for a split.
+  /// Nil (tests) keeps the workspace's own launch.
   public var preferredShell: PreferredShellSource = { _ in nil }
   /// Runs on the pane queue before each launch (tests hold a launch open).
   package var beforeLaunch: (@Sendable () -> Void)?
@@ -115,7 +115,7 @@ public struct MuxServiceConfiguration: Sendable {
   /// its supervisor. Ordinary local services continue allocating identities.
   var workerWorkspace: WorkspaceID?
   /// A planned replacement's candidate continues its predecessor's service
-  /// instance (spec.durability.md §6).
+  /// instance (docs/specs/durability.md §6).
   var instance: ServerInstanceID?
   var requiresGatewayBinding = false
 
@@ -233,7 +233,7 @@ struct Workspace {
   /// The settings file `terminal.preferred_shell` is read from.
   var configPath: String? = nil
   var layoutRevision: UInt64 = 1
-  /// Workspace › Don't Save Output (spec.durability.md §12.2.2).
+  /// Workspace › Don't Save Output (docs/specs/durability.md §12.2.2).
   var outputOptOut = false
 
   func tabIndex(containing pane: PaneID) -> Int? {
@@ -505,8 +505,8 @@ struct ActivePaste: Codable {
   var bytes = 0
 }
 
-/// One interactive lease on one workspace (spec.inbox.md §2). A client
-/// holds at most one; a workspace has at most one holder.
+/// One interactive lease on one workspace (docs/specs/attention.md §2). A
+/// client holds at most one; a workspace has at most one holder.
 struct Lease {
   var client: UUID
   var attachment = AttachmentID()

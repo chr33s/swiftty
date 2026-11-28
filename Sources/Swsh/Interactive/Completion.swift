@@ -6,13 +6,15 @@ import Glibc
 import Musl
 #endif
 
-/// Completion is non-executing and runs in the driver's current directory context.
-/// The first editor supports simple unquoted words; ambiguous lists never become syntax.
+/// Completion is non-executing and runs in the driver's current directory
+/// context. The first editor supports simple unquoted words; ambiguous lists
+/// never become syntax.
 struct Completion {
   let state: ShellState
 
   func suffix(for source: [UInt8], candidates: [[UInt8]]? = nil) -> [UInt8]? {
-    // Quoted, escaped and expanded words require a future syntax-aware editing contract.
+    // Quoted, escaped and expanded words require a future syntax-aware editing
+    // contract.
     guard !source.contains(where: { [39, 34, 92, 36].contains($0) }) else {
       return nil
     }

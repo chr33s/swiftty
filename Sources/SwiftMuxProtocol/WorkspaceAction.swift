@@ -98,7 +98,6 @@ public enum WorkspaceAction: String, CaseIterable, Codable, Sendable {
     }
   }
 
-  /// The action a swmux prefix key names.
   public init?(prefixKey: String) {
     guard let action = Self.allCases.first(where: { $0.prefixKey == prefixKey })
     else { return nil }
@@ -108,7 +107,6 @@ public enum WorkspaceAction: String, CaseIterable, Codable, Sendable {
   /// Ends processes: frontends confirm while one is still running.
   public var isDestructive: Bool { self == .closePane || self == .closeTab }
 
-  /// The split a split action makes.
   public var splitAxis: SplitAxis? {
     switch self {
     case .splitRight: .leftRight
@@ -117,7 +115,6 @@ public enum WorkspaceAction: String, CaseIterable, Codable, Sendable {
     }
   }
 
-  /// The split action making `axis`.
   public init(split axis: SplitAxis) {
     self = axis == .leftRight ? .splitRight : .splitDown
   }

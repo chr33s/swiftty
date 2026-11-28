@@ -50,10 +50,9 @@ struct GatewayRoutePruningTests {
     )
   }
 
-  /// Regression: an aborted replacement re-pins the route to a fresh
-  /// authority, and the next poll rebuilds that record as discovering.
-  /// Pruning then closed the route and every frontend relay on it
-  /// (MigrationTests.aFrontendStaysConnectedThroughAnAbort, ~1 in 10).
+  /// An aborted replacement re-pins the route to a fresh authority, and the
+  /// next poll rebuilds that record as discovering. Pruning must keep the
+  /// route and every frontend relay on it.
   @Test
   func `a route survives rediscovery under its own authority`() {
     #expect(keeps(3, [record(3, .discovering)]))

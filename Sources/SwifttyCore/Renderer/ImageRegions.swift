@@ -1,7 +1,7 @@
 import SwifttyEngine
 
 /// A visible kitty graphics image for assistive technologies
-/// (spec.graphics.md §13.4): its cells and a label. There is no content
+/// (docs/specs/graphics.md §13.4): its cells and a label. There is no content
 /// description; the pixels are program output with no alternative text.
 public struct ImageRegion: Equatable, Sendable {
   public var row: Int

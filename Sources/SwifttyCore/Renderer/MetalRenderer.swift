@@ -127,7 +127,7 @@ public final class MetalRenderer {
   private let decorationPipeline: MTLRenderPipelineState
   private let imagePipeline: MTLRenderPipelineState
   private let imageSampler: MTLSamplerState?
-  /// Kitty graphics textures (spec.graphics.md §13.2).
+  /// Kitty graphics textures (docs/specs/graphics.md §13.2).
   let imageTextures: ImageTextureCache
   private var atlas: GlyphAtlas
   private var shaper = Shaper()
@@ -327,7 +327,8 @@ public final class MetalRenderer {
     in view: MTKView
   ) -> SubmitResult { tryDraw(snapshot, in: view, onPresented: nil) }
 
-  /// The native presenter installs its callback only after nonblocking admission.
+  /// The native presenter installs its callback only after nonblocking
+  /// admission.
   @MainActor
   package func tryDraw(
     _ snapshot: RenderSnapshot,
@@ -865,7 +866,7 @@ public final class MetalRenderer {
       }
 
       // Unicode placeholders (U+10EEEE) draw as spaces; the image layer
-      // draws the picture (spec.graphics.md §10.2). Checked first so
+      // draws the picture (docs/specs/graphics.md §10.2). Checked first so
       // their clusters never reach font fallback or the atlas.
       let isPlaceholder =
         cell.isGrapheme

@@ -55,9 +55,10 @@ extension GatewaySupervisor {
     return status
   }
 
-  /// Call immediately before replacing the gateway (spec.durability.md §5.2,
-  /// step 4). From then on, neither the settlement deadline nor a new gateway
-  /// resumes admission; the successor must verify and resume explicitly.
+  /// Call immediately before replacing the gateway
+  /// (docs/specs/durability.md §5.2, step 4). From then on, neither the
+  /// settlement deadline nor a new gateway resumes admission; the successor
+  /// must verify and resume explicitly.
   package func beginGatewayReplacement(
     expectedRevision: UInt64
   ) async throws -> GuardianAdmissionStatus {
@@ -71,7 +72,7 @@ extension GatewaySupervisor {
     return status
   }
 
-  // MARK: Planned replacement (spec.durability.md §7)
+  // MARK: Planned replacement (docs/specs/durability.md §7)
 
   package func beginMigration(
     _ authority: GuardianAuthority
@@ -172,7 +173,8 @@ extension GatewaySupervisor {
     return items
   }
 
-  /// Explicit creation only. Discovery never calls this to repair missing state.
+  /// Explicit creation only. Discovery never calls this to repair missing
+  /// state.
   package func create(
     _ workspace: WorkspaceID
   ) async throws -> GuardianAuthority {
@@ -191,7 +193,8 @@ extension GatewaySupervisor {
   }
 
   /// Reuses the current grant; a new grant must be applied by the worker before
-  /// this returns. Endpoint polling is read-only and never repeats the mutation.
+  /// this returns. Endpoint polling is read-only and never repeats the
+  /// mutation.
   package func ensureWriter(_ authority: GuardianAuthority) async throws {
     guard case .writer = try await request(.ensureWriter(authority: authority))
     else { throw MuxError(.invalidRequest, "missing stable writer grant") }
@@ -228,7 +231,8 @@ extension GatewaySupervisor {
   }
 
   /// Returns a verified transport, not display readiness or a controller lease.
-  /// The caller must obtain the graph/subscription and attach using normal rules.
+  /// The caller must obtain the graph/subscription and attach using normal
+  /// rules.
   package func connectWorker(
     _ authority: GuardianAuthority,
     peerRequirement: String?,
@@ -262,7 +266,8 @@ extension GatewaySupervisor {
 
   /// End is submitted once. Only a definitive quiescing Forget is retried.
   /// Timeout/cancellation leaves teardown discoverable; connection loss is an
-  /// unknown outcome and must be reconciled from a fresh inventory by the caller.
+  /// unknown outcome and must be reconciled from a fresh inventory by the
+  /// caller.
   package func endAndForget(
     _ authority: GuardianAuthority,
     timeout: Duration = .seconds(10)

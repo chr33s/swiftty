@@ -3,7 +3,7 @@ import Foundation
 import SSHClient
 import SSHIdentity
 
-/// Keychain wiring from build configuration (spec.ssh-identity.md §10).
+/// Keychain wiring from build configuration (docs/specs/ssh-identity.md §10).
 /// `SwifttyKeychainAccessGroup` in Info.plist carries the expanded
 /// `$(AppIdentifierPrefix)dev.chr33s.swiftty` group; an unexpanded or
 /// missing value (unsigned SwiftPM hosts) uses the default group.
@@ -337,7 +337,7 @@ public final class SSHIdentityStore {
   /// only after its key is stored and verified. A `.secureEnclave` policy
   /// makes a device-bound P-256 key inside the Secure Enclave; with
   /// `requireUserPresence` each use asks for Face ID, Touch ID or the
-  /// passcode (spec.ssh-identity.md §13.2).
+  /// passcode (docs/specs/ssh-identity.md §13.2).
   public func generate(
     name: String,
     algorithm: SSHKeyAlgorithm = .ed25519,
@@ -365,7 +365,7 @@ public final class SSHIdentityStore {
 
   /// Imports an OpenSSH Ed25519 key after the user confirmed its
   /// fingerprint (see `inspect`). `passphrase` opens an encrypted key and is
-  /// never stored (spec.ssh-identity.md §6.4).
+  /// never stored (docs/specs/ssh-identity.md §6.4).
   public func importKey(
     _ data: Data,
     passphrase: String? = nil,

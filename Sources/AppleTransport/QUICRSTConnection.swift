@@ -671,7 +671,8 @@ public final class QUICRSTConnection: RSTConnection, RSTPathEvents {
       guard let entry = s.controlSends[id] else { return nil }
       if entry.writing {
         // The shared stream's accepted bytes cannot be individually reset.
-        // Keep their credit until Network's completion, even if the caller leaves.
+        // Keep their credit until Network's completion, even if the caller
+        // leaves.
         s.controlSends[id]?.completion = nil
       } else {
         s.controlSends.removeValue(forKey: id)
@@ -1355,7 +1356,8 @@ public final class QUICRSTConnection: RSTConnection, RSTPathEvents {
       if error != nil {
         // Reset or failed: discard whatever arrived. The stream is already
         // terminated by the peer, so only release it locally. Do that on
-        // the next queue turn; cancelling inside this callback aborts the group.
+        // the next queue turn; cancelling inside this callback aborts the
+        // group.
         self.releaseInbound(stream, reject: false)
         return
       }

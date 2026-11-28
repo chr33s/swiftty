@@ -11,7 +11,7 @@ import Synchronization
 import Testing
 
 /// Shared frames, deltas and copy between a real host session and a raw
-/// RST/1 client (spec.roaming.md §7.4, §7.5; A20–A22).
+/// RST/1 client (docs/specs/roaming.md §7.4, §7.5; A20–A22).
 @Suite(.timeLimit(.minutes(1)))
 struct HostFrameTests {
   /// A client that negotiates `paneFrames`, `screenDeltas` and
@@ -396,8 +396,9 @@ struct HostFrameTests {
 
   /// Over QUIC, queued control data delays snapshot streams, so a copy
   /// chunk waits until the client has acknowledged the screens in flight
-  /// (spec.roaming.md §7.5). Without that, a large copy held the echo of
-  /// typing until the copy finished (spec.multiplexer.md §11, shaped QUIC).
+  /// (docs/specs/roaming.md §7.5). Without that, a large copy holds the echo
+  /// of typing until the copy finishes (docs/specs/swiftmux.md §11, shaped
+  /// QUIC).
   @Test(arguments: [false, true])
   func `copy chunks wait for the screens in flight`(
     acksResume: Bool
@@ -473,10 +474,10 @@ struct HostFrameTests {
     }
   }
 
-  /// spec.roaming.md §7.5: one chunk in flight. Each chunk is followed by
-  /// a ping, and the next waits for the pong that proves the client read
-  /// it; a transport accepting more than a chunk ahead (QUIC buffered about
-  /// a second's worth) otherwise put typing's acknowledgement behind it.
+  /// docs/specs/roaming.md §7.5: one chunk in flight. Each chunk is followed
+  /// by a ping, and the next waits for the pong that proves the client read
+  /// it; a transport accepting more than a chunk ahead (QUIC buffers about
+  /// a second's worth) otherwise puts typing's acknowledgement behind it.
   @Test
   func `the next copy chunk waits for the client to read the last`()
     async throws

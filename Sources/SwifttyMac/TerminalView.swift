@@ -6,7 +6,7 @@ import SwifttyCore
 /// An MTKView that renders a session on demand at the display refresh rate.
 /// Standalone view input has a 64 KiB admission budget; refusal beeps rather
 /// than accumulating unbounded pending input. Explicit transport backends keep
-/// their admission policy. Public `session.send` retains its embedding contract.
+/// their admission policy; public `session.send` is not bounded.
 @MainActor
 public final class TerminalView: MTKView, MTKViewDelegate {
   private static let surfaces = NSHashTable<TerminalView>.weakObjects()
@@ -70,8 +70,9 @@ public final class TerminalView: MTKView, MTKViewDelegate {
 
   let composition = TerminalComposition()
   var markedText: String { composition.text }
-  /// The key event being interpreted, for commands the input system does not handle.
   private let keyboard = TerminalKeyboard()
+  /// The key event being interpreted, for commands the input system does not
+  /// handle.
   var interpretingEvent: NSEvent? {
     get { keyboard.interpretingEvent }
     set { keyboard.interpretingEvent = newValue }
@@ -86,13 +87,13 @@ public final class TerminalView: MTKView, MTKViewDelegate {
   private var lastAccessibilityRanges: [NSRange]?
   private var pendingAccessibilityNotifications:
     Set<NSAccessibility.Notification> = []
-  /// Screen text for VoiceOver, rebuilt once per snapshot.
   var accessibilityCache = AccessibilityTextCache()
 
   public var onTitle: ((String) -> Void)?
   public var onExit: (() -> Void)?
   /// Passive terminal events forwarded on the main actor after the view's
-  /// built-in handling. Programs may forge these; they are not execution receipts.
+  /// built-in handling. Programs may forge these; they are not execution
+  /// receipts.
   public var onTerminalEvent: ((TerminalEvent) -> Void)?
 
   public convenience init(configuration: Configuration) throws {

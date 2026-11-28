@@ -213,7 +213,8 @@ struct MuxGatewayWindowTests {
       MuxNativeTests().activeView(revealed)?.presented?.frame.identity
         .attachment
     )
-    // Keep the window and both shell processes while replacing all gateway state.
+    // Keep the window and both shell processes while replacing all gateway
+    // state.
     availableGateway = nil
     await server.close()
     await runtime.close()
@@ -281,7 +282,8 @@ struct MuxGatewayWindowTests {
       // Recovery must not ask for takeover or displace the new controller.
       try await competitor?.checkOpen()
     } else {
-      // No attention action or explicit reconnect: transport loss recovers itself.
+      // No attention action or explicit reconnect: transport loss recovers
+      // itself.
       try await waitUntil {
         delegate.workspaces.controller(holding: ids[0]) != nil
       }

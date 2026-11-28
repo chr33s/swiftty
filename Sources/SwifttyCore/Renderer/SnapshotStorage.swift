@@ -24,7 +24,7 @@ final class SnapshotStorage: @unchecked Sendable {
   var pending = DamageRegion.full
   /// Per row copied by the latest `fill`: whether any cell is a grapheme
   /// or (with `detectPlaceholders`) a plane-16 scalar, so may be a kitty
-  /// placeholder (spec.graphics.md §10.2).
+  /// placeholder (docs/specs/graphics.md §10.2).
   private(set) var placeholderCandidates: [Bool] = []
 
   init() {
@@ -160,7 +160,7 @@ final class SnapshotStorage: @unchecked Sendable {
     scalars.withUnsafeBufferPointer { buffer in
       let dst = graphemeScalars + scalarCount
       // Most clusters are a few scalars (a kitty placeholder is three):
-      // a memmove call per cluster cost more than the copy.
+      // a memmove call per cluster costs more than the copy.
       if buffer.count <= 4 {
         for i in 0 ..< buffer.count { dst[i] = buffer[i] }
       } else {

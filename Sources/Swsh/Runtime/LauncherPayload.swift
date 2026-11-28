@@ -12,8 +12,9 @@ import Musl
 #endif
 import Foundation
 
-/// A private exact-executable protocol. Source workers carry exact body bytes and
-/// value snapshots; external/builtin launchers carry expanded arguments, never closures.
+/// A private exact-executable protocol. Source workers carry exact body bytes
+/// and value snapshots; external/builtin launchers carry expanded arguments,
+/// never closures.
 struct LauncherPayload: Codable, Equatable {
   static let maximumBytes = 8 * 1024 * 1024
   static let magic = Array("SWSH0001".utf8)
@@ -71,7 +72,8 @@ struct LauncherPayload: Codable, Equatable {
     do {
       payload = try JSONDecoder().decode(Self.self, from: Data(bytes))
     } catch {
-      // Decoder descriptions can quote private payload values. Keep them out of logs.
+      // Decoder descriptions can quote private payload values. Keep them out
+      // of logs.
       throw SystemFailure("invalid launcher payload encoding", code: EINVAL)
     }
     guard payload.build == build else {

@@ -6,7 +6,7 @@ import SwiftMuxProtocol
 @testable import SwifttyEngine
 import Testing
 
-/// Kitty graphics across SwiftMux (spec.graphics.md §14, KG22/KG23):
+/// Kitty graphics across SwiftMux (docs/specs/graphics.md §14, KG22/KG23):
 /// pane pixel geometry, the frame `images` section, its SMXB encoding and
 /// validation, deltas, and pixel fetches.
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -129,8 +129,8 @@ struct KittyGraphicsMuxTests {
     #expect(next.images?.prefetch.first?.key == shown)
   }
 
-  /// Local pixel transfer cost (spec.graphics.md §14.4): a 3840×2160 RGBA
-  /// image (33 MB) in 4 MiB `imageChunk` replies. Recorded to decide the
+  /// Local pixel transfer cost (docs/specs/graphics.md §14.4): a 3840×2160
+  /// RGBA image (33 MB) in 4 MiB `imageChunk` replies. Recorded to decide the
   /// optional shared-memory transfer.
   @Test
   func `a 4K image fetches locally in under a second`() async throws {

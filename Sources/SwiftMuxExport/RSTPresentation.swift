@@ -2,7 +2,7 @@ import ScreenProtocol
 import SessionCore
 import SwifttyEngine
 
-/// How RST/1 presents cell text, titles and attributes (spec.roaming.md
+/// How RST/1 presents cell text, titles and attributes (docs/specs/roaming.md
 /// §6), shared by the host's frame export and the client's mapping of
 /// shared frames, so both show the same screen.
 public enum RSTPresentation {

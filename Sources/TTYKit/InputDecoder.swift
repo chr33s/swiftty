@@ -6,7 +6,7 @@ public enum DecodedInput: Equatable, Sendable {
   /// A complete bracketed paste. `truncated` when it exceeded the bound.
   case paste(String, truncated: Bool)
   /// The outer terminal answering a query (kitty graphics, DA1). Never
-  /// forwarded to the remote program (spec.graphics.md §16.5).
+  /// forwarded to the remote program (docs/specs/graphics.md §16.5).
   case reply(TerminalReply)
 }
 
@@ -169,7 +169,8 @@ public struct InputDecoder {
         j + 2 - i
       )
     case UInt8(ascii: "["):
-      // CSI: parameters 0x30–0x3F, intermediates 0x20–0x2F, final 0x40–0x7E.
+      // CSI: parameters 0x30–0x3F, intermediates 0x20–0x2F, final
+      // 0x40–0x7E.
       var j = i + 2
       while j < buffer.count, j - i <= 32, (0x20 ... 0x3F).contains(buffer[j]) {
         j += 1

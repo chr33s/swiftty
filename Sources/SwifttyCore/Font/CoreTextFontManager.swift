@@ -18,8 +18,9 @@ public struct FontDescriptor: Hashable, Sendable {
   public var cellHeightOffset: CGFloat = 0
   /// Families tried, in order, before the system cascade (e.g. a symbols font).
   public var fallbackFamilies: [String] = []
-  /// OpenType feature settings, e.g. `tag`, `-tag`, `tag=2` (Ghostty's `font-feature`).
-  /// Any enabled feature turns on shaping (ligatures, alternates).
+  /// OpenType feature settings, e.g. `tag`, `-tag`, `tag=2` (Ghostty's
+  /// `font-feature`). Any enabled feature turns on shaping (ligatures,
+  /// alternates).
   public var features: [String] = []
   /// Families for the other styles (Ghostty's `font-family-bold` etc.);
   /// nil derives the style from `family`.

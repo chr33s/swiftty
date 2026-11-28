@@ -729,8 +729,8 @@ public struct TrustPromptView: View {
 
 /// Password prompt for one connection. By default the password stays in
 /// memory for this app session only; the user may instead save it in this
-/// device's Keychain for this host (spec.ssh-identity.md §13.3). It is never
-/// logged or synced.
+/// device's Keychain for this host (docs/specs/ssh-identity.md §13.3). It
+/// is never logged or synced.
 public struct PasswordPromptView: View {
   let prompt: PasswordPrompt
   let answer: (String?, Bool) -> Void
@@ -761,7 +761,6 @@ public struct PasswordPromptView: View {
           SecureField(.localized("Password"), text: $password)
             .textContentType(.password).onSubmit(submit)
             .accessibilityIdentifier("password.field")
-          // Only a saved host can keep a password.
           if prompt.canSave {
             Toggle(.localized("Save in Keychain"), isOn: $remember)
               .accessibilityIdentifier("password.save")

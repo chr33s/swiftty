@@ -2,7 +2,7 @@ import Testing
 
 @testable import SSHIdentity
 
-/// Known-answer tests for the local `bcrypt_pbkdf` (spec.ssh-identity.md
+/// Known-answer tests for the local `bcrypt_pbkdf` (docs/specs/ssh-identity.md
 /// §6.4). End-to-end interoperability is covered by the ssh-keygen fixtures
 /// in `OpenSSHKeyImporterTests`.
 @Suite

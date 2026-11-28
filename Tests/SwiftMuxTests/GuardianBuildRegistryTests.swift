@@ -655,7 +655,8 @@ struct GuardianBuildRegistryTests {
     }
     #expect(server.inventory().first?.worker?.build == "one")
     #expect(server.inventory().first?.workerProtocol == SMX.protocolVersion)
-    // Inventory uses the validated pin, not a later read from an installation path.
+    // Inventory uses the validated pin, not a later read from an installation
+    // path.
     let manifestURL = fixture.root.appendingPathComponent(
       "one/Worker.app/Contents/Resources/build.json"
     )
@@ -722,7 +723,8 @@ struct GuardianBuildRegistryTests {
     #expect(throws: MuxError.self) { try registry.remove("one") }
     #expect(throws: MuxError.self) { try server.forgetWorkspace(workspace) }
     try await runtime.endWorkspace(.id(workspace))
-    // This check must fetch current guardian inventory, not the monitor's cache.
+    // This check must fetch current guardian inventory, not the monitor's
+    // cache.
     try await runtime.preflightUpdate(
       guardianProtocol: GuardianWire.version,
       workerProtocols: [SMX.protocolVersion + 1]

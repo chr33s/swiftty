@@ -111,8 +111,6 @@ extension QUICTransportTests {
   /// finish after its send) before the sender stores its continuation. The
   /// sender must still be settled and its admission slot returned, whether
   /// its native write or the cancellation's admission close runs first.
-  /// Previously the late continuation was stored and then dropped: the
-  /// sender hung and, when no write was submitted, kept its slot forever.
   @Test(arguments: [false, true])
   func cancellationBeforeWriteAdmissionSettlesTheSender(
     writeFirst: Bool

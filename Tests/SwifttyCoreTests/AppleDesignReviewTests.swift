@@ -131,7 +131,8 @@ struct ConfigurationEditorTests {
   }
 }
 
-/// spec.apple.md A05: system display preferences change presentation only.
+/// docs/specs/apple.md A05: system display preferences change presentation
+/// only.
 struct DisplayAccommodationTests {
   @Test
   func `accommodations only make presentation more conservative`() {

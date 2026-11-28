@@ -196,7 +196,7 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
 
   private var blink = BlinkState()
   private var blinkTimer: Timer?
-  /// Kitty graphics animation (spec.graphics.md §13.4).
+  /// Kitty graphics animation (docs/specs/graphics.md §13.4).
   private var imageAnimationTimer: Timer?
   private var hasImages = false
   /// The cursor blinks (DECSCUSR / mode 12, or `cursor-style-blink`).
@@ -264,7 +264,8 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
   /// - Parameters:
   ///   - session: Connected terminal session.
   ///   - configuration: Font, appearance, and input settings.
-  ///   - fontSize: Point-size override; nil follows configuration or Dynamic Type.
+  ///   - fontSize: Point-size override; nil follows configuration or Dynamic
+  ///     Type.
   /// - Throws: Renderer setup errors, including unavailable Metal.
   public init(
     session: TerminalSession,
@@ -647,7 +648,7 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
   func sceneDidEnterBackground() {
     isRenderingPaused = true
     isSceneActive = false
-    // Image textures not on screen go first (spec.graphics.md §13.2).
+    // Image textures not on screen go first (docs/specs/graphics.md §13.2).
     renderer.trimImageTextures()
     updatePrivacyCover()
     updateFocus()
@@ -934,7 +935,8 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
   override public func setNeedsDisplay(_ rect: CGRect) { requestRedraw() }
 
   private func requestRedraw() {
-    // A layer animation can make a transparent surface visible without changing its model alpha.
+    // A layer animation can make a transparent surface visible without
+    // changing its model alpha.
     if !redraw.isActive, isPaused, !isRenderingPaused,
       surfaceVisibility != .hidden
     {
@@ -951,7 +953,8 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
       redraw.request()
       return
     }
-    // Once a fade becomes visible, an animated shader resumes continuous drawing.
+    // Once a fade becomes visible, an animated shader resumes continuous
+    // drawing.
     if renderer.isAnimating, isPaused { updateFrameDriving() }
     drewFrame = false
     draw()
@@ -1066,7 +1069,8 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
     while let view = ancestor {
       if view.isHidden { return .hidden }
       if view.alpha <= 0 {
-        // Presentation opacity can lag a direct change; keep drawing only during an actual fade.
+        // Presentation opacity can lag a direct change; keep drawing only
+        // during an actual fade.
         guard hasOpacityAnimation(view.layer) else { return .hidden }
         if (view.layer.presentation()?.opacity ?? 0) <= 0 {
           guard hasOpacityAnimation(view.layer, awaitingPresentation: true)
@@ -1094,8 +1098,9 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
             ancestor = current.superlayer
           }
           guard speed != 0 else { return false }
-          // Retained animations still run; stop polling only after their active time ends.
-          // Core Animation resolves a zero begin time when it commits the animation.
+          // Retained animations still run; stop polling only after their
+          // active time ends. Core Animation resolves a zero begin time when
+          // it commits the animation.
           if !animation.isRemovedOnCompletion, animation.beginTime != 0 {
             let time =
               (layer.convertTime(CACurrentMediaTime(), from: nil)

@@ -23,7 +23,7 @@ public struct SSHClientConfiguration: Hashable, Sendable, Codable {
   /// trust store and before any credential, so a known key outside this
   /// set still blocks. `nil` applies only the trust store.
   public var expectedHostKeyFingerprints: Set<String>?
-  /// Restricts name resolution and connection to IPv4 (spec.roaming.md
+  /// Restricts name resolution and connection to IPv4 (docs/specs/roaming.md
   /// §9.1). Off by default.
   public var forceIPv4: Bool
   /// TCP keepalive probes, so an idle connection through a NAT or a
@@ -80,7 +80,7 @@ public struct SSHClientConfiguration: Hashable, Sendable, Codable {
   }
 }
 
-/// TCP keepalive timing (spec.roaming.md §9.1). The transport closes the
+/// TCP keepalive timing (docs/specs/roaming.md §9.1). The transport closes the
 /// connection after `count` unanswered probes, which the shell then
 /// reports as lost.
 public struct SSHKeepalive: Hashable, Sendable, Codable {
@@ -104,7 +104,7 @@ public enum SSHCredential: Sendable, CustomStringConvertible,
   CustomDebugStringConvertible
 {
   case password(String)
-  /// An Ed25519, ECDSA or Secure Enclave key (spec.ssh-identity.md §13).
+  /// An Ed25519, ECDSA or Secure Enclave key (docs/specs/ssh-identity.md §13).
   case publicKey(SSHSigningKey)
 
   /// App-managed Ed25519 key (see `SSHEd25519Key`).
@@ -566,7 +566,6 @@ public final class SSHConnection: Sendable {
 
   public var isActive: Bool { channel.isActive }
 
-  /// Completes when the connection closes for any reason.
   public var closeFuture: EventLoopFuture<Void> { channel.closeFuture }
 
   /// Closes the connection and every channel on it. Idempotent.

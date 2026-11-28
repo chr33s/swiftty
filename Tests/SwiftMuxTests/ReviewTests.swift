@@ -144,7 +144,7 @@ struct ReviewTests {
         print("huge scroll observation at55s: pending stage=\(snapshot.stage)")
       }
     }
-    // Observe before the existing suite deadline without changing it.
+    // Observe before the suite deadline.
     watchdog.schedule(deadline: .now() + .seconds(55))
     watchdog.resume()
     var completed = false

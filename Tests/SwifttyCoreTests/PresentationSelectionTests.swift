@@ -3,7 +3,7 @@ import SwifttyCore
 import Synchronization
 import Testing
 
-/// Live selection on presentation sessions (spec.roaming.md §7.5): a
+/// Live selection on presentation sessions (docs/specs/roaming.md §7.5): a
 /// selection follows its host rows across installed frames, ends on an
 /// in-place edit or a new generation, and copies from the host when it
 /// reaches beyond the shown rows.

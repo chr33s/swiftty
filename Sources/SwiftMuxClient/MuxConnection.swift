@@ -184,7 +184,7 @@ public actor MuxConnection {
   }
 
   /// Recently delivered frames per pane: the bases a delta may name
-  /// (spec.multiplexer.md §4, "Frame deltas").
+  /// (docs/specs/swiftmux.md §4, "Frame deltas").
   private var deltaBases: [PaneID: [PaneFrame]] = [:]
   static let retainedDeltaBases = 4
   /// Forgets every retained base, as a client that lost them (tests).
@@ -220,8 +220,6 @@ public actor MuxConnection {
       return frame
     }
     deltaStatistics.requestedFull += 1
-    // The request releases this delta's credit itself; a separate
-    // acknowledgement would first make it the service's base.
     transmit(
       .requestFullFrame(
         pane: delta.identity.pane,

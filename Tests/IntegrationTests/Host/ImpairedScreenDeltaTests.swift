@@ -8,7 +8,7 @@ import SwifttyEngine
 @testable import TerminalHost
 import Testing
 
-/// A20 (spec.roaming.md §7.4, §13): `screenDeltas` between a real host
+/// A20 (docs/specs/roaming.md §7.4, §13): `screenDeltas` between a real host
 /// and a real `RoamingClient` over the A3 impaired path, with stream
 /// cancellation and reattachment.
 @Suite(.serialized, .timeLimit(.minutes(5)))

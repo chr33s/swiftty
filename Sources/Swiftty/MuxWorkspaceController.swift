@@ -33,7 +33,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// (a late layout event after a switch) are not shown.
   var attachedWorkspace: WorkspaceID? { sequencer.attachedWorkspace }
   private(set) var views: [PaneID: MuxPaneView] = [:]
-  /// Kitty graphics pixels for this connection (spec.graphics.md §14.4).
+  /// Kitty graphics pixels for this connection (docs/specs/graphics.md §14.4).
   let imageStore = MuxImageStore()
   private(set) var containers: [PaneID: MuxPaneContainer] = [:]
   let tabStrip = MuxTabStrip()
@@ -63,7 +63,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   var automationNotify: @MainActor (String, String) -> Void =
     JavaScriptNotifications.deliver
   let displayState = WorkspaceDisplayState()
-  /// Panes with output the user has not seen (hidden tabs, bells).
   var activity: Set<PaneID> { displayState.activity }
   /// A divider drag shown locally before the service commits it.
   var ratioProposal: RatioProposal?
@@ -89,8 +88,6 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// Controller, or a read-only observer: a window that lost control
   /// keeps showing the workspace live as one (`startObserving`).
   private(set) var role: AttachmentRole = .controller
-  /// Shown over a window that lost control: typing or its button takes
-  /// control back (`requestControl`).
   let controlBar = MuxControlBar()
   /// Input typed while asking for control, replayed in the window that
   /// gets it, in order.
@@ -136,9 +133,10 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   /// Shared native control for routed windows. Window closure releases only
   /// its worker transport; the caller owns this control connection.
   var gateway: MuxGatewayConnection?
-  /// Shared app control is refreshed only for a new explicit attachment attempt.
+  /// Shared app control is refreshed only for a new explicit attachment
+  /// attempt.
   var reconnectGateway: (@MainActor () async throws -> MuxGatewayConnection)?
-  /// Shown until the first input (spec.durability.md §12.2.7).
+  /// Shown until the first input (docs/specs/durability.md §12.2.7).
   static let reopenedNotice =
     "Reopened from saved layout — earlier processes ended"
   /// The reopened workspace may carry previous output (C1).
@@ -1246,7 +1244,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
   }
 
   /// Copies a live selection from the service's grid
-  /// (spec.multiplexer.md §4, "Live selection across pages").
+  /// (docs/specs/swiftmux.md §4, "Live selection across pages").
   func copySelection(
     _ request: CopySelectionRequest,
     copied: @escaping @MainActor @Sendable (Result<String, MuxError>) -> Void

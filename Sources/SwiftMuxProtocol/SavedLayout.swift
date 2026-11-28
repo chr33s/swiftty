@@ -1,8 +1,8 @@
 import Foundation
 
-// Saved layouts (spec.durability.md §12.2). Workers describe what a layout
-// record needs; only the gateway stores it. None of these values restores a
-// process or terminal state.
+// Saved layouts (docs/specs/durability.md §12.2). Workers describe what a
+// layout record needs; only the gateway stores it. None of these values
+// restores a process or terminal state.
 
 /// Why the graph changed since the gateway last read `savedLayoutState`.
 public struct SavedLayoutCauses: OptionSet, Codable, Sendable, Hashable {
@@ -25,7 +25,7 @@ public enum SavedPaneLaunch: Codable, Sendable, Equatable {
   /// Longer than `SavedPaneLaunch.commandLimit`; reopens as a login shell.
   case commandTooLong
 
-  /// Encoded argv bound (spec.durability.md §12.2.3).
+  /// Encoded argv bound (docs/specs/durability.md §12.2.3).
   public static let commandLimit = 4 << 10
 
   public init(command: [String]?) {
@@ -440,7 +440,7 @@ public enum SavedReopenAtLaunch: String, Codable, Sendable, Equatable {
   case never
 }
 
-/// Service-scoped, gateway-owned policy (spec.durability.md §12.2.2).
+/// Service-scoped, gateway-owned policy (docs/specs/durability.md §12.2.2).
 public struct SavedLayoutPolicy: Codable, Sendable, Equatable {
   /// Advanced by every accepted change.
   public var revision: UInt64

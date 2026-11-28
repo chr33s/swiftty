@@ -341,9 +341,10 @@ public final class RoamingAppModel {
   /// Saved hosts visible on this device (local-only, or bound to the
   /// current iCloud account).
   public private(set) var hosts: [HostProfile] = []
-  /// The committed non-secret connection state (spec.ssh-identity.md §5).
-  /// Views read the narrower stored values derived from it below, so a
-  /// trust or sync change does not invalidate every key and host screen.
+  /// The committed non-secret connection state
+  /// (docs/specs/ssh-identity.md §5). Views read the narrower stored values
+  /// derived from it below, so a trust or sync change does not invalidate
+  /// every key and host screen.
   public private(set) var connections = ConnectionSnapshot() {
     didSet { deriveConnectionValues() }
   }
@@ -381,8 +382,8 @@ public final class RoamingAppModel {
   public private(set) var resumableHosts: Set<UUID> = []
   /// The configuration, in the one JSONC model every platform shares:
   /// terminal appearance (Settings › Terminal) and ordinary SSH recovery
-  /// (Settings › Connection, spec.roaming.md §9.1). iOS, visionOS and tvOS
-  /// keep it in this device's defaults; the Mac app sets it from
+  /// (Settings › Connection, docs/specs/roaming.md §9.1). iOS, visionOS and
+  /// tvOS keep it in this device's defaults; the Mac app sets it from
   /// config.jsonc (`followConfiguration`). Terminal changes apply live to
   /// open surfaces, connection changes to new connections.
   public var config: SwifttyConfig {
@@ -439,12 +440,10 @@ public final class RoamingAppModel {
   @ObservationIgnored
   public var onTrustDecision: (@MainActor (TrustPrompt, TrustDecision) -> Void)?
 
-  /// Bulk SFTP work waits here while terminal input is unacknowledged
-  /// (spec §10) or the app is suspended.
   public let transferPolicy = TransferPausePolicy()
 
   /// Every window showing this model; app-wide work follows their
-  /// combined phase, never one window's (spec.apple.md A02).
+  /// combined phase, never one window's (docs/specs/apple.md A02).
   @ObservationIgnored
   private var scenes = ScenePhases()
 
@@ -481,7 +480,7 @@ public final class RoamingAppModel {
   @ObservationIgnored
   private var passwordsToSave: Set<UUID> = []
   /// Passwords the user chose to keep, device-only, per host
-  /// (spec.ssh-identity.md §13.3).
+  /// (docs/specs/ssh-identity.md §13.3).
   @ObservationIgnored
   let savedPasswords: any SavedPasswordStore
   @ObservationIgnored
@@ -498,7 +497,7 @@ public final class RoamingAppModel {
   public private(set) var sync: ConnectionSyncCoordinator?
 
   /// One window's phase changed (nil: it went away). Foreground-only
-  /// metadata sync (spec.ssh-identity.md §8.2) and suspension of bulk
+  /// metadata sync (docs/specs/ssh-identity.md §8.2) and suspension of bulk
   /// SFTP work (spec §10) follow the app as a whole, so one of two
   /// windows going to the background pauses neither. A Mac window losing
   /// focus is not a suspension.
@@ -1030,7 +1029,8 @@ public final class RoamingAppModel {
   func resumableSessionID(for selection: HostConnectionSelection) -> SessionID?
   { resumeStore.sessionID(for: HostDataOwner(selection)) }
 
-  /// Retained connections update their original owner even after account changes.
+  /// Retained connections update their original owner even after account
+  /// changes.
   func rememberSession(_ id: SessionID, for selection: HostConnectionSelection)
   {
     let owner = HostDataOwner(selection)
@@ -1232,7 +1232,6 @@ public final class RoamingAppModel {
     return saved.password
   }
 
-  /// Whether a password is saved in the Keychain for `host`.
   func hasSavedPassword(for host: HostProfile) async -> Bool {
     guard let saved = try? await savedPasswords.read(host: host.id) else {
       return false
@@ -1244,7 +1243,6 @@ public final class RoamingAppModel {
     )
   }
 
-  /// Removes the Keychain password saved for `host`, if any.
   func forgetSavedPassword(for host: HostProfile) async {
     if passwords[host.id]?.host == host { passwords[host.id] = nil }
     try? await savedPasswords.delete(host: host.id)

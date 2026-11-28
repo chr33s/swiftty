@@ -7,10 +7,10 @@ extension ConnectionConfig {
   public var keepalive: SSHKeepalive? { keepAlive ? .standard : nil }
 }
 
-/// When the next automatic reconnect runs (spec.roaming.md §9.1). A burst
-/// tries `attemptsPerBurst` times with growing delays; once exhausted the
-/// intent survives and attempts continue every `cooldown`. A trigger (the
-/// app returning to the foreground or a network path change) starts a
+/// When the next automatic reconnect runs (docs/specs/roaming.md §9.1). A
+/// burst tries `attemptsPerBurst` times with growing delays; once exhausted
+/// the intent survives and attempts continue every `cooldown`. A trigger
+/// (the app returning to the foreground or a network path change) starts a
 /// fresh burst at once. Pure, so it is tested without a network.
 struct RecoverySchedule: Equatable, Sendable {
   static let burstDelays: [Duration] = [
@@ -58,7 +58,7 @@ struct RecoverySchedule: Equatable, Sendable {
 import SwiftUI
 
 /// Settings → Connection: ordinary SSH recovery and transport options
-/// (spec.roaming.md §9.1).
+/// (docs/specs/roaming.md §9.1).
 struct ConnectionSettingsView: View {
   @Bindable
   var model: RoamingAppModel

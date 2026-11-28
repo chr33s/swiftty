@@ -5,8 +5,8 @@ import SwifttyJS
 
 extension Configuration {
   /// The app's settings: what `config.js` passes to `swiftty.configure`,
-  /// else config.jsonc (spec.javascript.md §2.3). Problems with either are
-  /// diagnostics; a broken script falls back to the JSONC file.
+  /// else config.jsonc (docs/specs/javascript.md §2.3). Problems with either
+  /// are diagnostics; a broken script falls back to the JSONC file.
   static func loadSettings() -> Configuration {
     do {
       guard let url = try ScriptedSettings.resolve() else {

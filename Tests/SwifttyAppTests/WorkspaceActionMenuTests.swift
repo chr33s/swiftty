@@ -38,7 +38,6 @@ struct WorkspaceActionMenuTests {
     }
   }
 
-  /// The default table keeps the shortcuts the menu used to hard-code.
   @Test
   func `default workspace shortcuts are the Mac menu's`() throws {
     func arrow(_ key: Int) -> String {

@@ -8,7 +8,8 @@ import Musl
 #endif
 
 #if canImport(Darwin)
-/// The only child-notification source. Kernel status, not notification counts, is authoritative.
+/// The only child-notification source. Kernel status, not notification
+/// counts, is authoritative.
 struct ChildEvents: ~Copyable {
   private let queue: OwnedFD
   private let inputDescriptor: Int32?
@@ -81,9 +82,10 @@ struct ChildEvents: ~Copyable {
   }
 }
 #else
-/// The only child-notification source. Kernel status, not notification counts, is authoritative.
-/// Without kqueue, signal numbers arrive through a process-wide pipe written by
-/// the handler, so delivery on any thread is observed.
+/// The only child-notification source. Kernel status, not notification
+/// counts, is authoritative. Without kqueue, signal numbers arrive through a
+/// process-wide pipe written by the handler, so delivery on any thread is
+/// observed.
 struct ChildEvents: ~Copyable {
   private let signalDescriptor: Int32
   private let inputDescriptor: Int32?

@@ -5,7 +5,7 @@ import SwiftMuxProtocol
 import SwifttyEngine
 
 /// A validated RST/1 screen as the client presents it: the shared-model
-/// frame (`paneFrames`, spec.roaming.md §6), its envelope, and the
+/// frame (`paneFrames`, docs/specs/roaming.md §6), its envelope, and the
 /// presentation it maps to.
 public struct RoamingScreen: Sendable {
   public var header: RSTFrameHeader

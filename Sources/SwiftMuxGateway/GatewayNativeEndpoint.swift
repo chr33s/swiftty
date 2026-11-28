@@ -6,8 +6,9 @@ import SwiftMuxProtocol
 import SwiftMuxXPC
 
 /// A gateway-owned native listener for one selected workspace authority.
-/// Endpoint possession is not authorization. Every frontend is authenticated and
-/// resolves the current worker through the guardian before its relay is admitted.
+/// Endpoint possession is not authorization. Every frontend is authenticated
+/// and resolves the current worker through the guardian before its relay is
+/// admitted.
 /// Sendable: admissions and live relays are touched only on `queue`.
 package final class GatewayNativeEndpoint: @unchecked Sendable {
   private struct Admission {
@@ -90,7 +91,8 @@ package final class GatewayNativeEndpoint: @unchecked Sendable {
     }
   }
 
-  // Returning releases the local admission/relay snapshots before close resumes.
+  // Returning releases the local admission/relay snapshots before close
+  // resumes.
   private func finish() {
     closed = true
     listener.cancel()

@@ -7,8 +7,9 @@ import CSwshSupport
 import Musl
 #endif
 
-/// A single launch owner invokes this synchronously and registers the returned PID
-/// before it can suspend or accept another request. No Swift executes after fork.
+/// A single launch owner invokes this synchronously and registers the returned
+/// PID before it can suspend or accept another request. No Swift executes
+/// after fork.
 struct DarwinSpawn {
   enum Group: Equatable {
     case inherited
@@ -40,8 +41,9 @@ struct DarwinSpawn {
     )
   }
 
-  /// SETEXEC applies signal attributes at image replacement, without an intermediate child.
-  /// No cwd or descriptor action is allowed in this first replacement contract.
+  /// SETEXEC applies signal attributes at image replacement, without an
+  /// intermediate child. No cwd or descriptor action is allowed in this first
+  /// replacement contract.
   func replace(
     path: [UInt8],
     arguments: [[UInt8]],
@@ -94,7 +96,8 @@ struct DarwinSpawn {
     let envp = try CStringVector(environment)
     #if !canImport(Darwin)
     if group != .inherited {
-      // glibc has no suspended start: the child waits for SIGCONT before execve.
+      // glibc has no suspended start: the child waits for SIGCONT before
+      // execve.
       var pairs: [Int32] = []
       for action in wiring {
         switch action {

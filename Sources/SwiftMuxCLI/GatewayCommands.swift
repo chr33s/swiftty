@@ -115,8 +115,9 @@ func gatewayCommand(service: String) async -> Never {
   } catch { fail("gateway \(service): \(error)", code: 69) }
 }
 
-/// This Mac's attention inbox across every workspace (spec.inbox.md §3.7),
-/// each item resolved through the gateway as a link to it would be.
+/// This Mac's attention inbox across every workspace
+/// (docs/specs/attention.md §3.7), each item resolved through the gateway as a
+/// link to it would be.
 /// Program text is untrusted: printed sanitized, as plain text.
 ///
 /// Each section is paged to its end. Every item is then located on its

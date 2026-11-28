@@ -11,7 +11,8 @@ enum EvaluationControl: Equatable {
   case exit(Int32)
 }
 
-/// Explicit I/O avoids redirecting the host's standard descriptors for a builtin.
+/// Explicit I/O avoids redirecting the host's standard descriptors for a
+/// builtin.
 struct BuiltinIO {
   let output: Int32
   let error: Int32

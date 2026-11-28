@@ -21,7 +21,7 @@
 #                     with the iOS app (data-protection Keychain, Secure
 #                     Enclave handles); without it, keys and saved
 #                     passwords stay in the login Keychain and nothing
-#                     syncs (spec.ssh-identity.md §10).
+#                     syncs (docs/specs/ssh-identity.md §10).
 #   SWIFTTY_TEAM_ID   team prefix of that access group (default: the
 #                     profile's TeamIdentifier).
 #   SWIFTTY_CLOUDKIT_CONTAINER  iCloud container for host/identity metadata
@@ -54,7 +54,7 @@ for number in "$version" "$build"; do
   esac
 done
 
-# Attention deep links (spec.inbox.md §4.4): the `swiftty` scheme is
+# Attention deep links (docs/specs/attention.md §4.4): the `swiftty` scheme is
 # always registered. SWIFTTY_LINK_DOMAINS (comma-separated hostnames,
 # validated by Scripts/link-domains.sh before anything is built) lists
 # the domains whose https://<domain>/a/<locator> Universal Links the app
@@ -66,7 +66,7 @@ done
 domains=$("$(dirname "$0")/link-domains.sh")
 applinks=$("$(dirname "$0")/link-domains.sh" --entitlements)
 
-# Keychain and iCloud (spec.ssh-identity.md §10, as Scripts/configure-links.sh
+# Keychain and iCloud (docs/specs/ssh-identity.md §10, as Scripts/configure-links.sh
 # does for the iOS app): restricted entitlements, so only with a profile.
 profile=${SWIFTTY_PROVISIONING_PROFILE:-}
 container=${SWIFTTY_CLOUDKIT_CONTAINER:-}
@@ -121,7 +121,6 @@ for bundle in SwifttyCore Swiftty SwifttyJS MuxNavigation RoamingApp \
   cp -R "$bin/swiftty_$bundle.bundle" "$app/Contents/Resources/"
 done
 
-# The app icon, from the asset catalog's macOS images.
 icons=Resources/Assets.xcassets/AppIcon.appiconset
 iconset=$(mktemp -d)/AppIcon.iconset
 mkdir -p "$iconset"
@@ -185,11 +184,9 @@ for exe in swmux-launcher swmux swsh; do
   codesign --force --options runtime "$timestamp" --sign "$identity" \
     --identifier "$bundle_id.$exe" "$app/Contents/MacOS/$exe"
 done
-# Durable sessions (spec.durability.md §9), the only SwiftMux topology: the
-# guardian and gateway helpers (the gateway also serves roaming clients) and a
-# worker build, each separately signed. The app copies them into the owner's
-# support directory and each registers its own agent
-# (`swiftty --durable-sessions install`); nothing here registers.
+# Durable sessions (docs/specs/durability.md §9), the only SwiftMux topology: the
+# guardian and gateway helpers and a worker build, each separately signed.
+# Nothing here registers them.
 {
   helpers="$app/Contents/Library/Helpers"
   guardian_label=com.chr33s.swiftty.swiftmux-guardian
@@ -267,7 +264,7 @@ JSON
     codesign --force --options runtime "$timestamp" --sign "$identity" \
       --identifier "$bundle_id.worker.$exe" "$worker/MacOS/$exe"
   done
-  # config.js automation (spec.javascript.md §1) runs in the worker; without
+  # config.js automation (docs/specs/javascript.md §1) runs in the worker; without
   # these resources it would not load.
   cp -R "$bin/swiftty_SwifttyJS.bundle" "$worker/Resources/"
   # The inner TERM's entry, as a pinned per-build resource (bytes only).

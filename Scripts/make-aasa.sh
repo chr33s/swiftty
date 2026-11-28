@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes the apple-app-site-association file that each Universal Link
-# domain in SWIFTTY_LINK_DOMAINS must serve (spec.inbox.md §4.4), then
+# domain in SWIFTTY_LINK_DOMAINS must serve (docs/specs/attention.md §4.4), then
 # validates it.
 #
 # usage: Scripts/make-aasa.sh [-o path] <team-id> <bundle-id>...

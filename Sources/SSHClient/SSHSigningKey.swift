@@ -3,8 +3,8 @@ import Foundation
 import NIOSSH
 
 /// Public-key algorithms Swiftty can authenticate with
-/// (spec.ssh-identity.md §13.1). RSA is absent because SwiftNIO SSH has no
-/// RSA client keys; it is refused, never approximated.
+/// (docs/specs/ssh-identity.md §13.1). RSA is absent because SwiftNIO SSH has
+/// no RSA client keys; it is refused, never approximated.
 public enum SSHKeyAlgorithm: String, Hashable, Sendable, Codable, CaseIterable {
   case ed25519 = "ssh-ed25519"
   case ecdsaP256 = "ecdsa-sha2-nistp256"

@@ -5,12 +5,13 @@ import SwiftMuxProtocol
 import SwiftMuxXPC
 
 /// Worker side of the guardian link. Methods and callbacks run on the supplied
-/// channel queue (the worker's workspace queue). No reconnection or input replay
-/// occurs after loss. One command is in flight; callers retain further work
-/// behind their existing bounded admission queues until its result arrives.
+/// channel queue (the worker's workspace queue). No reconnection or input
+/// replay occurs after loss. One command is in flight; callers retain further
+/// work behind their existing bounded admission queues until its result
+/// arrives.
 /// Sendable: state is touched only on the channel queue.
 package final class GuardianWorkerConnection: @unchecked Sendable {
-  /// Planned-replacement events (spec.durability.md §7).
+  /// Planned-replacement events (docs/specs/durability.md §7).
   package enum MigrationEvent: Sendable {
     // Old worker.
     case freeze(UUID)

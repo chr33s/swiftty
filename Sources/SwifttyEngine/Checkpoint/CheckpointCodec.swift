@@ -1,6 +1,7 @@
 // Fixed-width, big-endian encoding for planned-replacement checkpoints
-// (spec.durability.md §6). Never pointers, spans or Swift object layouts.
-// Every count is checked against the remaining input before allocation.
+// (docs/specs/durability.md §6). Never pointers, spans or Swift object
+// layouts. Every count is checked against the remaining input before
+// allocation.
 
 package struct CheckpointError: Error, Sendable, Equatable,
   CustomStringConvertible

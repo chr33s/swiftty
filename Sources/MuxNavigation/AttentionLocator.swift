@@ -2,7 +2,7 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Opaque, non-secret, compact encoding of an `AttentionDestination` for
-/// links (spec.inbox.md §4).
+/// links (docs/specs/attention.md §4).
 ///
 /// The locator is **not** an authentication credential and must never
 /// become one: it carries only identifiers, never endpoints, hostnames,

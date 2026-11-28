@@ -50,15 +50,15 @@ public struct RoamingClientConfiguration: Sendable {
   public var maxOutboundRecords: Int
   /// Least time to wait for `Attached` once the transport handshake has
   /// finished. The wait is four handshake durations, at least this and at
-  /// most the larger of this and a third of `attachTimeout`. Over QUIC, Network can hold a new
-  /// connection's first stream data until the connection closes, so an
-  /// attempt that hears nothing is abandoned after this wait instead of
-  /// after `attachTimeout` (spec.roaming.md §9).
+  /// most the larger of this and a third of `attachTimeout`. Over QUIC,
+  /// Network can hold a new connection's first stream data until the
+  /// connection closes, so an attempt that hears nothing is abandoned after
+  /// this wait instead of after `attachTimeout` (docs/specs/roaming.md §9).
   public var attachProgressMinimum: Duration
   /// Kitty graphics pixels to keep across clients: a frontend that replaces
   /// its client on reconnect passes the same cache, so the new attachment's
-  /// inventory still lists what the device holds (spec.graphics.md KG28).
-  /// Nil gives each client its own.
+  /// inventory still lists what the device holds (docs/specs/graphics.md
+  /// KG28). Nil gives each client its own.
   public var images: RoamingImageCache?
 
   /// `detachDeadline` unless configured otherwise.
@@ -118,7 +118,8 @@ public enum RoamingFailure: Hashable, Sendable {
   case connectionLost
   case stale
   case snapshotRejected
-  /// The session's resize revision cannot advance; its current grid remains usable.
+  /// The session's resize revision cannot advance; its current grid remains
+  /// usable.
   case resizeUnavailable
   /// Retained operations were abandoned because the host issued a new
   /// writer identity; they are not replayed.

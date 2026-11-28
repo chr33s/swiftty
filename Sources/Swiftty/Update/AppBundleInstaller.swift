@@ -3,7 +3,7 @@ import Foundation
 import SwiftMuxClient
 
 /// Installs a verified app over the running one when SwiftMux runs as the
-/// durable topology (spec.durability.md §5.2): sessions live in helpers
+/// durable topology (docs/specs/durability.md §5.2): sessions live in helpers
 /// outside the app bundle, so the bundle can be swapped while they keep
 /// running. The new app's `--durable-sessions update` then replaces the
 /// gateway; if that does not complete, the swap is reversed. Mirrors

@@ -9,7 +9,7 @@ import Synchronization
 import Testing
 
 /// The navigator over the durable gateway (`GatewayAttentionService`,
-/// spec.inbox.md §3.7): a local link resolves through the gateway's
+/// docs/specs/attention.md §3.7): a local link resolves through the gateway's
 /// attention requests and opens through the frontend's opener; a running
 /// gateway that predates them reports "update required" and is sent
 /// nothing.

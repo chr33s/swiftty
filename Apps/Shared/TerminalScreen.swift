@@ -204,9 +204,8 @@ private struct PendingInputDelay: ViewModifier {
 #if os(iOS)
 /// The running program's icon and the host name, as the Mac shows a tab:
 /// the icon a tile picked from the pane's title (`MuxIcons`), with the
-/// connection state as a dot on its bottom-right corner: green connected,
-/// orange on the way, red failed. The dot carries the state text for
-/// VoiceOver and tests.
+/// connection state as a dot on its bottom-right corner. The dot carries
+/// the state text for VoiceOver and tests.
 private struct TerminalTitle: View {
   let model: TerminalScreenModel
   /// The bar's color (the terminal's), which the dot's ring cuts out of

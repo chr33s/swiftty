@@ -32,7 +32,7 @@ private final class FakeRegistrar: ServiceRegistering {
   }
 }
 
-/// The native Connect a Device panel (spec.connection-setup.md D2–D4,
+/// The native Connect a Device panel (docs/specs/roaming.md D2–D4,
 /// acceptance T4, T6, T9).
 @MainActor
 @Suite
@@ -401,7 +401,7 @@ struct ConnectDeviceTests {
   }
 
   /// The panel as shown: rendered pixels carry a QR code that decodes to
-  /// the exported descriptor (spec.connection-setup.md D2, D4).
+  /// the exported descriptor (docs/specs/roaming.md D2, D4).
   @Test
   func `the shown pairing code renders and scans back to the descriptor`()
     throws

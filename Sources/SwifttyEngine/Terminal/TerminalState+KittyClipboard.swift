@@ -234,8 +234,8 @@ extension TerminalState {
     answerKittyClipboardWrite(pending, result)
   }
 
-  /// A planned replacement's cut (spec.durability.md §6): every request the
-  /// app has not answered is answered busy, the existing overflow answer,
+  /// A planned replacement's cut (docs/specs/durability.md §6): every request
+  /// the app has not answered is answered busy, the existing overflow answer,
   /// so nothing waits across the cut. A late app answer is then ignored.
   public mutating func settleKittyClipboardForCut() {
     for read in pendingKittyClipboardReads {

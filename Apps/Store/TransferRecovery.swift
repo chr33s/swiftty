@@ -3,8 +3,9 @@ import Foundation
 import SessionCore
 import SSHClient
 
-/// Recovery changes ownership only after staging succeeds. A new remote temporary
-/// name and fresh overwrite decision keep unknown old remote state untouched.
+/// Recovery changes ownership only after staging succeeds. A new remote
+/// temporary name and fresh overwrite decision keep unknown old remote state
+/// untouched.
 package enum TransferRecovery {
   package static func prepare(
     _ original: TransferManifest,

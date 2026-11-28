@@ -9,8 +9,8 @@ import UIKit
 import AppKit
 #endif
 
-/// Settings → SSH Keys (spec.ssh-identity.md §4.1): every identity with
-/// its algorithm, fingerprint, storage and local availability.
+/// Settings → SSH Keys (docs/specs/ssh-identity.md §4.1): every identity
+/// with its algorithm, fingerprint, storage and local availability.
 public struct SSHKeysView: View {
   @Bindable
   var model: RoamingAppModel
@@ -1029,7 +1029,7 @@ struct KeyCreationView: View {
 
 extension View {
   /// A user-selected key file, read with a size bound. tvOS has no key
-  /// import in the first release (spec.ssh-identity.md §3.2).
+  /// import in the first release (docs/specs/ssh-identity.md §3.2).
   func keyFileImporter(
     isPresented: Binding<Bool>,
     onRead: @escaping (Data?) -> Void

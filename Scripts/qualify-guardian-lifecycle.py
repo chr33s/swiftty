@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signed independent-helper proof for spec.durability.md A0.
+"""Signed independent-helper proof for docs/specs/durability.md A0.
 
 Default mode uses the existing mux as a real-PTY fixture. --worker-transport
 qualifies raw supervised transport; --workspace-worker uses the actual worker,

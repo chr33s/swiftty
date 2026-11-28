@@ -74,7 +74,8 @@ extension MainActorIntegrationTests {
           pendingHost(app, trust: trust) == secondHost.id
         }
       )
-      // Unblock the old implementation too, so a regression fails without hanging.
+      // Unblock the old implementation too, so a regression fails without
+      // hanging.
       if pendingHost(app, trust: trust) == firstHost.id {
         resolve(app, trust: trust, allow: false)
       }

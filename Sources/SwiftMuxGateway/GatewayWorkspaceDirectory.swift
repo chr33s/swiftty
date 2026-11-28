@@ -3,8 +3,9 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 
 /// Disposable gateway metadata. Guardian inventory owns membership; workers own
-/// summaries. A failed worker remains addressable by authority for explicit End.
-/// Available records require both subscriptions; they are not terminal-frame readiness.
+/// summaries. A failed worker remains addressable by authority for explicit
+/// End. Available records require both subscriptions; they are not
+/// terminal-frame readiness.
 package actor GatewayWorkspaceDirectory {
   package enum State: Sendable, Equatable {
     case starting
@@ -34,8 +35,8 @@ package actor GatewayWorkspaceDirectory {
   private let supervisor: GatewaySupervisor
   private let peerRequirement: String?
   private let capacity: Int
-  /// Saved layouts (spec.durability.md §12.2): each consumed graph's saved
-  /// view, and observation loss. Never on the discovery critical path.
+  /// Saved layouts (docs/specs/durability.md §12.2): each consumed graph's
+  /// saved view, and observation loss. Never on the discovery critical path.
   private var onSavedLayout:
     (@Sendable (GuardianAuthority, SavedLayoutState) async -> Void)?
   private var onObservationLost: (@Sendable (WorkspaceID) async -> Void)?
@@ -92,8 +93,9 @@ package actor GatewayWorkspaceDirectory {
       }
   }
 
-  /// Identity lookup includes unavailable records so explicit End remains possible.
-  /// Cached names are presentation metadata, never evidence of worker readiness.
+  /// Identity lookup includes unavailable records so explicit End remains
+  /// possible. Cached names are presentation metadata, never evidence of worker
+  /// readiness.
   package func resolve(_ selector: WorkspaceSelector) throws -> Record {
     guard !closed else {
       throw MuxError(.connectionLost, "gateway directory closed")
@@ -105,8 +107,9 @@ package actor GatewayWorkspaceDirectory {
     return try Self.select(selector, from: records)
   }
 
-  /// Selects a native route without taking a lease or granting writer authority.
-  /// The listener must revalidate this authority with the guardian on admission.
+  /// Selects a native route without taking a lease or granting writer
+  /// authority. The listener must revalidate this authority with the guardian
+  /// on admission.
   package func nativeAuthority(
     for selector: WorkspaceSelector
   ) throws -> GuardianAuthority {
@@ -256,7 +259,8 @@ package actor GatewayWorkspaceDirectory {
 
   private func pump() {
     guard !closed, failure == nil else { return }
-    // A stalled handshake consumes one opening slot, not every workspace's progress.
+    // A stalled handshake consumes one opening slot, not every workspace's
+    // progress.
     for id in Array(entries.keys)
     where opening < 4 && tasks.count < capacity + 4 {
       guard let entry = entries[id], entry.task == nil,

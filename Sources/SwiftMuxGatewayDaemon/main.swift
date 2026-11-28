@@ -13,7 +13,7 @@ if CommandLine.arguments.count == 2,
 {
   exit(HelperAgentCommand.run(CommandLine.arguments[1]))
 }
-// Remote clients (spec.roaming.md): config.jsonc's `roaming` section, the
+// Remote clients (docs/specs/roaming.md): config.jsonc's `roaming` section, the
 // same one `swifttyd bootstrap` reads, at launch only. Roaming is optional:
 // no section, or an unreadable configuration, disables it, never the
 // gateway's native service.
@@ -68,8 +68,8 @@ do {
           .connect(machService: configuration.guardianService, queue: $0)
         }
       )
-      // Saved layouts (spec.durability.md §12.2): sealed records under the
-      // user's SwiftMux support directory, keyed from the login keychain.
+      // Saved layouts (docs/specs/durability.md §12.2): sealed records under
+      // the user's SwiftMux support directory, keyed from the login keychain.
       // A signed bundle may pin another absolute root (qualification
       // fixtures do, so they never touch the owner's real store).
       let support =
@@ -152,10 +152,9 @@ do {
         )
       }
     }
-    // Drain native work before releasing guardian authority. Neither action ends
-    // a workspace; launchd may restart this gateway and rediscover the sessions.
-    // Serving until here; releasing it stops the listener and control
-    // socket before native work drains.
+    // Drain native work before releasing guardian authority. Neither action
+    // ends a workspace; launchd may restart this gateway and rediscover the
+    // sessions.
     // Stops the listener and control socket before native work drains.
     roaming?.cancel()
     _ = await roaming?.value

@@ -39,7 +39,7 @@ public struct TakeoverOffer: Sendable, Equatable {
   }
 }
 
-/// UI states of one link navigation (spec.inbox.md §4).
+/// UI states of one link navigation (docs/specs/attention.md §4).
 public enum AttentionNavigationState: Sendable, Equatable {
   public enum MissingReason: Sendable, Equatable {
     /// Different service epoch: the service restarted since the link
@@ -72,7 +72,7 @@ public enum AttentionNavigationState: Sendable, Equatable {
 }
 
 /// Platform-independent state machine for following an attention link
-/// (spec.inbox.md §4, steps 1–7). Platform code feeds it URLs
+/// (docs/specs/attention.md §4, steps 1–7). Platform code feeds it URLs
 /// and user choices, renders `state`, and supplies the host directory and
 /// service connector.
 ///

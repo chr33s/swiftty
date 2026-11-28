@@ -8,7 +8,7 @@ import Testing
 import UIKit
 #endif
 
-/// Kitty graphics gates on the device running the tests (spec.graphics.md
+/// Kitty graphics gates on the device running the tests (docs/specs/graphics.md
 /// §21.3, KG28): run on an iPad by `Scripts/test-ipad-frame-time.sh`.
 /// Results print as `kitty-device …` lines.
 @Suite(.serialized)

@@ -2,9 +2,9 @@ import Dispatch
 import Foundation
 import SwiftMuxProtocol
 
-/// Update barrier phase (spec.durability.md §5.2). `settling` lasts until
-/// the updater begins replacing the gateway; only `replacing` survives the
-/// settlement deadline and gateway replacement.
+/// Update barrier phase (docs/specs/durability.md §5.2). `settling` lasts
+/// until the updater begins replacing the gateway; only `replacing` survives
+/// the settlement deadline and gateway replacement.
 package enum GuardianAdmissionPhase: String, Codable, Equatable, Sendable {
   case settling
   case replacing
@@ -122,8 +122,9 @@ extension GuardianServer {
     admissionSettlementTimer = nil
   }
 
-  /// Reserve the barrier before filesystem work, then publish off the I/O queue.
-  /// Once admitted, caller/gateway loss does not cancel an uncertain disk commit.
+  /// Reserve the barrier before filesystem work, then publish off the I/O
+  /// queue. Once admitted, caller/gateway loss does not cancel an uncertain
+  /// disk commit.
   package func selectWorkerBuild(
     _ build: String,
     registry: GuardianBuildRegistry,

@@ -3,7 +3,7 @@ import SwiftMuxProtocol
 @testable import Swiftty
 import Testing
 
-/// The saved-output viewer shows cells only (spec.durability.md §12.2.8,
+/// The saved-output viewer shows cells only (docs/specs/durability.md §12.2.8,
 /// RS12): no link attributes, no data detection, read-only.
 @MainActor
 @Suite

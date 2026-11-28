@@ -4,11 +4,11 @@
 /// 167acf0c: action dispatch, chunked loads, replacement, placement,
 /// cursor movement, animation and responses. The terminal-side hooks
 /// that keep anchors on their content are at the end of this file
-/// (spec.graphics.md §8.4, §9.1).
+/// (docs/specs/graphics.md §8.4, §9.1).
 extension TerminalState {
   typealias KittyResponse = KittyGraphics.Response
 
-  /// Platform default per screen (spec.graphics.md §8.2).
+  /// Platform default per screen (docs/specs/graphics.md §8.2).
   public static var defaultImageStorageLimit: Int {
     #if os(macOS)
     320_000_000
@@ -68,7 +68,6 @@ extension TerminalState {
   @inline(never)
   mutating func kittyAPCStart() { kittyCommand = KittyGraphics.CommandBox() }
 
-  // Out of line: the parser's text paths must not grow (§21.3).
   @inline(never)
   mutating func kittyAPCPut(
     _ bytes: UnsafeBufferPointer<UInt8>,
@@ -84,11 +83,9 @@ extension TerminalState {
     }
   }
 
-  // Out of line: the parser's text paths must not grow (§21.3).
   @inline(never)
   mutating func kittyAPCAbort() { kittyCommand = nil }
 
-  // Out of line: the parser's text paths must not grow (§21.3).
   @inline(never)
   mutating func kittyAPCEnd() {
     guard let box = kittyCommand else { return }
@@ -892,7 +889,6 @@ extension TerminalState {
       : grid.historyEvicted + grid.historyCount
   }
 
-  /// Re-applies the storage limit to both screens.
   func applyImageStorageLimit() {
     kittyPrimary.setLimit(imageStorageLimit)
     kittyAlternate.setLimit(imageStorageLimit)

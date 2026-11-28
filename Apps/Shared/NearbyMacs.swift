@@ -29,7 +29,7 @@ struct NearbyCandidate: Identifiable, Hashable, Sendable {
   var services: [BrowsedService]
 }
 
-/// Validates and bounds browse results (spec.connection-setup.md D3).
+/// Validates and bounds browse results (docs/specs/roaming.md D3).
 enum NearbyCandidateList {
   static func make(_ services: [BrowsedService]) -> [NearbyCandidate] {
     var byName: [String: NearbyCandidate] = [:]

@@ -1,5 +1,5 @@
 /// Presentation frames: screens produced by another terminal, installed
-/// cell for cell without parsing (spec.roaming.md §A.4.3).
+/// cell for cell without parsing (docs/specs/roaming.md §A.4.3).
 extension TerminalState {
   /// Replaces everything visible with `frame`, which must be valid
   /// (`PresentationFrame.isValid`). Keeps the frame's layout: rows are not
@@ -8,7 +8,8 @@ extension TerminalState {
   /// damages the whole screen.
   package mutating func installPresentation(_ frame: PresentationFrame) {
     // A selection made on the previous frame, in the host's addresses,
-    // before the reset discards it (live selection, spec.roaming.md §7.5).
+    // before the reset discards it (live selection,
+    // docs/specs/roaming.md §7.5).
     let carried = presentationSelectionToCarry()
     // Reset first: resizing the blank screen then has nothing to reflow.
     fullReset()

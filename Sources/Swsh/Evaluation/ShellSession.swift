@@ -7,9 +7,10 @@ import Musl
 #endif
 import Dispatch
 
-/// One serial executor owns all process-global shell state and the sole evaluator.
-/// Blocking command/terminal waits occupy this dedicated queue, not the cooperative
-/// executor. Async cleanup retains the same isolation across every suspension.
+/// One serial executor owns all process-global shell state and the sole
+/// evaluator. Blocking command/terminal waits occupy this dedicated queue, not
+/// the cooperative executor. Async cleanup retains the same isolation across
+/// every suspension.
 actor ShellSession {
   #if canImport(Darwin)
   nonisolated private let queue = DispatchSerialQueue(label: "swsh.session")
@@ -38,7 +39,8 @@ actor ShellSession {
       beforeCleanup: beforeCleanup,
       terminalBeforeInstall: terminalBeforeInstall
     )
-    // Read after the awaited defer, so cleanup failure can override command status.
+    // Read after the awaited defer, so cleanup failure can override command
+    // status.
     return status
   }
 

@@ -1,7 +1,7 @@
 import SwiftMuxProtocol
 
 /// RST/1 carries the workspace actions a roaming client offers as
-/// `LayoutAction`, whose wire encoding is fixed (spec.roaming.md §7.6).
+/// `LayoutAction`, whose wire encoding is fixed (docs/specs/roaming.md §7.6).
 /// Both ends translate through `WorkspaceAction`, so a roaming split is the
 /// split every other frontend makes.
 extension LayoutAction {

@@ -4,8 +4,9 @@ import ServiceManagement
 import Synchronization
 
 /// `register`, `unregister` and `status` for a durable helper bundle's own
-/// LaunchAgent (spec.durability.md §9). The bundle names its agent with
-/// `SwiftMuxAgentLabel`; the plist is `Contents/Library/LaunchAgents/<label>.plist`.
+/// LaunchAgent (docs/specs/durability.md §9). The bundle names its agent with
+/// `SwiftMuxAgentLabel`; the plist is
+/// `Contents/Library/LaunchAgents/<label>.plist`.
 package enum HelperAgentCommand {
   package static func run(_ command: String) -> Int32 {
     guard

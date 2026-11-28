@@ -4,7 +4,7 @@ import SwifttyConfig
 import UserNotifications
 
 /// Check for Updates… and opt-in automatic updates from GitHub Releases
-/// (spec.updates.md). Developer ID builds only: anything else (ad-hoc,
+/// (docs/specs/apple.md). Developer ID builds only: anything else (ad-hoc,
 /// development, `swift run`) reports that it cannot update itself.
 @MainActor
 final class AppUpdater {
@@ -26,8 +26,7 @@ final class AppUpdater {
     case installing
   }
 
-  /// How a verified app is installed (AppDelegate: swap the app, hand the
-  /// helpers to the gateway updater, relaunch; sessions keep running).
+  /// How a verified app is installed (AppDelegate).
   struct Installation {
     /// Installs a verified app. Throws `CancellationError` when the user
     /// backed out of a step that already reported itself.
@@ -44,7 +43,6 @@ final class AppUpdater {
   private let current: AppVersion?
   private let currentBundle: URL
   private let transport: UpdateTransport
-  /// Unattended downloads avoid expensive and Low Data Mode networks.
   private let backgroundTransport: UpdateTransport
   private let cache: URL
   private let defaults: UserDefaults
@@ -132,7 +130,7 @@ final class AppUpdater {
 
   /// Runs while idle and while a download is ready: a release newer than
   /// the prepared one replaces it, and one the feed no longer selects is
-  /// withdrawn (spec.updates.md §3).
+  /// withdrawn (docs/specs/apple.md §U.3).
   func check(userInitiated: Bool) {
     let prepared: Prepared?
     switch state {
@@ -223,9 +221,6 @@ final class AppUpdater {
     }
   }
 
-  /// Stable reads `/releases/latest`, which GitHub resolves over every
-  /// release however many prereleases followed it; preview reads the
-  /// newest page of all releases.
   private func fetchReleases(
     _ channel: UpdatesConfig.Channel
   ) async throws -> [GitHubReleaseFeed.Release] {

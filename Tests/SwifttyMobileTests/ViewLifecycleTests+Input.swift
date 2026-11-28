@@ -117,7 +117,7 @@ extension ViewLifecycleTests {
     #expect(writes.withLock { $0 } == Array("Y".utf8))
   }
 
-  // An accessory key no longer interrupts a held physical key: it is
+  // An accessory key does not interrupt a held physical key: it is
   // refused (DirectionPadEventTests).
   @Test(.enabled(if: hasMetal), arguments: [0, 1, 2, 3, 5])
   func `new text bindings and composition stop an older key repeat`(
@@ -232,7 +232,8 @@ extension ViewLifecycleTests {
     view.insertText("a")
     _ = session.snapshot()
     #expect(view.heldKeys[4] == nil)
-    // Unassociated text under all-key reporting reports key zero, not the press.
+    // Unassociated text under all-key reporting reports key zero, not the
+    // press.
     #expect(writes.withLock { $0 } == Array("\u{1B}[0u".utf8))
   }
 

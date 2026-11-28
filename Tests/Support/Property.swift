@@ -41,7 +41,6 @@ public struct PropertyRandom: RandomNumberGenerator, Sendable {
     return collection[collection.index(collection.startIndex, offsetBy: offset)]
   }
 
-  /// `count` values from `body`.
   public mutating func array<T>(
     count: Int,
     _ body: (inout PropertyRandom) -> T

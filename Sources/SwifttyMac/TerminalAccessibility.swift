@@ -45,8 +45,9 @@ package struct TerminalAccessibility {
       .joined(separator: "\n")
   }
 
-  /// Selection offsets refer to the visible value, including its row separators.
-  /// A rectangle has one range per row; an ordinary selection is contiguous.
+  /// Selection offsets refer to the visible value, including its row
+  /// separators. A rectangle has one range per row; an ordinary selection is
+  /// contiguous.
   private var selectedAccessibilityRanges: [NSRange] {
     guard let text = text, let snapshot = snapshot, let selection else {
       return []

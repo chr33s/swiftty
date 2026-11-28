@@ -2,7 +2,8 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Composition root for the independently installed process owner. It has no
-/// engine/service dependency, idle exit, default shell or gateway-owned lifetime.
+/// engine/service dependency, idle exit, default shell or gateway-owned
+/// lifetime.
 package final class GuardianHost: Sendable {
   private let server: GuardianServer
   private let control: GuardianGatewayServer

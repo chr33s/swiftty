@@ -391,7 +391,7 @@ struct RoamingSurfaceView: View {
   }
 
   /// A typed name as sent: trimmed, and cut at a character to the wire
-  /// limit the host would otherwise refuse (spec.roaming.md §7.6).
+  /// limit the host would otherwise refuse (docs/specs/roaming.md §7.6).
   static func renamed(_ text: String) -> String {
     RemoteLayout.bounded(text.trimmingCharacters(in: .whitespacesAndNewlines))
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -580,7 +580,7 @@ struct SSHSurfaceView: View {
 
 /// Forwards this window's scene phase to the SSH shell, which pauses
 /// health checks and recovery in the background and checks the connection
-/// on return (spec.roaming.md §9.1).
+/// on return (docs/specs/roaming.md §9.1).
 private struct SSHScenePhaseForwarding: ViewModifier {
   let controller: SSHShellController
   @Environment(\.scenePhase)

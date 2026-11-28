@@ -1,7 +1,7 @@
 import Foundation
 
 /// Connection state as the iPhone last observed it. Mirrors the
-/// direct-client state machine (spec.roaming.md §9) without depending on
+/// direct-client state machine (docs/specs/roaming.md §9) without depending on
 /// SessionCore, plus `noSession` for "nothing selected for the watch".
 public enum CompanionConnectionState: String, Hashable, Sendable, Codable,
   CaseIterable

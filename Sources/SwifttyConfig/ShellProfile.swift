@@ -5,8 +5,9 @@ public enum ShellKind: String, Codable, CaseIterable, Sendable {
   case system, bash, zsh, swsh, custom
 }
 
-/// Exact argv tail and launch context. Login/interactive flags belong in arguments;
-/// selecting a profile never inserts startup flags or interprets its argument strings.
+/// Exact argv tail and launch context. Login/interactive flags belong in
+/// arguments; selecting a profile never inserts startup flags or interprets
+/// its argument strings.
 public struct ShellLaunchProfile: Codable, Equatable, Sendable {
   public var executable: String?
   public var arguments: [String]

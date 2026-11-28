@@ -143,7 +143,7 @@ final class MuxGatewayApplication {
     return window
   }
 
-  // MARK: Saved layouts (spec.durability.md §12.2)
+  // MARK: Saved layouts (docs/specs/durability.md §12.2)
 
   /// A new workspace with the saved layout and fresh shells, launched with
   /// this app's settings as New Workspace would be.

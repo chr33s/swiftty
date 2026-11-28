@@ -4,11 +4,11 @@ import SwiftMuxProtocol
 import SwiftUI
 
 /// The one attention inbox: this device's configured Macs and, in the
-/// native Mac app, this Mac's own workspaces (spec.inbox.md §3.5, §3.6).
-/// Program text is untrusted: shown verbatim as plain text, never as
-/// markup or a link. Opening an item goes through a link navigator, so
-/// the exact occurrence is checked and a held workspace asks for explicit
-/// takeover.
+/// native Mac app, this Mac's own workspaces
+/// (docs/specs/attention.md §3.5, §3.6). Program text is untrusted: shown
+/// verbatim as plain text, never as markup or a link. Opening an item goes
+/// through a link navigator, so the exact occurrence is checked and a held
+/// workspace asks for explicit takeover.
 public struct AttentionInboxView: View {
   @Bindable
   var inbox: RoamingInboxModel
@@ -107,7 +107,6 @@ private struct AttentionInboxRow: View {
         }
       }
     }
-    // Showing an item marks it seen; it never resolves it.
     .onAppear { inbox.shown(entry) }
     .contextMenu {
       if AttentionPresentation.canSnooze(item) {

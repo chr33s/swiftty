@@ -16,7 +16,8 @@ public enum SSHClientError: Error, Equatable, Sendable {
   case authenticationFailed
   case connectTimeout
   case execTimeout
-  /// Remote session-channel acceptance or PTY/shell setup exceeded its deadline.
+  /// Remote session-channel acceptance or PTY/shell setup exceeded its
+  /// deadline.
   case channelSetupTimeout
   case connectionClosed
   case invalidConfiguration(String)

@@ -10,11 +10,11 @@ import SwifttyEngine
 import Synchronization
 import os
 
-/// One roaming session: an RST/1 view of a SwiftMux workspace (spec.inbox.md
-/// §1). The SwiftMux service owns the shell, PTY and terminal;
-/// this owns only the RST side: the writer and its input ledger, the
-/// attachment epoch, and snapshot scheduling for the workspace's active
-/// pane.
+/// One roaming session: an RST/1 view of a SwiftMux workspace
+/// (docs/specs/attention.md §1). The SwiftMux service owns the shell, PTY
+/// and terminal; this owns only the RST side: the writer and its input
+/// ledger, the attachment epoch, and snapshot scheduling for the workspace's
+/// active pane.
 ///
 /// Each RST attachment takes the workspace's interactive lease through an
 /// in-process SMX client, so the native app and remote clients share one
@@ -246,7 +246,6 @@ public final class RoamingSession: @unchecked Sendable {
 
   var attachmentAttemptGeneration: UInt64 { queue.sync { attachGeneration } }
 
-  /// Whether an attachment is waiting for its service lease.
   var isAcquiringLease: Bool {
     queue.sync { mux != nil && muxAttachment == nil }
   }
@@ -614,7 +613,7 @@ public final class RoamingSession: @unchecked Sendable {
   }
 
   /// The client's cell size reaches the pane: pixel-size reports and
-  /// kitty graphics sizing (spec.graphics.md §16.2).
+  /// kitty graphics sizing (docs/specs/graphics.md §16.2).
   private func applyCellPixels(_ a: HostAttachment) {
     if let cell = a.cellPixels.withLock({ $0 }), let pane = activePane, let mux
     {
@@ -833,7 +832,7 @@ public final class RoamingSession: @unchecked Sendable {
   }
 
   /// Applies a client's layout change with the lease held for it
-  /// (spec.roaming.md §7.6). The screen follows the active pane through
+  /// (docs/specs/roaming.md §7.6). The screen follows the active pane through
   /// the layout event that results, as for a change made on the Mac.
   private func performLayout(
     _ action: LayoutAction,
@@ -1035,7 +1034,7 @@ public final class RoamingSession: @unchecked Sendable {
     }
   }
 
-  /// Copies a selection from the pane's grid (spec.roaming.md §7.5): one
+  /// Copies a selection from the pane's grid (docs/specs/roaming.md §7.5): one
   /// copy per attachment, its text sent in ordered chunks, each in its own
   /// turn so input acknowledgements are not held behind a large copy.
   private func copySelection(
@@ -1928,7 +1927,7 @@ public final class RoamingSession: @unchecked Sendable {
     }
   }
 
-  // MARK: Kitty graphics (spec.graphics.md §16.3)
+  // MARK: Kitty graphics (docs/specs/graphics.md §16.3)
 
   /// Queues images a frame references that this attachment lacks.
   private func queueImages(_ section: FrameImages?, for a: HostAttachment) {
@@ -2145,7 +2144,7 @@ extension Duration {
     return .nanoseconds(value)
   }
 }
-/// Image deliveries per attachment (spec.graphics.md KG28): digests only,
+/// Image deliveries per attachment (docs/specs/graphics.md KG28): digests only,
 /// never pixels. `log show` on this subsystem and category reads them back.
 private let imageLog = Logger(
   subsystem: "dev.chr33s.swiftty.host",

@@ -135,7 +135,8 @@ package final class GuardianBuildRegistry: @unchecked Sendable {
   }
 
   /// Selection is a local installer decision before guardian ownership.
-  /// No caller-supplied path enters the gateway protocol. The previous selection remains a protected rollback.
+  /// No caller-supplied path enters the gateway protocol. The previous
+  /// selection remains a protected rollback.
   package func select(_ build: String) throws {
     lock.lock();
     defer { lock.unlock() }

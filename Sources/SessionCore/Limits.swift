@@ -1,4 +1,4 @@
-/// Proposed v1 resource limits (spec.roaming.md §12). Every decoder and
+/// Proposed v1 resource limits (docs/specs/roaming.md §12). Every decoder and
 /// queue checks these before allocating.
 public enum RSTLimits {
   public static let protocolName = "RST/1"

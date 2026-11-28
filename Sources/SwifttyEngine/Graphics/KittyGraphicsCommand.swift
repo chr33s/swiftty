@@ -4,7 +4,7 @@ import CKittyBase64
 /// Ported from Ghostty's `src/terminal/kitty/graphics_command.zig` at
 /// 167acf0c: the same key/value grammar, defaults, value typing and silent
 /// rejection of malformed commands, so oracle tests compare bytes.
-/// Deviations (spec.graphics.md §19):
+/// Deviations (docs/specs/graphics.md §19):
 /// - D2: integers are plain decimal; `+` and `_` are rejected.
 /// - Base64 follows Ghostty's SIMD build: ASCII whitespace is skipped and
 ///   padding is optional.
@@ -439,9 +439,6 @@ extension KittyGraphics {
     return t
   }()
 
-  /// Standard-alphabet base64: ASCII whitespace skipped, padding optional,
-  /// trailing bits ignored. Nil for any other character, a misplaced `=`
-  /// or a lone trailing sextet.
   /// Four lookup tables of pre-shifted sextets (bit 31: not an alphabet
   /// byte), for `decodeBase64Blocks`.
   private final class Base64Shifted: Sendable {
@@ -507,6 +504,9 @@ extension KittyGraphics {
     return (i, o)
   }
 
+  /// Standard-alphabet base64: ASCII whitespace skipped, padding optional,
+  /// trailing bits ignored. Nil for any other character, a misplaced `=`
+  /// or a lone trailing sextet.
   static func decodeBase64(_ input: [UInt8]) -> [UInt8]? {
     if input.isEmpty { return [] }
     return base64Table.withUnsafeBufferPointer { table in

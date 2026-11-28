@@ -82,7 +82,7 @@ extension TerminalUIView: @MainActor UIAccessibilityReadingContent {
     let base: [Any] =
       isSearchVisible
       ? [searchBar, accessibilityTerminal] : [accessibilityTerminal]
-    // Visible kitty graphics images (spec.graphics.md §13.4).
+    // Visible kitty graphics images (docs/specs/graphics.md §13.4).
     accessibilityElements =
       base
       + imageRegions.map { region -> UIAccessibilityElement in

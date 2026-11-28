@@ -217,7 +217,7 @@ struct MuxNativeTests {
     )
     view.mouseDown(with: down)
     #expect(view.accessibilitySelectedText() == "pick-me")
-    // Live selection (spec.multiplexer.md §4): new output keeps drawing
+    // Live selection (docs/specs/swiftmux.md §4): new output keeps drawing
     // and the selection keeps its text while its row is unchanged.
     f.controller.send(.text("echo more-output\r"), to: view.pane)
     #expect(

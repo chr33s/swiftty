@@ -15,8 +15,8 @@ import TestSupport
 import Testing
 
 /// A20, A22, the `screenDeltas` cost report and the recovery target
-/// (spec.roaming.md §13) over real loopback QUIC, with packet-level loss,
-/// delay and reordering from dummynet at the recovery-target profile:
+/// (docs/specs/roaming.md §13) over real loopback QUIC, with packet-level
+/// loss, delay and reordering from dummynet at the recovery-target profile:
 /// 200 ms RTT, 5% independent loss, about 2% reordering, 1 Mbit/s.
 ///
 /// Shaping needs root, so the suite runs only on request:
@@ -259,7 +259,7 @@ struct ShapedQUICTests {
       let copied = finished - typed
       #expect(text == expected)
       #expect(expected.utf8.count > 2_000_000)
-      // spec.roaming.md A22: typing waits behind at most one chunk. At
+      // docs/specs/roaming.md A22: typing waits behind at most one chunk. At
       // 1 Mbit/s a 48 KiB chunk takes about 0.4 s; allow two chunks plus a
       // second for the round trip, the echoed screen and loss recovery.
       let chunk = Double(ControlMessage.maxCopyChunkBytes * 8) / 1_000_000

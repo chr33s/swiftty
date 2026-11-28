@@ -2,7 +2,8 @@ import Foundation
 import SSHIdentity
 
 /// The account and saved revision reviewed before a host action.
-/// A new host also reserves its UUID, so an arriving record cannot be overwritten.
+/// A new host also reserves its UUID, so an arriving record cannot be
+/// overwritten.
 struct HostMutationContext: Hashable, Identifiable, Sendable {
   let id: UUID
   let original: HostProfile?

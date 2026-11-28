@@ -1,7 +1,8 @@
 import Foundation
 
 /// Validates JSON grammar and indexes value starts by coding path. Foundation
-/// still owns decoding; this index provides stable diagnostics across OS releases.
+/// still owns decoding; this index provides stable diagnostics across OS
+/// releases.
 struct JSONSourceIndex {
   let bytes: [UInt8]
   var cursor = 0

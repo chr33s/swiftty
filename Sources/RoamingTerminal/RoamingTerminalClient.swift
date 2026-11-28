@@ -34,7 +34,7 @@ public final class RoamingTerminalClient {
   let tty: RawTTY
   private var decoder = InputDecoder(maxPasteBytes: RSTLimits.maxPasteBytes)
   private var renderer = DiffRenderer()
-  /// Kitty graphics in the outer terminal (spec.graphics.md §16.5).
+  /// Kitty graphics in the outer terminal (docs/specs/graphics.md §16.5).
   public let graphics: TTYGraphics
   /// The outer terminal's kitty support is being probed.
   private var detectingGraphics = false

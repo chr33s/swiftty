@@ -59,7 +59,7 @@ public final class TerminalClient {
   private var size: (columns: Int, rows: Int)
   private var renderer = DiffRenderer()
   /// Kitty graphics re-emitted to the outer Swiftty terminal as Unicode
-  /// placeholders (spec.graphics.md §14.5).
+  /// placeholders (docs/specs/graphics.md §14.5).
   private let graphics = TTYGraphics(requested: .kitty)
   private let imageStore = MuxImageStore()
   private var geometryGeneration: UInt64 = 0
@@ -112,7 +112,8 @@ public final class TerminalClient {
   /// Takes ownership of the selected session; shared gateway control remains
   /// caller-owned. Each worker supplies its own limits and attachment identity.
   /// Supplying reconnect enables bounded automatic transport recovery; the
-  /// provider owns control lifetime, including connections returned after cancel.
+  /// provider owns control lifetime, including connections returned after
+  /// cancel.
   public convenience init(
     gateway: MuxGatewayConnection,
     session: MuxGatewaySession,
@@ -202,8 +203,9 @@ public final class TerminalClient {
     if running { startEvents() }
   }
 
-  /// Runs until detach, cancellation or unrecoverable connection loss. A concurrent call
-  /// fails; after completion, later calls return the original outcome.
+  /// Runs until detach, cancellation or unrecoverable connection loss. A
+  /// concurrent call fails; after completion, later calls return the original
+  /// outcome.
   /// The outer tty is restored before returning and before waiting on any
   /// service cleanup.
   public func run() async -> Outcome {
@@ -537,8 +539,6 @@ public final class TerminalClient {
             }
             then?(reply)
           case let .failure(error):
-            // Quiet codes are dropped; a caller handling the rest reports
-            // them its own way.
             guard !quiet.contains(error.code) else { break }
             if let failed {
               failed(error)
@@ -1162,7 +1162,6 @@ public final class TerminalClient {
     }
     mode = .prompt(prompt)
     let id = prompt.id
-    // The list, or why there is none, fills the label while it is open.
     // False once the prompt has closed or changed.
     let relabel = { [weak self] (text: String) -> Bool in
       guard let self, case var .prompt(open) = self.mode, open.id == id else {
@@ -1242,7 +1241,6 @@ public final class TerminalClient {
     return state
   }
 
-  /// Opens the search prompt over copy mode on `state.pane`.
   private func promptSearch(over state: CopyState) {
     let pane = state.pane
     let openedIn = workspace.id

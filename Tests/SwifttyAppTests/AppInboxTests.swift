@@ -3,7 +3,7 @@ import AppKit
 import Testing
 
 /// The app inbox popover reuses one hosting controller and rereads remote
-/// hosts only when their last read is stale (spec.inbox.md §3.5).
+/// hosts only when their last read is stale (docs/specs/attention.md §3.5).
 @MainActor
 @Suite
 struct AppInboxTests {

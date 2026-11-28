@@ -3,8 +3,8 @@ import Foundation
 /// How a saved host authenticates. A *reference* only: secrets live in
 /// the Keychain or are prompted for, never in a `HostProfile`.
 ///
-/// Encoded as `{"type": …}` (spec.ssh-identity.md §5). An unknown variant
-/// written by a newer build is preserved verbatim.
+/// Encoded as `{"type": …}` (docs/specs/ssh-identity.md §5). An unknown
+/// variant written by a newer build is preserved verbatim.
 public enum AuthMethodReference: Hashable, Sendable, Codable {
   /// Prompt for a password at connect time; nothing is stored here.
   case password

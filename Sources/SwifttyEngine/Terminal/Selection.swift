@@ -353,7 +353,8 @@ extension TerminalState {
   }
 
   /// Selected cells in a screen row, including both halves of wide glyphs.
-  /// Capture before writing so splitting a wide glyph cannot hide a selected half.
+  /// Capture before writing so splitting a wide glyph cannot hide a selected
+  /// half.
   @inline(__always)
   package func selectedColumns(inScreenRow y: Int) -> Range<Int>? {
     guard let selection else { return nil }

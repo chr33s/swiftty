@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shape loopback UDP on one port to the spec.roaming.md §13 recovery-target
+# Shape loopback UDP on one port to the docs/specs/roaming.md §13 recovery-target
 # profile: 200 ms RTT, 5% independent loss per direction, about 2% reordering
 # and 1 Mbit/s per direction. Requires root (dnctl and pfctl).
 #

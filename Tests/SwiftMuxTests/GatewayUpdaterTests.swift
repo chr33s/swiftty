@@ -7,9 +7,10 @@ import SwiftMuxXPC
 import Synchronization
 import Testing
 
-/// The ordinary update across two gateways (spec.durability.md §5.2, UA4):
-/// final compatibility under the barrier, a `replacing` pause that survives
-/// gateway loss, verified completion, rollback and stale-resume rejection.
+/// The ordinary update across two gateways (docs/specs/durability.md §5.2,
+/// UA4): final compatibility under the barrier, a `replacing` pause that
+/// survives gateway loss, verified completion, rollback and stale-resume
+/// rejection.
 @Suite(.serialized, .timeLimit(.minutes(2)))
 struct GatewayUpdaterTests {
   typealias Builds = GuardianBuildRegistryTests.Fixture

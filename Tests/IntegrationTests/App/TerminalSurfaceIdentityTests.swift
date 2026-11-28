@@ -215,7 +215,7 @@ extension MainActorIntegrationTests {
           )
           if kind == .roaming {
             // A roaming screen signs in only for an explicit workspace
-            // choice (spec.connection-setup.md D1). Trust is rejected
+            // choice (docs/specs/roaming.md D1). Trust is rejected
             // below, before any create request could be sent.
             app.openWorkspace(host, intent: .create)
           } else {

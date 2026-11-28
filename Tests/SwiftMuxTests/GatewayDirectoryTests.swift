@@ -313,7 +313,8 @@ struct GatewayDirectoryTests {
     #expect(replacement.inventory.authority != selectedAuthority)
     try await supervisor.endAndForget(replacement.inventory.authority)
     try await waitUntil { await directory.records.isEmpty }
-    // Retired observations cannot repopulate membership, even if they finish late.
+    // Retired observations cannot repopulate membership, even if they finish
+    // late.
     monitor.cancel()
     do {
       try await monitor.value

@@ -4,12 +4,11 @@ import Foundation
 /// Fixture executables that macOS's exec gate scans only once.
 ///
 /// The first exec of every new unsigned executable makes `syspolicyd` run
-/// a Gatekeeper scan (signature check plus an online lookup). Creating a
-/// fresh script per test case, and deleting it right after, ran thousands
-/// of scans per suite; a file deleted mid-scan crashes `syspolicyd`, and
-/// execs then stall before dyld until it recovers, for every process on
-/// the machine. These files are keyed by content, created by atomic
-/// rename and never deleted, so each distinct fixture is scanned once.
+/// a Gatekeeper scan (signature check plus an online lookup). A file
+/// deleted mid-scan crashes `syspolicyd`, and execs then stall before dyld
+/// until it recovers, for every process on the machine. These files are
+/// keyed by content, created by atomic rename and never deleted, so each
+/// distinct fixture is scanned once.
 public enum TestExecutable {
   /// A cached executable with exactly `contents` (mode 0700).
   public static func file(_ contents: String) throws -> URL {

@@ -22,11 +22,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var connectPanel: ConnectDevicePanelController?
   /// swiftty › Settings… (one window).
   private var settings: SettingsWindowController?
-  /// Window › Remote Hosts (one window). Its model is created on first
-  /// use, so a launch that never connects elsewhere touches neither the
-  /// Keychain nor CloudKit.
+  /// Window › Remote Hosts (one window).
   private var remoteHosts: RemoteHostsWindowController?
-  /// The one attention inbox: this Mac's and the remote hosts'.
   let appInbox: AppInbox
   /// `listMuxWorkspaces` and `openMuxWorkspace` replace the gateway's
   /// listing and routed open (tests).
@@ -75,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// `swiftty://attention/open?ref=…` and configured Universal Links
-  /// (spec.inbox.md §4). Only the newest link is followed.
+  /// (docs/specs/attention.md §4). Only the newest link is followed.
   func application(_ application: NSApplication, open urls: [URL]) {
     guard let url = urls.last else { return }
     followAttentionLink(url)
@@ -145,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     reportProblems()
   }
 
-  // MARK: Updates (spec.updates.md)
+  // MARK: Updates (docs/specs/apple.md)
 
   private func startUpdater() {
     let updater = AppUpdater(
@@ -211,18 +208,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   // MARK: Workspaces
 
-  /// New Workspace: a workspace with one shell, in its own window.
   @objc
   func newWorkspace(_ sender: Any?) { workspaces.create() }
 
-  /// Open Workspace…: reveals or attaches an existing workspace.
   @objc
   func openWorkspace(_ sender: Any?) { workspaces.chooseWorkspace() }
 
   // MARK: SwiftMux service
 
   /// Connection details, pairing code and foreground discovery for
-  /// phones and tablets (spec.connection-setup.md D2).
+  /// phones and tablets (docs/specs/roaming.md D2).
   @objc
   func connectDevice(_ sender: Any?) {
     let panel = connectPanel ?? ConnectDevicePanelController()
@@ -262,7 +257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     settings?.model.refresh(config)
   }
 
-  /// The native Settings window (spec.apple.md A01); its problems list
+  /// The native Settings window (docs/specs/apple.md A01); its problems list
   /// replaces the alert while it is open.
   @objc
   func openSettings(_ sender: Any?) {
@@ -286,7 +281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// Reduce Motion, Reduce Transparency or Increase Contrast changed: the
-  /// file is unchanged, only its presentation (spec.apple.md A05).
+  /// file is unchanged, only its presentation (docs/specs/apple.md A05).
   @objc
   private func accommodationsChanged() {
     workspaces.apply(config.accommodating(.current))
@@ -521,8 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     return service
   }
 
-  /// Creating, opening, growing and ending workspaces. Close Window
-  /// detaches; only the End items terminate processes.
+  /// Creating, opening, growing and ending workspaces.
   private func workspaceMenuItems() -> [NSMenuItem] {
     let workspace = MuxWorkspaceController.self
     return [

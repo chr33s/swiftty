@@ -47,7 +47,8 @@ struct EditorDisplay {
     paintedLines = Array(visible)
     previousColumns = columns
     previousRows = rows
-    // Refresh the saved origin after scrolling, without leaving the cursor there.
+    // Refresh the saved origin after scrolling, without leaving the cursor
+    // there.
     let offset = visible.count - 1
     let endColumn = visible.last?.reduce(0) { $0 + Self.cells($1) } ?? 0
     let anchor =

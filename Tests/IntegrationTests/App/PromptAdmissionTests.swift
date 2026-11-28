@@ -140,7 +140,8 @@ extension MainActorIntegrationTests {
       }
       #expect(try await eventually { overflowFinished })
       #expect(helper.pendingHost(app, trust: trust) == visible)
-      // Also release the original implementation without leaving a waiting task.
+      // Also release the original implementation without leaving a waiting
+      // task.
       overflow.cancel()
       #expect(await !(overflow.value))
       requests.last?.cancel()
@@ -202,7 +203,8 @@ extension MainActorIntegrationTests {
         app = nil
         let released = try await eventually { observedApp == nil }
         #expect(released)
-        // Release the old notification task too, so a failing probe owns cleanup.
+        // Release the old notification task too, so a failing probe owns
+        // cleanup.
         observedApp?.resolveTrust(.reject)
         #expect(try await eventually { observedApp == nil })
       } catch {

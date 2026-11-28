@@ -65,7 +65,8 @@ struct MuxGatewayConnectionTests {
       channel: { .connect(endpoint: fake.endpoint, queue: $0) }
     )
     // Logical payload fits, but JSON escaping exceeds the wire record limit.
-    // A synchronous local refusal must refund the actor slot without closing it.
+    // A synchronous local refusal must refund the actor slot without closing
+    // it.
     do {
       try await client.createWorkspace(
         WorkspaceID(),

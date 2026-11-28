@@ -342,7 +342,7 @@ struct GraphemeBreakTests {
 
   @Test(
     arguments: [
-      // GB9c no longer needs a leading consonant: Linker Extend* x Consonant
+      // GB9c needs no leading consonant: Linker Extend* x Consonant
       ([0x094D, 0x0915], [false]), ([0x0061, 0x094D, 0x0915], [false, false]),
       ([0x094D, 0x0300, 0x200D, 0x0915], [false, false, false]),
       ([0x094D, 0x094D, 0x0915], [false, false]),

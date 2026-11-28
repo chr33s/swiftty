@@ -14,7 +14,7 @@ import TestSupport
 /// The workspace window's attention inbox: the app's one inbox
 /// (`AppInbox`) in its toolbar, and opening a pane through the link
 /// navigator, including in a window detached by a takeover
-/// (spec.inbox.md §3.5, §4).
+/// (docs/specs/attention.md §3.5, §4).
 extension MuxNativeTests {
   static func osc(_ body: String) -> String {
     "printf '\\033]7501;\(body)\\007'\r"
@@ -263,7 +263,7 @@ extension MuxNativeTests {
         )
       else { throw MuxError(.invalidRequest, "no takeover") }
       try #require(await until { !c.holdsLease })
-      // Still showing W: the old ownership check matched here.
+      // Still showing W.
       try #require(c.workspace?.id == f.workspace)
       try Task.checkCancellation()
       return DetachedFixture(fixture: f, phone: phone, item: item, pane: pane)

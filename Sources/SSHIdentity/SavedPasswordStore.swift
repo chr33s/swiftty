@@ -5,7 +5,7 @@ import Security
 #endif
 
 /// A password the user chose to keep for one saved host
-/// (spec.ssh-identity.md §13.3). It is bound to the endpoint it was
+/// (docs/specs/ssh-identity.md §13.3). It is bound to the endpoint it was
 /// entered for: a host whose address, port or username later changes never
 /// receives it. Descriptions are redacted.
 public struct SavedPassword: Sendable, Equatable, CustomStringConvertible,

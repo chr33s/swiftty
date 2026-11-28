@@ -1,5 +1,5 @@
 #!/bin/sh
-# Two-device CloudKit check for spec.ssh-identity.md SYN-01 (development
+# Two-device CloudKit check for docs/specs/ssh-identity.md SYN-01 (development
 # environment). Run the writer on one signed device, then the reader with
 # the same run ID on another device signed in to the same iCloud account:
 #   Scripts/test-cloud-signed.sh <destination> <team-id> writer <run-id>

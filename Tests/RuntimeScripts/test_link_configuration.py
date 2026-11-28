@@ -20,7 +20,7 @@ TEAM = "TEAMID1234"
 BUNDLES = ["dev.swiftty.fixture.mobile", "dev.swiftty.fixture.catalyst"]
 BONJOUR = "_swiftty._tcp"
 MULTICAST = "com.apple.developer.networking.multicast"
-# spec.ssh-identity.md §10: one access group for entitlements and runtime.
+# docs/specs/ssh-identity.md §10: one access group for entitlements and runtime.
 ACCESS_GROUP = "$(AppIdentifierPrefix)dev.chr33s.swiftty"
 KEYCHAIN = {"keychain-access-groups": [ACCESS_GROUP]}
 TOOL = '''#!/PYTHON
@@ -200,7 +200,7 @@ class LinkConfigurationTests(unittest.TestCase):
                 info = self.read_plist(app / "Contents/Info.plist")
                 self.assertEqual(info["SwifttyAssociatedDomains"],
                                  ["links.example.com", "other.example.com"])
-                # Foreground discovery (spec.connection-setup.md D5): a
+                # Foreground discovery (docs/specs/roaming.md D5): a
                 # real array, a purpose string, and no multicast entitlement.
                 self.assertEqual(info["NSBonjourServices"], [BONJOUR])
                 self.assertTrue(info["NSLocalNetworkUsageDescription"].strip())

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run ShapedQUICTests (A20, A22, the screenDeltas cost report and the
 # recovery-target measurement over real loopback QUIC) under the
-# spec.roaming.md §13 recovery-target profile. Shape the port first:
+# docs/specs/roaming.md §13 recovery-target profile. Shape the port first:
 #
 #   sudo Scripts/quic-shaper.sh up
 #   Scripts/test-shaped-quic.sh [--port N] [extra test-native.sh arguments]

@@ -10,7 +10,8 @@ public struct ColorSet: Sendable, Equatable {
   public var cursorText: UInt32?
   public var selectionForeground: UInt32?
   public var selectionBackground: UInt32?
-  /// Indexed color overrides (0...255); other indices are ignored on application.
+  /// Indexed color overrides (0...255); other indices are ignored on
+  /// application.
   public var palette: [Int: UInt32] = [:]
 
   public init() {}
@@ -232,7 +233,8 @@ public struct Configuration: Sendable, Equatable {
   /// Glass behind a translucent background; zero disables it.
   public var backgroundBlur = 20
   public var minimumContrast = 1.0
-  /// Metal post-processing shader file (see `MetalRenderer.setPostProcessShader`).
+  /// Metal post-processing shader file (see
+  /// `MetalRenderer.setPostProcessShader`).
   public var customShader: String?
 
   public var cursorStyle: CursorStyle?
@@ -267,10 +269,11 @@ public struct Configuration: Sendable, Equatable {
   /// disables the protocol.
   public var imageStorageLimit = TerminalState.defaultImageStorageLimit
   /// Roaming images on cellular and other expensive paths
-  /// (`images-on-cellular`: full, reduced or off; spec.graphics.md §16.4).
-  /// Low Data Mode always gets reduced images.
+  /// (`images-on-cellular`: full, reduced or off;
+  /// docs/specs/graphics.md §16.4). Low Data Mode always gets reduced images.
   public var imagesOnCellular = "reduced"
-  /// Ghostty command syntax: shell expansion by default, or `direct:` arguments.
+  /// Ghostty command syntax: shell expansion by default, or `direct:`
+  /// arguments.
   public var command: String?
   public var preferredShell: ShellKind?
   public var shellProfiles: [String: ShellLaunchProfile] = [:]
@@ -310,7 +313,8 @@ public struct Configuration: Sendable, Equatable {
 
   // MARK: Loading
 
-  /// `$XDG_CONFIG_HOME/swiftty/config.jsonc` (default `~/.config/swiftty/config.jsonc`).
+  /// `$XDG_CONFIG_HOME/swiftty/config.jsonc` (default
+  /// `~/.config/swiftty/config.jsonc`).
   public static var defaultURL: URL {
     configHome.appendingPathComponent("swiftty/config.jsonc")
   }
@@ -330,7 +334,8 @@ public struct Configuration: Sendable, Equatable {
     Configuration.configHome.appendingPathComponent("swiftty/themes")
   ]
 
-  /// Parses a complete JSONC document. Invalid input yields defaults and diagnostics.
+  /// Parses a complete JSONC document. Invalid input yields defaults and
+  /// diagnostics.
   public static func parse(_ text: String) -> Configuration {
     do { return Configuration(jsonc: try ConfigLoader.decode(text)) } catch {
       var config = Configuration(jsonc: .default)

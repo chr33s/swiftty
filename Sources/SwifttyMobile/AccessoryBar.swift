@@ -4,7 +4,7 @@ import UIKit
 
 /// Accessory keys above the software keyboard or below the hardware-keyboard
 /// view: Esc, Tab, Ctrl, Alt, Paste, Keys and the directional pad, with
-/// iPad keys promoted as width allows (spec.keyboard.md §2).
+/// iPad keys promoted as width allows (docs/specs/apple.md §K.2).
 @MainActor
 final class TerminalAccessoryBar: UIInputView, UIInputViewAudioFeedback {
   var onKey: ((AccessoryKey) -> Void)?

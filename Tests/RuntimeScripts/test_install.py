@@ -252,7 +252,7 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(any(name == "launchctl" for name, _ in calls))
 
     def test_durable_status_selects_the_installer_action(self):
-        # spec.durability.md §9: install once, later update in place and
+        # docs/specs/durability.md §9: install once, later update in place and
         # finish interrupted steps; maintenance ends sessions only on request.
         cases = [("notInstalled", (), [["status"], ["install"]]),
                  ("interrupted(installing)", (), [["status"], ["install"]]),

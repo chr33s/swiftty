@@ -284,7 +284,8 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
         try Data(contentsOf: server.url("/source.bin"))
           == Data("active-source".utf8)
       )
-      // A stale owner may not overwrite the checkpoint after it is explicitly assigned.
+      // A stale owner may not overwrite the checkpoint after it is explicitly
+      // assigned.
       await first.shutdown().value
       let fresh = SFTPBrowserModel(
         host: host,

@@ -51,7 +51,7 @@ extension ScreenBuffer {
         )
       }
     }
-    // Keyed row diffing (spec.multiplexer.md §6): the row's identity,
+    // Keyed row diffing (docs/specs/swiftmux.md §6): the row's identity,
     // the clip, and the resolved styles it uses (a palette change alters
     // them without changing the identity).
     if let keys = frame.rowKeys, keys.count == frame.rows {

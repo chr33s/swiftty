@@ -52,8 +52,7 @@ if arguments.dropFirst().first == "--durable-sessions" {
   exit(status.withLock { $0 })
 }
 let app = NSApplication.shared
-// The durable gateway is the only SwiftMux topology; `--gateway-service`
-// selects another installation (tests, qualification fixtures).
+// The durable gateway is the only SwiftMux topology.
 @MainActor
 func gatewayApplication(service: String) -> MuxGatewayApplication {
   MuxGatewayApplication(connect: {

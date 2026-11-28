@@ -96,7 +96,6 @@ public final class SMXChannel: @unchecked Sendable {
   public var peerEUID: uid_t { xpc_connection_get_euid(connection) }
   public var peerPID: pid_t { xpc_connection_get_pid(connection) }
 
-  /// Requires the peer to satisfy a code-signing requirement string.
   public func requirePeer(codeSigning requirement: String) -> Bool {
     // libxpc traps if a signing requirement is assigned twice. Layered routing
     // may verify the same policy; preserve that policy without reassigning it.

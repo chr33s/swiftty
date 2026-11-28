@@ -8,8 +8,8 @@ import ScreenProtocol
 import TerminalSurface
 import Testing
 
-/// spec.ssh-identity.md §11: KEY-01–03, KEY-06–07 and MIG-01–02 against
-/// in-memory Keychain fakes and the in-process SSH server.
+/// docs/specs/ssh-identity.md §11: KEY-01–03, KEY-06–07 and MIG-01–02
+/// against in-memory Keychain fakes and the in-process SSH server.
 extension MainActorIntegrationTests {
   @MainActor
   @Suite(.serialized, .timeLimit(.minutes(1)))

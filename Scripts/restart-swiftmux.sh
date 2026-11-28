@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restarts the SwiftMux gateway (durable sessions, spec.durability.md §5).
+# Restarts the SwiftMux gateway (durable sessions, docs/specs/durability.md §5).
 # The guardian owns every shell and PTY, so running sessions survive; native
 # and roaming clients reconnect to them. The guardian itself is restarted
 # only by `mise run restart-guardian`, which ends every session.

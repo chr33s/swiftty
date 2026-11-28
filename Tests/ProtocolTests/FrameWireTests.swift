@@ -5,7 +5,7 @@ import SwiftMuxProtocol
 import Testing
 
 /// RST/1 `paneFrames`, `screenDeltas` and `copySelection` on the wire
-/// (spec.roaming.md §7.2, §7.4, §7.5; A20–A22 protocol parts).
+/// (docs/specs/roaming.md §7.2, §7.4, §7.5; A20–A22 protocol parts).
 struct FrameWireTests {
   static let header = RSTFrameHeader(
     sessionID: .random(),

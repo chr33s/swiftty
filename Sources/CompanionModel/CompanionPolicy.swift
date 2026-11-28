@@ -121,9 +121,7 @@ public struct CompanionSettings: Hashable, Sendable, Codable {
     self.previewEnabled = previewEnabled
   }
 
-  /// Default: status sharing on, preview text off.
   public static let `default` = CompanionSettings()
 
-  /// Preview text is allowed only when both toggles are on.
   public var allowsPreview: Bool { sharingEnabled && previewEnabled }
 }

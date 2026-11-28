@@ -4,7 +4,8 @@ import SSHClient
 import SSHIdentity
 
 /// Opt-in, foreground-only CloudKit sync of host profiles, public identity
-/// metadata and, separately, trusted host keys (spec.ssh-identity.md §8).
+/// metadata and, separately, trusted host keys
+/// (docs/specs/ssh-identity.md §8).
 ///
 /// Runs on launch, foreground activation, explicit Refresh and a debounced
 /// local edit while active; it never keeps the app alive and never reads

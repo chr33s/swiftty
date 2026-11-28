@@ -1,5 +1,5 @@
 /// System accessibility display preferences that change how a configuration
-/// is presented, never what the configuration file says (spec.apple.md
+/// is presented, never what the configuration file says (docs/specs/apple.md
 /// A05). Frontends read them from AppKit/UIKit and pass the result through
 /// `Configuration.accommodating(_:)`.
 public struct DisplayAccommodations: Equatable, Sendable {

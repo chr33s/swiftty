@@ -5,9 +5,10 @@ import Synchronization
 import Testing
 import TestSupport
 
-/// Records real applications for the replay tests (`Tests/SwifttyMobileTests/Fixtures`),
-/// which check that the same bytes produce the same screen through
-/// `receive`, where no PTY exists (iOS). Run with `SWIFTTY_RECORD=1`.
+/// Records real applications for the replay tests
+/// (`Tests/SwifttyMobileTests/Fixtures`), which check that the same bytes
+/// produce the same screen through `receive`, where no PTY exists (iOS). Run
+/// with `SWIFTTY_RECORD=1`.
 @Suite(
   .serialized,
   .enabled(if: ProcessInfo.processInfo.environment["SWIFTTY_RECORD"] == "1")
@@ -196,7 +197,8 @@ struct SessionRecorder {
 
   @Test
   func top() throws {
-    // Only `nobody`'s processes, so the fixture lists nothing of this machine's.
+    // Only `nobody`'s processes, so the fixture lists nothing of this
+    // machine's.
     let r = try Recorder([
       "/usr/bin/top", "-s", "1", "-n", "10", "-U", "nobody",
     ])

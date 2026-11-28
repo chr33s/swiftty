@@ -1,7 +1,7 @@
 @testable import SwifttyEngine
 import Testing
 
-/// Planned-replacement checkpoints (spec.durability.md §6, B0; MR2): a
+/// Planned-replacement checkpoints (docs/specs/durability.md §6, B0; MR2): a
 /// terminal restored from a checkpoint at any cut behaves exactly like one
 /// that never stopped.
 struct CheckpointTests {

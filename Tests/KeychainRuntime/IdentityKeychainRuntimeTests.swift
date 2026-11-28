@@ -4,7 +4,7 @@ import SSHIdentity
 import Security
 import XCTest
 
-/// spec.ssh-identity.md SEC-02 on a signed host: exact accessibility,
+/// docs/specs/ssh-identity.md SEC-02 on a signed host: exact accessibility,
 /// synchronization flags, service/account/group scoping and the
 /// missing-entitlement failure, against the real data-protection Keychain.
 final class IdentityKeychainRuntimeTests: XCTestCase {

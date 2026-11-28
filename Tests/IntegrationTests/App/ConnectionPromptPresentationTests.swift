@@ -114,8 +114,8 @@ extension MainActorIntegrationTests {
           #expect(app.pendingTrust?.host == state.sftpHost)
           let browserWindow = try #require(window.attachedSheet)
           defer { close(browserWindow) }
-          // Reject the real loopback server's key: no credential or trust record
-          // is persisted, and the browser's connection attempt finishes.
+          // Reject the real loopback server's key: no credential or trust
+          // record is persisted, and the browser's connection attempt finishes.
           app.resolveTrust(.reject)
           try #require(
             try await until {

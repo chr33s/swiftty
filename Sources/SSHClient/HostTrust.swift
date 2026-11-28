@@ -211,8 +211,8 @@ public actor FileHostTrustStore: HostTrustStore {
   }
 
   /// Size checks and reads use the same opened file. Follow regular-file
-  /// aliases as before. Retain at most the byte cap and read one extra byte
-  /// only to detect growth beyond it.
+  /// aliases. Retain at most the byte cap and read one extra byte only to
+  /// detect growth beyond it.
   private func readContents() throws -> Data? {
     guard fileURL.isFileURL, !fileURL.path.utf8.contains(0) else {
       throw StoreError.corrupt
@@ -300,7 +300,8 @@ public enum HostTrustDecision: Sendable, Hashable {
 /// Explicit decision for an unknown host key. The connection waits for
 /// the answer; nothing is sent to the server until it arrives.
 /// The decision task is cancelled when the connection closes. Implementations
-/// should return `.reject` promptly after cancellation to release their resources.
+/// should return `.reject` promptly after cancellation to release their
+/// resources.
 public protocol HostTrustDecider: Sendable {
   func decide(_ request: HostTrustRequest) async -> HostTrustDecision
 }
@@ -415,7 +416,8 @@ final class HostKeyVerifier: NIOSSHClientServerAuthenticationDelegate, Sendable
     }
   }
 
-  // Called on the channel's event loop, including while validation is suspended.
+  // Called on the channel's event loop, including while validation is
+  // suspended.
   func connectionClosed() {
     let pending = lifetime.withLock { state in
       state.closed = true

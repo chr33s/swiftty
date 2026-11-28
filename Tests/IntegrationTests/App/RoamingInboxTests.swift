@@ -673,7 +673,7 @@ extension MainActorIntegrationTests {
     }
 
     /// Showing an entry marks it seen on its own host, once, without
-    /// rereading it (spec.inbox.md §3.5).
+    /// rereading it (docs/specs/attention.md §3.5).
     @Test
     func shownEntriesAreMarkedSeenOnce() async throws {
       let directory = FileManager.default.temporaryDirectory

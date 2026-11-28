@@ -6,7 +6,8 @@ import Glibc
 import Musl
 #endif
 
-/// The execution driver alone may change the process cwd. The handle pins its identity.
+/// The execution driver alone may change the process cwd. The handle pins its
+/// identity.
 struct WorkingDirectory: ~Copyable {
   private var handle: OwnedFD
 

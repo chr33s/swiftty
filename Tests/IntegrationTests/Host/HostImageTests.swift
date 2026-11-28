@@ -7,7 +7,7 @@ import Synchronization
 @testable import TerminalHost
 import Testing
 
-/// Kitty graphics over RST/1 (spec.graphics.md §16, KG24): the client's
+/// Kitty graphics over RST/1 (docs/specs/graphics.md §16, KG24): the client's
 /// cell size reaches the pane, frames carry `images`, pixels arrive on
 /// `KGIB/1` streams, and an inventoried digest is aliased, not resent.
 @Suite(.timeLimit(.minutes(1)))
@@ -233,7 +233,7 @@ struct HostImageTests {
 
   /// The same pixels under two keys (two images, or a new key for
   /// unchanged pixels) go once; the other key is an alias, even when both
-  /// encode at the same time (found by the KG28 iPhone run).
+  /// encode at the same time (KG28 iPhone run).
   @Test
   func `identical pixels under two keys are sent once`() async throws {
     try await withRegistry { registry in

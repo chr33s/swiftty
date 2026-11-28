@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes the per-target Universal Link configuration for the roaming
-# clients (spec.inbox.md §4.4) into Apps/Config/Generated (gitignored).
+# clients (docs/specs/attention.md §4.4) into Apps/Config/Generated (gitignored).
 # Apps/project.yml runs this as its XcodeGen preGenCommand, so generating
 # the project always reflects SWIFTTY_LINK_DOMAINS at that moment.
 #
@@ -23,7 +23,7 @@
 # the committed AttentionLinks.plist and has no associated domains:
 # tvOS has no browser to hand https links to the app.
 #
-# SSH identities (spec.ssh-identity.md §10): every generated plist and
+# SSH identities (docs/specs/ssh-identity.md §10): every generated plist and
 # entitlement file also gets the Keychain access group
 # $(AppIdentifierPrefix)dev.chr33s.swiftty (SwifttyKeychainAccessGroup and
 # keychain-access-groups, from one value). CloudKit metadata sync is

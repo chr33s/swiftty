@@ -6,9 +6,9 @@ import SwiftMuxProtocol
 import Synchronization
 import Testing
 
-/// Cleanup commands are best effort (review regression): a paste end the
-/// command queue withdrew, a superseded writer or an exited pane must not
-/// be treated as a lost transport.
+/// Cleanup commands are best effort: a paste end the command queue
+/// withdrew, a superseded writer or an exited pane must not be treated as a
+/// lost transport.
 @Suite(.serialized)
 struct GuardianPaneControlTests {
   final class Recorder: @unchecked Sendable {

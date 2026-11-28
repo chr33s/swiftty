@@ -6,7 +6,8 @@ import SSHClient
 import Security
 #endif
 
-/// Why a Secure Enclave key could not be made (spec.ssh-identity.md §13.2).
+/// Why a Secure Enclave key could not be made
+/// (docs/specs/ssh-identity.md §13.2).
 public enum SecureEnclaveKeyError: Error, Hashable, Sendable {
   /// No Secure Enclave on this device (for example a simulator).
   case unavailable

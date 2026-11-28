@@ -143,7 +143,6 @@ extension MuxPaneView: KeyActionTarget {
     return true
   }
 
-  /// The workspace window performs every workspace action on this pane.
   func performJavaScriptAction(_ name: String) -> Bool {
     controller?.performJavaScriptAction(name, pane: pane) == true
   }

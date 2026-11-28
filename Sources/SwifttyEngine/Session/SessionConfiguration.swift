@@ -25,11 +25,11 @@ public struct SessionConfiguration: Sendable {
   /// (`TerminalState.rectangleChecksumsEnabled`).
   public var rectangleChecksumsEnabled = false
   /// Kitty graphics image bytes per screen; 0 disables the protocol
-  /// (`TerminalState.imageStorageLimit`, spec.graphics.md §8.2).
+  /// (`TerminalState.imageStorageLimit`, docs/specs/graphics.md §8.2).
   public var imageStorageLimitBytes = TerminalState.defaultImageStorageLimit
   /// Media beyond `direct` for programs a byte-stream embedder feeds.
   /// Local PTY sessions always allow every medium; remote programs must
-  /// never name client files (spec.graphics.md §7.1).
+  /// never name client files (docs/specs/graphics.md §7.1).
   public var kittyGraphicsMedia = KittyGraphics.Media.direct
 
   public init(
@@ -42,7 +42,8 @@ public struct SessionConfiguration: Sendable {
     self.workingDirectory = workingDirectory
   }
 
-  /// Matches Ghostty's launch heuristic; Finder and `open` are desktop launches.
+  /// Matches Ghostty's launch heuristic; Finder and `open` are desktop
+  /// launches.
   package static var isCommandLineLaunch: Bool {
     getppid() != 1
       && (!(ProcessInfo.processInfo.environment["TERM_PROGRAM"] ?? "").isEmpty

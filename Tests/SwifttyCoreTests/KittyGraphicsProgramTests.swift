@@ -4,7 +4,7 @@ import Foundation
 import Testing
 import TestSupport
 
-/// Kitty graphics from real programs on a macOS PTY (spec.graphics.md
+/// Kitty graphics from real programs on a macOS PTY (docs/specs/graphics.md
 /// KG26) and through tmux with the §17.1 configuration (KG27, guidance).
 ///
 /// `kitten icat` is not a test dependency: the programs replay what icat

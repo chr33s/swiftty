@@ -11,7 +11,7 @@ package actor GatewayRuntime {
   private let directory: GatewayWorkspaceDirectory
   private let routes: GatewayNativeRoutes
   private let creator: GatewayWorkspaceCreator
-  /// Saved layouts (spec.durability.md §12.2); nil disables them.
+  /// Saved layouts (docs/specs/durability.md §12.2); nil disables them.
   private let saved: SavedLayoutService?
   private let peerRequirement: String?
   /// Told when a workspace's processes moved to another worker, so direct
@@ -139,8 +139,8 @@ package actor GatewayRuntime {
 
   /// Rechecks both the candidate and retained rollback gateway against settled
   /// inventory and the pinned build proposed for future workspaces. The updater
-  /// must retain this barrier revision through publication; this is no permit to
-  /// change selection or resume admission concurrently.
+  /// must retain this barrier revision through publication; this is no permit
+  /// to change selection or resume admission concurrently.
   package func preflightPausedUpdate(
     candidate: GatewayUpdateArtifact,
     rollback: GatewayUpdateArtifact,
@@ -195,7 +195,8 @@ package actor GatewayRuntime {
   }
 
   /// Observer/status routing does not establish input authority. Controller
-  /// routing prepares the gateway grant; worker attachment still enforces leases.
+  /// routing prepares the gateway grant; worker attachment still enforces
+  /// leases.
   package func nativeEndpoint(
     for selector: WorkspaceSelector,
     role: AttachmentRole = .observer
@@ -313,7 +314,7 @@ package actor GatewayRuntime {
   }
 
   /// `inbox`, `locateAttention`, `markSeen`, `snooze` and `markReviewed`
-  /// across every available workspace's current worker (spec.inbox.md
+  /// across every available workspace's current worker (docs/specs/attention.md
   /// §3.7).
   package func attentionControl(_ command: MuxCommand) async -> MuxResult {
     let authorities = await Self.controlAuthorities(directory)
@@ -417,10 +418,11 @@ package actor GatewayRuntime {
     try await supervisor.endAndForget(record.inventory.authority)
     await workers.drop(id)
     await saved?.didEnd(id, disposition: disposition)
-    // The monitor reconciles inventory and routes; no uncertain mutation replay.
+    // The monitor reconciles inventory and routes; no uncertain mutation
+    // replay.
   }
 
-  // MARK: Planned replacement (spec.durability.md §7)
+  // MARK: Planned replacement (docs/specs/durability.md §7)
 
   /// Moves a workspace to a new worker of the selected build, preserving its
   /// processes. `started` runs once the transaction exists (a supervisor
@@ -521,13 +523,13 @@ package actor GatewayRuntime {
     return try await updateHandler(request)
   }
 
-  /// After an update selects a new worker build (spec.durability.md §5.2):
-  /// move live workspaces still on older builds, one at a time. A refusal
-  /// or rollback is a deferred upgrade for that workspace, never a failed
-  /// update; the rest continue.
   /// How long a post-update upgrade waits for discovery to finish.
   package var upgradeDiscoveryLimit: Duration = .seconds(120)
 
+  /// After an update selects a new worker build
+  /// (docs/specs/durability.md §5.2): move live workspaces still on older
+  /// builds, one at a time. A refusal or rollback is a deferred upgrade for
+  /// that workspace, never a failed update; the rest continue.
   package func upgradeWorkspaces(
     to build: String,
     started: (@Sendable (GuardianMigrationStatus) async throws -> Void)? = nil

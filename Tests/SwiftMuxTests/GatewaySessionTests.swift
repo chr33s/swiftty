@@ -302,7 +302,8 @@ struct GatewaySessionTests {
       outer.type("\u{02}d")
       #expect(await run.value == .detached("detached from session-1"))
     }
-    // Recovery preserves read-only observers even when no controller is present.
+    // Recovery preserves read-only observers even when no controller is
+    // present.
     let observerSession = MuxGatewaySession(gateway: finalGateway)
     let observer = try await observerSession.select(
       .id(ids[0]),

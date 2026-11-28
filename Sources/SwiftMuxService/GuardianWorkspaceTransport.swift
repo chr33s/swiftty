@@ -110,7 +110,7 @@ final class GuardianWorkspaceTransport: @unchecked Sendable {
     }
   }
 
-  // MARK: Planned replacement (spec.durability.md §7)
+  // MARK: Planned replacement (docs/specs/durability.md §7)
 
   /// A candidate takes over a pane the guardian owns, after the cut.
   func adoptPane(
@@ -241,7 +241,8 @@ final class GuardianWorkspaceTransport: @unchecked Sendable {
     }
   }
 
-  /// Call outside the broker queue; install callbacks before launching the pane.
+  /// Call outside the broker queue; install callbacks before launching the
+  /// pane.
   func makePane(
     id: PaneID,
     queue paneQueue: DispatchQueue,

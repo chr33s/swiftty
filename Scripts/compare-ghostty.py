@@ -13,7 +13,7 @@ Ghostty raises its 10,000-byte scrollback to two 215-row pages;
 `--generate` also writes kitty's `kitten __benchmark__` payloads, built from its
 source at a pinned commit (downloaded, not vendored), including Images: a
 1024×1024 RGBA kitty graphics transmission in 4096-byte chunks, then its
-delete (spec.graphics.md §21.3).
+delete (docs/specs/graphics.md §21.3).
 """
 import argparse
 import datetime
@@ -47,7 +47,7 @@ KITTY_INPUTS = [
     "kitty-ascii", "kitty-unicode", "kitty-unique-unicode", "kitty-csi", "kitty-images",
     "kitty-long-escape-codes",
 ]
-# Not kitty's: the 4K gate of spec.graphics.md §21.3.
+# Not kitty's: the 4K gate of docs/specs/graphics.md §21.3.
 GRAPHICS_INPUTS = ["transmit-4k"]
 GHOSTTY_INPUTS = {
     "ghostty-ascii": ["+ascii"],

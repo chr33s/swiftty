@@ -13,7 +13,7 @@ repository_root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 review_workspace=$(mktemp -d "${TMPDIR:-/tmp}/swiftty-ipad-scrollback.XXXXXX")
 echo "Benchmark workspace (including results): $review_workspace"
 
-# Scrollback compression gates (spec.scrollback.md §13) on a physical device.
+# Scrollback compression gates (docs/specs/terminal.md §4.11) on a physical device.
 # SwiftPM's tool-hosted tests cannot run there, so an application host is
 # generated outside the repository.
 python3 - "$review_workspace" "$repository_root" "$2" <<'PY'

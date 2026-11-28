@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import TTYKit
 
-/// Kitty graphics in terminal clients (spec.graphics.md §16.5, KG25):
+/// Kitty graphics in terminal clients (docs/specs/graphics.md §16.5, KG25):
 /// detection, placeholder emission and clipping, tmux wrapping, the
 /// half-block raster, and outer replies never reaching the program.
 struct TTYGraphicsTests {

@@ -83,7 +83,8 @@ extension MainActorIntegrationTests {
         }
         if attempt == 1 { await gate.wait() }
         // This connector deliberately ignores cancellation, so it can hand back
-        // the old socket after shutdown. The owned detached task is always joined.
+        // the old socket after shutdown. The owned detached task is always
+        // joined.
         let connection =
           try await Task.detached { [server = fixture.server] in
             try await server.connect()

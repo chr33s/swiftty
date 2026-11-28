@@ -213,7 +213,7 @@ struct InputCancellationTests {
         retired,
         "ACK processing must enforce the oldest absolute deadline and fail the channel"
       )
-      // Collect delayed baseline waiters without leaving timers or tasks alive.
+      // On failure, collect the waiters without leaving timers or tasks alive.
       if !retired { await connection.close() }
       await #expect { try await first.value } throws: {
         ($0 as? MuxError)
@@ -345,7 +345,7 @@ struct InputCancellationTests {
       }
       #expect(await waitUntil { finished.withLock { $0 } })
       #expect(await waitUntil { peer.closed.withLock { $0 } })
-      // Closing only after observation also releases the old implementation.
+      // Closing only after observation also releases a failing implementation.
       await connection.close()
       let timedOut = MuxError(.connectionLost, "input acknowledgment timed out")
       await #expect { try await consumer.value } throws: {

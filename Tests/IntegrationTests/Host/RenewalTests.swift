@@ -9,7 +9,7 @@ import TestSupport
 import Testing
 
 /// The service never idle-exits while roaming, so the QUIC certificate
-/// must be renewed while it runs (spec.inbox.md §1.8).
+/// must be renewed while it runs (docs/specs/attention.md §1.8).
 @Suite(.timeLimit(.minutes(1)))
 struct RenewalTests {
   final class RenewalListener: RSTListener {

@@ -2,7 +2,8 @@ import Dispatch
 import Foundation
 
 /// One reschedulable source, confined to the service queue. Deinitialization
-/// only cancels the thread-safe source; mutable scheduling state stays on queue.
+/// only cancels the thread-safe source; mutable scheduling state stays on
+/// queue.
 ///
 /// Sendable: `deadline` is read and written only on `queue` (the service
 /// queue and the source's handler queue); the timer source is owned by the

@@ -251,7 +251,8 @@ struct PTYProcessTests {
       if case let .exited(code) = event { exitCode.withLock { $0 = code } }
     }
     let queryPrefix = query ? "\\033[5n" : ""
-    // Query clients disable echo so terminal replies are not displayed as input.
+    // Query clients disable echo so terminal replies are not displayed as
+    // input.
     let script = """
       \(query ? "stty -echo" : ":")
       printf '%s' "$$" > "$1.tmp"

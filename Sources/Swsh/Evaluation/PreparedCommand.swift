@@ -8,7 +8,8 @@ import Musl
 import CSwshSupport
 
 /// Pipeline stages are prepared before launch. The driver resolves effectful
-/// substitutions in separately supervised jobs before pure scalar/path expansion.
+/// substitutions in separately supervised jobs before pure scalar/path
+/// expansion.
 struct PreparedCommand: Equatable, Sendable {
   let assignments: [String: [UInt8]]
   let arguments: [[UInt8]]

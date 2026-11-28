@@ -1,8 +1,8 @@
 import Foundation
 
-// Saved output at rest (spec.durability.md §12.2.4, C1). Its own versioned
-// binary format, not the SMX wire codec: no titles, cursor, modes, links or
-// input. Every integer is fixed-width and big-endian.
+// Saved output at rest (docs/specs/durability.md §12.2.4, C1). Its own
+// versioned binary format, not the SMX wire codec: no titles, cursor, modes,
+// links or input. Every integer is fixed-width and big-endian.
 
 /// A style: colors are `TerminalColor` raw values (tag byte 0 default,
 /// 1 palette index, 2 RGB), flags are cell attribute bits.

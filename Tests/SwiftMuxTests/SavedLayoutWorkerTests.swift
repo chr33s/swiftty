@@ -7,7 +7,7 @@ import SwiftMuxProtocol
 import SwifttyEngine
 import Testing
 
-/// Worker side of saved layouts (spec.durability.md §12.2.3, §12.2.6,
+/// Worker side of saved layouts (docs/specs/durability.md §12.2.3, §12.2.6,
 /// §12.2.7): metadata, causes, End dispositions and template creation.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct SavedLayoutWorkerTests {

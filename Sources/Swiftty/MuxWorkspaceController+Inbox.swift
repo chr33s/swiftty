@@ -9,7 +9,8 @@ import SwifttyCore
 /// workspaces and every saved remote host. The window reports its
 /// worker's inbox updates so that inbox rereads this Mac's promptly.
 /// Opening an item goes through the app's link router, which reveals the
-/// pane in whichever window holds its workspace (spec.inbox.md §3.5).
+/// pane in whichever window holds its workspace
+/// (docs/specs/attention.md §3.5).
 extension MuxWorkspaceController {
   /// Subscribes to this worker's inbox updates: no lease, frames or
   /// resize involved. The updates are only a prompt to reread.

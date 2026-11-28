@@ -7,7 +7,7 @@ import SwifttyCore
 
 /// Routes `swiftty://attention/open?ref=…` (and configured Universal
 /// Links) into the attention navigator and renders its states as alerts
-/// (spec.inbox.md §4). The native app has one host, this Mac; the
+/// (docs/specs/attention.md §4). The native app has one host, this Mac; the
 /// navigator's connector resolves references through the durable
 /// gateway (`GatewayAttentionService`), which routes each to the worker
 /// that recorded it. Local inbox entries open through this router too.

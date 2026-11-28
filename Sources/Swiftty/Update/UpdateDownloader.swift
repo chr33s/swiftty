@@ -35,8 +35,7 @@ extension UpdateTransport {
   /// Low Data Mode networks.
   static let background = make(background: true)
 
-  /// Ephemeral URLSession (no cookies or credentials). Redirects are followed
-  /// only to GitHub's API and release-asset hosts over HTTPS.
+  /// Ephemeral URLSession (no cookies or credentials).
   private static func make(background: Bool) -> UpdateTransport {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.allowsExpensiveNetworkAccess = !background
@@ -240,7 +239,7 @@ private final class TransferGuard: NSObject, URLSessionDownloadDelegate,
 }
 
 /// Downloads, checks and unpacks one release into a private directory
-/// (spec.updates.md §5). The result has passed `validate`, which is the
+/// (docs/specs/apple.md §U.5). The result has passed `validate`, which is the
 /// structural and Developer ID signature check against the installed app.
 struct UpdateDownloader: Sendable {
   let transport: UpdateTransport

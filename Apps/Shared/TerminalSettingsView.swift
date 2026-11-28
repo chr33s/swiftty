@@ -8,7 +8,6 @@ import AppKit
 import UIKit
 #endif
 
-/// Choices the Terminal settings offer.
 enum TerminalSettingsOptions {
   static let opacityRange: ClosedRange<Double> = 0.1 ... 1.0
   /// Size choices for platforms without `Stepper` (tvOS).

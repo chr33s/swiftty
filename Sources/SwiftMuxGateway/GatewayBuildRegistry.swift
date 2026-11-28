@@ -21,8 +21,9 @@ package final class GatewayBuildPin: Sendable {
 }
 
 /// Single installation owner per version root. Staging may publish additional
-/// immutable versions concurrently; only this owner changes choices or collects.
-/// Registration/readiness and recovery of process pins belong to the updater.
+/// immutable versions concurrently; only this owner changes choices or
+/// collects. Registration/readiness and recovery of process pins belong to the
+/// updater.
 /// Sendable: mutable choice and pins are guarded by `lock`.
 package final class GatewayBuildRegistry: @unchecked Sendable {
   private let root: URL
@@ -69,7 +70,8 @@ package final class GatewayBuildRegistry: @unchecked Sendable {
     return GatewayBuildPin(artifact, registry: self)
   }
 
-  /// Persists installation intent only. It does not register or start a gateway.
+  /// Persists installation intent only. It does not register or start a
+  /// gateway.
   package func select(_ build: String) throws {
     lock.lock()
     defer { lock.unlock() }

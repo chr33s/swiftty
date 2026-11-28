@@ -7,8 +7,9 @@ import Musl
 #endif
 import CSwshSupport
 
-/// Runs only at the private CLI entry point in a fresh process.
-/// User job launchers enter after group release; parent-builtin setup inherits the shell group.
+/// Runs only at the private CLI entry point in a fresh process. User job
+/// launchers enter after group release; parent-builtin setup inherits the
+/// shell group.
 struct PrivateLauncher {
   func run(
     payloadDescriptor: Int32,
@@ -128,7 +129,8 @@ struct PrivateLauncher {
 
   private func install(_ owner: consuming OwnedFD, at descriptor: Int32) throws
   {
-    // open may itself return the requested descriptor when that slot was closed.
+    // open may itself return the requested descriptor when that slot was
+    // closed.
     if owner.withDescriptor({ $0 }) == descriptor {
       guard fcntl(descriptor, F_SETFD, 0) == 0 else {
         throw SystemFailure("redirect inheritance")

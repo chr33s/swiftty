@@ -3,7 +3,7 @@ import Foundation
 import SwifttyCore
 import Testing
 
-/// Scrollback compression gates (spec.scrollback.md §13) on a physical
+/// Scrollback compression gates (docs/specs/terminal.md §4.11) on a physical
 /// device. Built only by `Scripts/test-ipad-scrollback.sh`.
 @Suite(.serialized)
 struct ScrollbackDeviceTests {

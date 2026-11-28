@@ -4,7 +4,7 @@ import dnssd
 
 /// Registers the Mac's existing SSH endpoint as `_swiftty._tcp` in the
 /// local domain while the Connect a Device panel asks for it
-/// (spec.connection-setup.md D3). It advertises; it listens on nothing,
+/// (docs/specs/roaming.md D3). It advertises; it listens on nothing,
 /// starts no SSH or pairing server and requests no NAT mapping.
 @MainActor
 protocol ServiceRegistering: AnyObject {

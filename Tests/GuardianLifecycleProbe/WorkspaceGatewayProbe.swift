@@ -274,7 +274,8 @@ extension GuardianLifecycleProbe {
           )
         // The same frontend connection continues: the gateway relay moves
         // it to the candidate while the retired worker keeps answering
-        // (spec.durability.md §6). Input refused while it moves is resent.
+        // (docs/specs/durability.md §6). Input refused while it moves is
+        // resent.
         try stage("continuing on the candidate")
         let movedPane = pane
         let after =

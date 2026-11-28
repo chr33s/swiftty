@@ -4,7 +4,7 @@ import SwiftMuxProtocol
 import Testing
 import TestSupport
 
-/// `AttentionInbox` planned-replacement checkpoints (spec.durability.md
+/// `AttentionInbox` planned-replacement checkpoints (docs/specs/durability.md
 /// §6): after random status traffic and acknowledgements, a restored
 /// inbox reports the same items and checkpoints canonically.
 struct AttentionCheckpointPropertyTests {

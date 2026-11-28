@@ -424,13 +424,9 @@ extension MuxService {
     }
     let next =
       withViewer(client, in: wsID) { viewer -> Turn in
-        // The window the command was sent for. Ids never repeat, so a
-        // later subscription or attachment has a different one.
         guard let window = viewer.viewports[pane]?.id else {
           return .refused(MuxError(.notFound, "pane"))
         }
-        // One queue per viewer and pane: a resubscribe does not start a
-        // fresh one beside commands still waiting.
         var queue = viewer.windowCommands[pane] ?? WindowCommandQueue()
         if queue.running, queue.waiting.count >= Self.maxWaitingCommands {
           return .refused(MuxError(.resourceLimit, "too many window commands"))

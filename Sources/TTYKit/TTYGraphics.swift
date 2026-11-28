@@ -2,7 +2,7 @@ import Foundation
 import SwifttyEngine
 
 /// Kitty graphics for terminal clients drawing into another terminal
-/// (`swroam`, `swmux`; spec.graphics.md §16.5).
+/// (`swroam`, `swmux`; docs/specs/graphics.md §16.5).
 ///
 /// In kitty mode each image is transmitted once to the outer terminal with
 /// a virtual placement, and placements are drawn as Unicode placeholder

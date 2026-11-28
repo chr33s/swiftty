@@ -6,7 +6,7 @@ import Testing
 @testable import SSHIdentity
 
 /// KEY-05: bounded `openssh-key-v1` import, unencrypted and
-/// passphrase-protected (spec.ssh-identity.md §6.2, §6.4).
+/// passphrase-protected (docs/specs/ssh-identity.md §6.2, §6.4).
 @Suite
 struct OpenSSHKeyImporterTests {
   static func fixture(_ name: String) throws -> Data {

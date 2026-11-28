@@ -1,7 +1,7 @@
 import Foundation
 
-/// Watch companion bounds (spec.roaming.md §2.3, §12). These are product
-/// bounds, not WatchConnectivity system limits.
+/// Watch companion bounds (docs/specs/roaming.md §2.3, §12). These are
+/// product bounds, not WatchConnectivity system limits.
 ///
 /// The companion model is versioned independently of RST/1 and of every
 /// direct-client protocol: it only ever describes what the iPhone has

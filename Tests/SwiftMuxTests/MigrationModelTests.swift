@@ -8,8 +8,8 @@ import SwiftMuxService
 import Synchronization
 import Testing
 
-/// Model-based planned replacement (spec.durability.md §7): each seed picks
-/// one fault and where it strikes. The guardian's outcome must match a
+/// Model-based planned replacement (docs/specs/durability.md §7): each seed
+/// picks one fault and where it strikes. The guardian's outcome must match a
 /// reference model, and the invariants hold whatever the outcome: one
 /// outcome, the shell retained unless ended, a usable workspace when a
 /// worker owns it, the old worker retired exactly when released.

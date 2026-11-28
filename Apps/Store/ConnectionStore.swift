@@ -3,7 +3,7 @@ import Foundation
 import SSHIdentity
 
 /// A deleted host's revision. Tombstones are never garbage-collected in
-/// v1 (spec.ssh-identity.md §8.3): a stale device cannot resurrect them.
+/// v1 (docs/specs/ssh-identity.md §8.3): a stale device cannot resurrect them.
 public struct HostTombstone: Hashable, Sendable, Codable {
   public var revision: LogicalRevision
   public var deletedAt: Date
@@ -423,7 +423,6 @@ public struct ConnectionSnapshot: Hashable, Sendable, Codable {
       deleteHost(host.id)
     }
     for host in next { upsertHost(host) }
-    // Keep the caller's order for visible hosts; hidden ones stay after.
     let hidden = hosts.filter { !isVisible(Self.hostRecord($0.id)) }
     let byID = Dictionary(hosts.map { ($0.id, $0) }) { first, _ in first }
     hosts = next.compactMap { byID[$0.id] } + hidden

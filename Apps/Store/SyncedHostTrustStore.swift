@@ -3,7 +3,7 @@ import SSHClient
 
 /// Forwards to the file trust store and records each local decision in
 /// the connection snapshot, so opt-in trust sync can publish it
-/// (spec.ssh-identity.md §8.1). Trust semantics are unchanged: a changed
+/// (docs/specs/ssh-identity.md §8.1). Trust semantics are unchanged: a changed
 /// key still blocks, and nothing here replaces a pinned key.
 package actor SyncedHostTrustStore: HostTrustStore {
   package let base: FileHostTrustStore

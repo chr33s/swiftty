@@ -29,7 +29,8 @@ struct GatewayUpdateBarrierTests {
     } catch let error as MuxError { #expect(error.code == .quiescing) }
     #expect(start.duration(to: .now) < .seconds(2))
     #expect(fake.received.withLock { $0 } == 1)
-    // Cancellation abandons the caller, not the uncertain transmitted wire slot.
+    // Cancellation abandons the caller, not the uncertain transmitted wire
+    // slot.
     #expect(await supervisor.pendingCommandCount == 1)
     await supervisor.close()
   }

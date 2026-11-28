@@ -17,7 +17,8 @@ struct SystemFailure: Error, CustomStringConvertible, Sendable {
   var description: String { "\(operation): \(String(cString: strerror(code)))" }
 }
 
-/// Only syscall factories can adopt a descriptor. Raw access never transfers ownership.
+/// Only syscall factories can adopt a descriptor. Raw access never transfers
+/// ownership.
 struct OwnedFD: ~Copyable {
   private let descriptor: Int32
   private init(adopting descriptor: Int32) { self.descriptor = descriptor }

@@ -130,7 +130,6 @@ public enum FrameImporter {
     )
   }
 
-  /// Images `store` lacks for `frame`, to fetch.
   public static func missingImages(
     _ frame: PaneFrame,
     in store: MuxImageStore

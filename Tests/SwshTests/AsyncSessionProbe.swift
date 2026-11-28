@@ -174,7 +174,8 @@ func runAsyncSessionProbe(_ mode: String) throws {
   }
   if failRestoration {
     // The failed session reports failure instead of claiming restoration.
-    // Only the isolated test host repairs its terminal after checking the result.
+    // Only the isolated test host repairs its terminal after checking the
+    // result.
     guard tcsetattr(STDIN_FILENO, TCSANOW, &original) == 0 else {
       throw SystemFailure("repair probe terminal")
     }

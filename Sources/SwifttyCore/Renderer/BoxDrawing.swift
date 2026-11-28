@@ -32,7 +32,8 @@ enum BoxDrawing {
     }
   }
 
-  /// Draws white coverage into a context sized to one cell (origin bottom-left).
+  /// Draws white coverage into a context sized to one cell (origin
+  /// bottom-left).
   static func draw(
     _ cp: UInt32,
     in ctx: CGContext,
@@ -299,7 +300,8 @@ enum BoxDrawing {
     case 0x2594: rect(0, 0, 1, 0.125)
     case 0x2595: rect(0.875, 0, 1, 1)
     default:
-      // Quadrants U+2596–259F: bits upper-left, upper-right, lower-left, lower-right.
+      // Quadrants U+2596–259F: bits upper-left, upper-right, lower-left,
+      // lower-right.
       let quads: [UInt8] = [
         0b0010, 0b0001, 0b1000, 0b1011, 0b1001, 0b1110, 0b1101, 0b0100, 0b0110,
         0b0111,

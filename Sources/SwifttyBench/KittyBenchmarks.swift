@@ -1,4 +1,4 @@
-// Kitty graphics gates (spec.graphics.md §21.3):
+// Kitty graphics gates (docs/specs/graphics.md §21.3):
 //   kitty-transmit      3840×2160 RGBA, direct, 4096-byte chunks
 //   kitty-png           2000×2000 PNG decode
 //   kitty-placeholders  snapshot of an 80×40 placeholder screen vs ASCII

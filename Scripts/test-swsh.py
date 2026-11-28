@@ -758,7 +758,7 @@ class InteractiveTests(unittest.TestCase):
 
 
 class AgentProtocolTests(unittest.TestCase):
-    """spec.shell.md §11: the headless interface describes requests and runs none without a context."""
+    """docs/specs/shell.md §11: the headless interface describes requests and runs none without a context."""
 
     def exchange(self, frames, **kwargs):
         process = subprocess.Popen([SHELL, "--agent"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

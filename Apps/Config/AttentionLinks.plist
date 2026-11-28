@@ -5,7 +5,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!--
-	Attention deep links (spec.inbox.md §4.4), merged into each direct
+	Attention deep links (docs/specs/attention.md §4.4), merged into each direct
 	client's generated Info.plist.
 
 	- swiftty://attention/open?ref=<locator> is always registered.
@@ -32,7 +32,7 @@
 	<key>SwifttyAssociatedDomains</key>
 	<array/>
 	<!--
-	Nearby Macs browses only this Bonjour type (spec.connection-setup.md
+	Nearby Macs browses only this Bonjour type (docs/specs/roaming.md
 	D3), under the target's NSLocalNetworkUsageDescription.
 	-->
 	<key>NSBonjourServices</key>

@@ -252,9 +252,9 @@ public enum FrameExporter {
 // MARK: Kitty graphics
 
 extension FrameExporter {
-  /// The frame `images` section for a screen's placements (spec.graphics.md
-  /// §14.3), keeping the lowest layers and z first within the limits. Nil
-  /// when the screen shows no images.
+  /// The frame `images` section for a screen's placements
+  /// (docs/specs/graphics.md §14.3), keeping the lowest layers and z first
+  /// within the limits. Nil when the screen shows no images.
   package static func images(from screen: OwnedScreen) -> FrameImages? {
     guard !screen.images.isEmpty else { return nil }
     var table: [FrameImage] = []

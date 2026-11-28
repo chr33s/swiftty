@@ -153,7 +153,6 @@ public struct WatchCompanionStore: Equatable, Sendable {
     return receive(reply)
   }
 
-  /// Applies a latest-state application context.
   @discardableResult
   public mutating func receive(_ context: CompanionApplicationContext) -> Bool {
     if let publisherID, context.publisherID != publisherID {

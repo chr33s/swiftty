@@ -2,7 +2,7 @@ import AppKit
 import SwiftMuxProtocol
 import SwifttyCore
 
-/// Read-only view of a pane's saved output (spec.durability.md §12.2.8):
+/// Read-only view of a pane's saved output (docs/specs/durability.md §12.2.8):
 /// styled cells with literal Find and Copy. It never reaches a PTY, parser,
 /// history, link handler, automation or the inbox; it opens no links.
 @MainActor

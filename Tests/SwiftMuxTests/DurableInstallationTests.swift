@@ -4,8 +4,8 @@ import SwiftMuxProtocol
 import Synchronization
 import Testing
 
-/// Installer ordering (spec.durability.md §9, UA8) against recorded fakes:
-/// empty-state barrier, End confirmation, rollback of a failed first
+/// Installer ordering (docs/specs/durability.md §9, UA8) against recorded
+/// fakes: empty-state barrier, End confirmation, rollback of a failed first
 /// install, guardian maintenance, uninstall and startup reporting.
 @Suite(.serialized)
 struct DurableInstallationTests {

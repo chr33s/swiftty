@@ -42,7 +42,7 @@ private actor HeldResolver: ServiceResolving {
 }
 
 /// Bonjour results are validated, bounded and never act on their own
-/// (spec.connection-setup.md T5).
+/// (docs/specs/roaming.md T5).
 extension MainActorIntegrationTests {
   @MainActor
   @Suite(.serialized, .timeLimit(.minutes(1)))

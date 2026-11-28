@@ -1,7 +1,7 @@
 import Foundation
 
 /// The one Bonjour service a Mac registers while its Connect a Device
-/// panel asks it to be discoverable (spec.connection-setup.md §3). The
+/// panel asks it to be discoverable (docs/specs/roaming.md §15.3). The
 /// record's port is the Mac's existing SSH port; Swiftty starts no
 /// listener for it.
 ///

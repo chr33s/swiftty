@@ -3,10 +3,11 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Workspace-queue admission in front of GuardianWorkerConnection. Results
-/// release transport capacity immediately; a pane's later parsing/resize barrier
-/// must never hold this queue's in-flight slot. Progress probes and output acks
-/// continue using the connection directly.
-/// Sendable: lanes and the in-flight slot are touched only on the connection queue.
+/// release transport capacity immediately; a pane's later parsing/resize
+/// barrier must never hold this queue's in-flight slot. Progress probes and
+/// output acks continue using the connection directly.
+/// Sendable: lanes and the in-flight slot are touched only on the connection
+/// queue.
 package final class GuardianWorkerCommands: @unchecked Sendable {
   package typealias Completion =
     @Sendable (Result<GuardianResult, MuxError>) -> Void
@@ -54,7 +55,8 @@ package final class GuardianWorkerCommands: @unchecked Sendable {
     dispatchPrecondition(condition: .onQueue(queue))
     guard stopped == nil else { return false }
     let lane = lane(for: command)
-    // Account encoded payload, including escaping and base64, not just raw data.
+    // Account encoded payload, including escaping and base64, not just raw
+    // data.
     let bytes = try JSONEncoder().encode(command).count
     guard bytes <= GuardianWire.commandRecordLimit - 1024 else {
       throw MuxError(.resourceLimit, "guardian command too large")

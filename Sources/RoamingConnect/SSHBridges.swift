@@ -13,7 +13,7 @@ public struct SSHEndpoint: Sendable {
   public var configuration: SSHClient.SSHClientConfiguration
   /// A fixed credential, or one resolved again for every connection so an
   /// application-held key is released between bootstraps
-  /// (spec.ssh-identity.md §6.1).
+  /// (docs/specs/ssh-identity.md §6.1).
   public var credentialSource: CredentialSource
   public var trustStore: any HostTrustStore
   /// Asked only for an unknown key. Automatic reconnects should use

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds every roaming-SSH product for its generic destination and records
-# A0 build evidence (spec.roaming.md §2.4, §13 A0).
+# A0 build evidence (docs/specs/roaming.md §2.4, §13 A0).
 #
 # usage: Scripts/build-platforms.sh [evidence-file]
 #
@@ -10,7 +10,7 @@
 #   to Apps/Swiftty.xcodeproj, which is gitignored (*.xcodeproj) and
 #   never committed. Derived data, logs and evidence go to a temp dir.
 # - XcodeGen's preGenCommand runs Scripts/configure-links.sh, which writes
-#   Apps/Config/Generated/ from SWIFTTY_LINK_DOMAINS (spec.inbox.md §4.4).
+#   Apps/Config/Generated/ from SWIFTTY_LINK_DOMAINS (docs/specs/attention.md §4.4).
 #   The evidence records the associated domains each target was given:
 #   none when the variable is unset.
 # - Builds each app with CODE_SIGNING_ALLOWED=NO for: iOS Simulator,
@@ -76,7 +76,7 @@ record_swift_version() {
 
 : >"$evidence" || evidence_error
 
-record_evidence echo "# Roaming SSH platform build evidence (spec.roaming.md A0)"
+record_evidence echo "# Roaming SSH platform build evidence (docs/specs/roaming.md A0)"
 record_evidence echo
 record_evidence echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 record_evidence echo "Host: $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"

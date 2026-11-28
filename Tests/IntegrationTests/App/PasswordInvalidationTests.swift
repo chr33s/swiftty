@@ -41,7 +41,8 @@ extension MainActorIntegrationTests {
       #expect(try await eventually { app.pendingPassword != nil })
       app.resolvePassword("valid")
       #expect(await request.value == "valid")
-      // Only the private fixture directory is replaced to force a write failure.
+      // Only the private fixture directory is replaced to force a write
+      // failure.
       try FileManager.default.removeItem(at: fixture.directory)
       try Data("blocked".utf8).write(to: fixture.directory)
       if deletion {

@@ -8,7 +8,7 @@
 	access group, associated domains and iCloud keys.
 	-->
 	<!--
-	Enhanced Security (spec.roaming.md §2.5): hardened-process
+	Enhanced Security (docs/specs/roaming.md §2.5): hardened-process
 	runtime protections, plus hardware memory tagging in soft mode
 	(simulated crash reports, no termination) until those reports are
 	clean. Checked pointer arithmetic is deferred.

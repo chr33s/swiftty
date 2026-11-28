@@ -6,8 +6,8 @@ import SwiftMuxProtocol
 @testable import SwiftMuxService
 import Testing
 
-/// Saved output (spec.durability.md §12.2, C1): the at-rest codec and the
-/// worker's paged export (RS12, RS14).
+/// Saved output (docs/specs/durability.md §12.2, C1): the at-rest codec and
+/// the worker's paged export (RS12, RS14).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct SavedOutputTests {
   static func sample(rows: Int = 3) -> SavedOutput {

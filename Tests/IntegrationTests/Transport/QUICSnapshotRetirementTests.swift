@@ -136,7 +136,8 @@ extension QUICTransportTests {
       }
       // With credit available, confirm actual overflow retirement while the old
       // reader is still held. With backpressure, confirm retirement after that
-      // reader resumed. Both paths must preserve the connection and replacement.
+      // reader resumed. Both paths must preserve the connection and
+      // replacement.
       stage = "old native stream retirement"
       try await transportEventually(.seconds(2)) {
         if case .cancelled = oldStream.state { return true }
@@ -195,9 +196,10 @@ extension QUICTransportTests {
   }
 }
 
-/// Observes both control directions without letting a stalled native send extend
-/// the diagnostic deadline. Cancelled callers are joined before returning; their
-/// already-submitted bytes can still arrive when native credit becomes available.
+/// Observes both control directions without letting a stalled native send
+/// extend the diagnostic deadline. Cancelled callers are joined before
+/// returning; their already-submitted bytes can still arrive when native credit
+/// becomes available.
 private func diagnoseControlProgress(
   client: QUICRSTConnection,
   server: QUICRSTConnection,

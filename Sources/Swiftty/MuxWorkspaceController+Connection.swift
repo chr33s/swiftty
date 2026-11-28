@@ -10,8 +10,8 @@ struct WorkspaceListing: Sendable {
   /// Gateway inventory retains entries even without usable worker metadata.
   /// There is no single worker server identity for an aggregate listing.
   var gatewayRecords: [GatewayWorkspaceRecord]? = nil
-  /// Saved layouts (spec.durability.md §12.2); nil outside gateway mode or
-  /// when the gateway cannot list them.
+  /// Saved layouts (docs/specs/durability.md §12.2); nil outside gateway mode
+  /// or when the gateway cannot list them.
   var saved: SavedWorkspaceList? = nil
 
   /// Saved records that can open as new workspaces.
@@ -44,8 +44,7 @@ extension MuxWorkspaceController {
 
   /// Attaches to `selector` (creating a workspace when nil) in a new window
   /// on the connection `createConnection` makes (a gateway route, or an
-  /// in-process service in tests). With `expectedLease`, takes it over from
-  /// its current holder; callers pass it only after the user confirmed.
+  /// in-process service in tests).
   static func open(
     _ selector: WorkspaceSelector?,
     configuration: Configuration,
@@ -99,8 +98,6 @@ extension MuxWorkspaceController {
     }
   }
 
-  /// Prepare the destination window first, then retire the source. A refused
-  /// lease/takeover keeps the previous window and its connection intact.
   static func replace(
     _ current: MuxWorkspaceController?,
     with selector: WorkspaceSelector,
@@ -155,7 +152,8 @@ extension MuxWorkspaceController {
   ) async throws -> WorkspaceListing {
     let connection = try await createConnection()
     do {
-      // An interactive chooser must return control if the service stops replying.
+      // An interactive chooser must return control if the service stops
+      // replying.
       let reply = try await connection.execute(
         .listWorkspaces,
         timeout: .seconds(5)

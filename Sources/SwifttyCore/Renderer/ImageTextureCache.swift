@@ -1,7 +1,7 @@
 import Metal
 import SwifttyEngine
 
-/// GPU textures for kitty graphics pixels (spec.graphics.md §13.2).
+/// GPU textures for kitty graphics pixels (docs/specs/graphics.md §13.2).
 ///
 /// Keyed by pixel-buffer identity: `KittyImagePixels` is immutable and a
 /// content change always produces a new buffer, so a texture is uploaded

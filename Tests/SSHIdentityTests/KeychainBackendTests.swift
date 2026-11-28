@@ -6,9 +6,9 @@ import Testing
 @testable import SSHIdentity
 
 /// The login-Keychain backend of a Mac app without a provisioning profile
-/// (spec.ssh-identity.md §10): device-only and Secure Enclave items only.
-/// Unsupported policies fail before any Keychain call, so nothing here
-/// touches the user's Keychain.
+/// (docs/specs/ssh-identity.md §10): device-only and Secure Enclave items
+/// only. Unsupported policies fail before any Keychain call, so nothing
+/// here touches the user's Keychain.
 @Suite
 struct KeychainBackendTests {
   @Test

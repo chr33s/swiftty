@@ -601,7 +601,8 @@ struct CommandAdmissionTests {
           await waitUntil { peer.inputs.withLock { $0.count == Int(request) } }
         )
         let record = try #require(peer.inputs.withLock { $0.last })
-        // Acknowledge the actual sequence to collect both baseline and fixed tasks.
+        // Acknowledge the actual sequence so the send completes even when its
+        // number is wrong.
         peer.acknowledgeInput(record.sequence)
         try await input.value
       }

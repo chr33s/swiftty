@@ -30,7 +30,6 @@ public final class SSHShellChannel: Sendable {
 
   init(channel: any Channel) { self.channel = channel }
 
-  /// Completes when the channel closes.
   public var closeFuture: EventLoopFuture<Void> { channel.closeFuture }
 
   /// Adds `bytes` of read credit; the parser calls this as it consumes

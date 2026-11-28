@@ -1,7 +1,7 @@
 import Foundation
 
 /// `SMXB/1`: little-endian binary encoding of exactly the `PaneFrame` and
-/// `FrameDelta` value models (spec.multiplexer.md §4, "Binary frame
+/// `FrameDelta` value models (docs/specs/swiftmux.md §4, "Binary frame
 /// codec"). One record is a 10-byte header and tagged sections in
 /// ascending tag order. The envelope is SwiftMux's frame identity or an
 /// opaque RST/1 header that `ScreenProtocol` parses.

@@ -92,7 +92,7 @@ struct PaneLauncherTests {
     let pidFile = directory.appendingPathComponent("pid")
     let executable = directory.appendingPathComponent("launcher")
     // Arguments are fixed except this UUID path; no shell input comes
-    // from a caller. Sleep is finite so the pre-fix regression cannot hang.
+    // from a caller. Sleep is finite so a regression cannot hang.
     let body =
       "#!/bin/sh\nprintf '%s' $$ > '\(pidFile.path)'\n"
       + (oversized

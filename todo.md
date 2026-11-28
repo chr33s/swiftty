@@ -44,7 +44,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   `Sources/AppleTransport/QUICRSTConnection.swift`. A candidate cause was fixed
   on 2026-11-20: an inbound stream that failed before `.ready` or was refused
   never returned its credit, leaving the server one stream short for good
-  ([spec.multiplexer.md §11](spec.multiplexer.md#follow-up-review-and-measurements--2026-11-20)).
+  ([docs/specs/swiftmux.md §11](docs/specs/swiftmux.md)).
   A leak cannot be confirmed as this run's cause without its log, so the item
   stays open until the failure is shown not to recur.
 - [ ] **Rejected QUIC stream:** investigate
@@ -69,7 +69,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   Capture native setup and parent-connection progress on recurrence without
   extending the deadline.
 - [ ] **Native suite under load:** in the full native run recorded in
-  [spec.multiplexer.md §11](spec.multiplexer.md#frames-deltas-and-live-selection--2026-11-19)
+  [docs/specs/swiftmux.md §11](docs/specs/swiftmux.md)
   (2026-11-19), two `AgentStartupTests` cases and one `ClipboardDropTests` case
   failed; each passed three of three runs alone. The failing case names and
   failure output were not recorded. Capture both on recurrence before treating
@@ -109,7 +109,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
 - [ ] Continue review of current source/app files. Geometry and physical-history
   reviews remain deferred under the recorded scope exclusions. Everything merged
   through 2026-11-21 (`70687e56`) has now had one pass; its fixes are recorded in
-  [spec.multiplexer.md §11](spec.multiplexer.md#follow-up-review--2026-11-21).
+  [docs/specs/swiftmux.md §11](docs/specs/swiftmux.md).
 - [ ] **Secure Enclave prompt and the connect deadline:** a Secure Enclave key
   that requires user presence signs on its connection's event loop, where the
   connect deadline is also scheduled. Since 2026-11-21 these connections use a
@@ -122,7 +122,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   Mac or account, transition an installed monolithic agent with a
   Developer ID-signed, notarized `SWIFTTY_DURABLE=1` package, reboot, and
   `swiftty --durable-sessions update` across two app versions, including a
-  rollback ([spec.durability.md](spec.durability.md)).
+  rollback ([docs/specs/durability.md](docs/specs/durability.md)).
   Fixture-agent qualification (adoption, update, maintenance, restart,
   uninstall) passes.
 
@@ -133,14 +133,14 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   publisher recovery, preview ownership and refresh-timeout tests do not establish
   those device behaviors.
 - [ ] Complete the remaining gates from
-  [the roaming release matrix](spec.roaming.md#24-release-validation-matrix) and
-  [the identity acceptance matrix](spec.ssh-identity.md): nearby discovery and
+  [the roaming release matrix](docs/specs/roaming.md) and
+  [the identity acceptance matrix](docs/specs/ssh-identity.md): nearby discovery and
   permission denial, camera/physical scanning, an orientation/layout matrix,
   full app UI and SSH bootstrap on tvOS and visionOS, physical devices, signing,
   and signed CloudKit/Keychain propagation. Preserve exact toolchain/platform
   evidence and distinguish disabled checks from executed tests.
 - [ ] **Copy throughput over high-latency links:** since 2026-11-21 one
-  copy chunk is in flight at a time (ping/pong fence, spec.roaming.md §7.5),
+  copy chunk is in flight at a time (ping/pong fence, docs/specs/roaming.md §7.5),
   which fixed typing over shaped QUIC: the echo arrives in 0.85 s and the input
   acknowledgement in 0.80 s, where they took 16–18 s and 1.3–2.2 s. A 2 MiB
   copy now takes 30 s instead of 17–18 s at 1 Mbit/s and 200 ms RTT, and one
@@ -151,7 +151,7 @@ None of these recurs on demand: on 2026-10-27 each was repeated 25–40 times wi
   connection whose handshake completes but whose first stream data
   Network.framework holds until the connection closes (host lifecycle log:
   streams 0 and 4 arrive only at close). The client now abandons such an
-  attempt after a short progress wait and retries at once (spec.roaming.md §9),
+  attempt after a short progress wait and retries at once (docs/specs/roaming.md §9),
   so the recovery p95 is 2.3–2.8 s against the 3 s target, down from 16.5 s.
   The stall itself is unexplained. Reproduce it outside the app (two bare
   NWConnectionGroups under `Scripts/quic-shaper.sh`) and report it to Apple if

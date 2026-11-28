@@ -1,5 +1,5 @@
 /// Package accessors for exporting the authoritative screen as an owned
-/// presentation (spec.roaming.md §A.4.2). Read-only; callers copy
+/// presentation (docs/specs/roaming.md §A.4.2). Read-only; callers copy
 /// what they need while the state is borrowed.
 extension TerminalState {
   /// Appends `cell`'s scalars (none for an empty cell); returns the count.

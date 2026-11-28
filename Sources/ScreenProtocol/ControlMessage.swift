@@ -91,11 +91,11 @@ public enum ControlMessage: Hashable, Sendable {
   case imageAlias(epoch: UInt64, key: UInt64, digest: String)
   /// With `kittyGraphics`: send these images once as `variant`, without
   /// changing the attachment's variant (a tap on an image while images
-  /// are off, spec.graphics.md §16.4).
+  /// are off, docs/specs/graphics.md §16.4).
   case imageLoad(epoch: UInt64, keys: [UInt64], variant: ImageVariant)
   /// With `kittyGraphics`: the client's cell size in device pixels
   /// changed after `Attach` (layout, rotation, font size). The host gives
-  /// the pane's PTY the new pixel size (spec.graphics.md §16.2).
+  /// the pane's PTY the new pixel size (docs/specs/graphics.md §16.2).
   case cellSize(epoch: UInt64, width: Int, height: Int)
   case error(RSTError)
 
@@ -701,7 +701,8 @@ public struct RSTFeatures: OptionSet, Hashable, Sendable {
   /// The host accepts `Viewport` and presents the requested history
   /// window to this attachment only; the host's own view never moves.
   public static let historyViewport = RSTFeatures(rawValue: 1 << 1)
-  /// Screens in the shared frame model, `SMXB/1` encodings 2 and 3 (§6, §7.2).
+  /// Screens in the shared frame model, `SMXB/1` encodings 2 and 3
+  /// (§6, §7.2).
   public static let paneFrames = RSTFeatures(rawValue: 1 << 2)
   /// Deltas against the last acknowledged screen; needs `paneFrames` (§7.4).
   public static let screenDeltas = RSTFeatures(rawValue: 1 << 3)
@@ -713,7 +714,7 @@ public struct RSTFeatures: OptionSet, Hashable, Sendable {
   /// mouse; other mouse input stays local.
   public static let mouseWheel = RSTFeatures(rawValue: 1 << 6)
   /// Kitty graphics: frames carry `images` sections and pixels arrive on
-  /// `KGIB/1` streams; needs `paneFrames` (spec.graphics.md §16).
+  /// `KGIB/1` streams; needs `paneFrames` (docs/specs/graphics.md §16).
   public static let kittyGraphics = RSTFeatures(rawValue: 1 << 7)
 
   /// What every host and client must list: screens are shared frames,

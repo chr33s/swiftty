@@ -4,8 +4,8 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 
 /// What the updater replaces and what it selects once the new gateway runs
-/// (spec.durability.md §5.2). Persisted owner-only between the two gateway
-/// processes; it is installation state, never session authority.
+/// (docs/specs/durability.md §5.2). Persisted owner-only between the two
+/// gateway processes; it is installation state, never session authority.
 package struct GatewayUpdatePlan: Codable, Sendable, Equatable {
   package enum State: String, Codable, Sendable {
     /// The candidate gateway is being installed; it finishes the update.
@@ -124,7 +124,7 @@ package protocol GatewayReplacement: Sendable {
   func install(_ build: String) async throws
 }
 
-/// The ordinary update (spec.durability.md §5.2) over the guardian's one
+/// The ordinary update (docs/specs/durability.md §5.2) over the guardian's one
 /// admission barrier. It spans two gateways: this one pauses, settles,
 /// checks compatibility under the barrier and hands over; the next one
 /// verifies itself and resumes, or restores the rollback gateway.

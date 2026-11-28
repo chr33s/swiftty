@@ -4,8 +4,9 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 
 /// A worker's ordered metadata subscription. This owns its connection/event
-/// consumer and never attaches, grants a writer, resizes, or creates a workspace.
-/// Summary availability is not terminal-frame or full-graph readiness.
+/// consumer and never attaches, grants a writer, resizes, or creates a
+/// workspace. Summary availability is not terminal-frame or full-graph
+/// readiness.
 package actor GatewayWorkspaceObservation {
   package let authority: GuardianAuthority
   package private(set) var summary: WorkspaceSummary?
@@ -65,7 +66,8 @@ package actor GatewayWorkspaceObservation {
   }
 
   /// One consumer. An empty list means the worker has no published workspace;
-  /// it never authorizes starting a shell. Failure invalidates the cached summary.
+  /// it never authorizes starting a shell. Failure invalidates the cached
+  /// summary.
   package func next(timeout: Duration? = nil) async throws -> WorkspaceSummary?
   {
     guard !closed else {

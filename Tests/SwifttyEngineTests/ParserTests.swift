@@ -569,7 +569,8 @@ struct ParserTests {
   func `malformed UTF 8 becomes replacement`() {
     var vt = VT()
     vt.feed(bytes: [0x41, 0xC3, 0x41, 0xFF, 0xE2, 0x82, 0x42, 0xED, 0xA0, 0x80])
-    // C3 41: truncated → U+FFFD, A; FF invalid; E2 82 42 truncated; ED A0 80 surrogate
+    // C3 41: truncated → U+FFFD, A; FF invalid; E2 82 42 truncated;
+    // ED A0 80 surrogate
     #expect(
       TestFixture(vt.lines[0])
         == TestFixture("A\u{FFFD}A\u{FFFD}\u{FFFD}B\u{FFFD}")
@@ -597,7 +598,8 @@ struct ParserTests {
     batched.feed(text)
     for b in Array(text.utf8) { single.feed(bytes: [b]) }
     #expect(TestFixture(batched.lines) == TestFixture(single.lines))
-    // U+D7FF is zero-width with nothing to join, so it is dropped (as in Ghostty).
+    // U+D7FF is zero-width with nothing to join, so it is dropped (as in
+    // Ghostty).
     #expect(
       TestFixture(
         batched.lines[0].unicodeScalars

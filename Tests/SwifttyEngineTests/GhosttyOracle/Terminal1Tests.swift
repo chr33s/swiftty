@@ -3,7 +3,8 @@ import TestSupport
 import Testing
 
 // Byte-level ports of Ghostty Terminal.zig, original tests before line 7739.
-// Page/refcount assertions, allocation injection, graphics, and pixel APIs are omitted.
+// Page/refcount assertions, allocation injection, graphics, and pixel APIs
+// are omitted.
 
 private enum Wide: Equatable { case narrow, wide, spacerTail, spacerHead }
 

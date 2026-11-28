@@ -2,9 +2,9 @@ import Foundation
 import SwiftMuxProtocol
 import SwiftMuxXPC
 
-// Saved layouts, worker side (spec.durability.md §12.2.3, §12.2.6, §12.2.7).
-// The worker never stores a record; it reports what one needs and builds a
-// reopened workspace with fresh processes.
+// Saved layouts, worker side (docs/specs/durability.md §12.2.3, §12.2.6,
+// §12.2.7). The worker never stores a record; it reports what one needs and
+// builds a reopened workspace with fresh processes.
 
 /// A saved-output snapshot held for paging; released after its last page,
 /// on a new snapshot, or after 10 idle seconds.

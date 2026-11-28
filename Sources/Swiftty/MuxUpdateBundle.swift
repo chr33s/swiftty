@@ -90,7 +90,7 @@ enum MuxUpdateBundle {
         )
       }
     }
-    // The durable helpers (spec.durability.md §9) the app installs and
+    // The durable helpers (docs/specs/durability.md §9) the app installs and
     // updates from: each a bundle with its own identifier and executable.
     for (bundle, executable) in helpers {
       let helper = try plist(

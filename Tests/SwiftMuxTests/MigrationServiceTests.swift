@@ -5,8 +5,8 @@ import SwiftMuxProtocol
 import SwifttyJS
 import Testing
 
-/// Worker-side freeze (spec.durability.md §6, §7.2; MR6): automation raised
-/// while frozen waits, then runs once after an abort.
+/// Worker-side freeze (docs/specs/durability.md §6, §7.2; MR6): automation
+/// raised while frozen waits, then runs once after an abort.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct MigrationServiceTests {
   @Test

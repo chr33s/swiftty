@@ -6,7 +6,7 @@ import SwifttyMobile
 import Testing
 import UIKit
 
-/// Kitty graphics in a live `TerminalUIView` (spec.graphics.md KG28):
+/// Kitty graphics in a live `TerminalUIView` (docs/specs/graphics.md KG28):
 /// memory warnings drop textures not on screen, and the animation clock
 /// follows Reduce Motion. Public API only, so the iPad run
 /// (`Scripts/test-ipad-frame-time.sh`) can link it from a Release build.

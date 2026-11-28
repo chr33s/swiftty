@@ -22,7 +22,8 @@ public enum GuardianPeerSigningPolicy {
     try requirement(using: SecurityCalls())
   }
 
-  /// Keeps OS failures and successful-but-missing values independently testable.
+  /// Keeps OS failures and successful-but-missing values independently
+  /// testable.
   struct SecurityCalls {
     var copySelf: (inout SecCode?) -> OSStatus = { SecCodeCopySelf([], &$0) }
     var validate: (SecCode) -> OSStatus = { SecCodeCheckValidity($0, [], nil) }

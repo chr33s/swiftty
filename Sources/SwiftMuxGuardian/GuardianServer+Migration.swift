@@ -3,8 +3,8 @@ import Dispatch
 import Foundation
 import SwiftMuxProtocol
 
-/// One planned replacement (spec.durability.md §7). The guardian owns its
-/// phase, deadlines and the release decision; the gateway and the workers
+/// One planned replacement (docs/specs/durability.md §7). The guardian owns
+/// its phase, deadlines and the release decision; the gateway and the workers
 /// only acknowledge transitions.
 final class Migration {
   let id = UUID()

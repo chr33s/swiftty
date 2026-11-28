@@ -653,8 +653,8 @@ final class MuxTabButton: NSView, NSTextFieldDelegate {
     }
   }
 
-  /// The second line a column used to show: the program (for a named
-  /// tab) and the pane count, now the row's tooltip (tests).
+  /// The row's tooltip: the program (for a named tab) and the pane count
+  /// (tests).
   var detailText: String { toolTip ?? "" }
 
   init() {

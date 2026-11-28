@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// spec.apple.md A02: shared owners follow the scenes' combined phase.
+/// docs/specs/apple.md A02: shared owners follow the scenes' combined phase.
 struct ScenePhasesTests {
   @Test
   func `one of two windows going to the background changes nothing`() {

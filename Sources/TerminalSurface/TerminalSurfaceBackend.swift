@@ -17,7 +17,7 @@ public enum SurfaceDisplay: Sendable {
 /// | Frame access | `display`, `currentFrame()` |
 /// | Invalidation | `onInvalidate`, coalesced until the next frame read |
 /// | Input submission | `submit(_:)` with semantic `SurfaceInput` |
-/// | Grid proposal | `proposeGrid(columns:rows:)`; the host's resize revision stays authoritative |
+/// | Grid proposal | `proposeGrid(columns:rows:)` |
 /// | Selection/copy | `selectedText(_:)` reads the displayed frame only |
 /// | Capabilities | `capabilities` |
 /// | Lifecycle | `lifecycle`, `onLifecycleChange` |

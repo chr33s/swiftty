@@ -81,7 +81,8 @@ extension TerminalView: @MainActor NSTextInputClient {
 
   public func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
-  /// The composition range in screen coordinates, where the candidate window goes.
+  /// The composition range in screen coordinates, where the candidate window
+  /// goes.
   public func firstRect(
     forCharacterRange range: NSRange,
     actualRange: NSRangePointer?

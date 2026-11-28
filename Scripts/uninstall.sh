@@ -1,6 +1,6 @@
 #!/bin/sh
 # Removes what Scripts/install.sh installed: Swiftty.app, the durable SwiftMux
-# helpers (guardian and gateway, spec.durability.md §9) and the swifttyd
+# helpers (guardian and gateway, docs/specs/durability.md §9) and the swifttyd
 # bootstrap helper. Removing the helpers ends every SwiftMux session, so it
 # asks first. When the gateway is unreachable (or the app is gone), the
 # helpers are unregistered directly, without the gateway's barrier.

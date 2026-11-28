@@ -33,13 +33,13 @@ public actor RoamingClient {
     case delta(FrameDelta, RSTFrameHeader)
   }
 
-  /// Copy failures (spec.roaming.md §7.5).
+  /// Copy failures (docs/specs/roaming.md §7.5).
   public struct CopyError: Error, Equatable, Sendable {
     public var code: RSTErrorCode
     public init(_ code: RSTErrorCode) { self.code = code }
   }
 
-  /// Layout action failures (spec.roaming.md §7.6).
+  /// Layout action failures (docs/specs/roaming.md §7.6).
   public struct LayoutError: Error, Equatable, Sendable {
     public var code: RSTErrorCode
     public init(_ code: RSTErrorCode) { self.code = code }
@@ -93,7 +93,7 @@ public actor RoamingClient {
   /// Recently installed shared-model frames: the bases a delta may name
   /// (at most 16, for 2 seconds; §7.4).
   private var frameBases: [(frame: PaneFrame, at: Instant)] = []
-  /// Kitty graphics pixels for this session (spec.graphics.md §16.4).
+  /// Kitty graphics pixels for this session (docs/specs/graphics.md §16.4).
   public nonisolated let images: RoamingImageCache
   /// The image variant this client's path wants; `setImageVariant`
   /// changes it.
@@ -806,7 +806,8 @@ public actor RoamingClient {
   }
 
   private func terminateThroughSSH(_ sessionID: SessionID) async {
-    // Cleanup has separate capacity so a stalled refresh cannot block termination.
+    // Cleanup has separate capacity so a stalled refresh cannot block
+    // termination.
     let bootstrapper = bootstrapper
     let timing = timing
     _ = try? await DeadlineOperation<Void>()
@@ -1325,7 +1326,7 @@ public actor RoamingClient {
     return screen
   }
 
-  // MARK: Kitty graphics (spec.graphics.md §16)
+  // MARK: Kitty graphics (docs/specs/graphics.md §16)
 
   /// Remembers the installed screen and asks again for images the host
   /// already delivered but this client no longer holds.
@@ -1411,7 +1412,7 @@ public actor RoamingClient {
     _ = sink?.install(presentation)
   }
 
-  /// Low Data Mode, cellular or a user setting (spec.graphics.md §16.4):
+  /// Low Data Mode, cellular or a user setting (docs/specs/graphics.md §16.4):
   /// later images come as `variant`; visible ones are fetched again.
   public func setImageVariant(_ variant: ImageVariant) {
     guard variant != imageVariant else { return }
@@ -1422,7 +1423,7 @@ public actor RoamingClient {
     // Unattached: the next `Attach` carries the variant.
     guard let epoch, agreedFeatures.contains(.kittyGraphics) else { return }
     // Only an upgrade asks again (back on Wi-Fi after reduced pixels);
-    // held pixels are never re-sent for a downgrade (KG28 iPhone run).
+    // held pixels are never re-sent for a downgrade (KG28).
     let section = installedImageFrame?.frame.images
     var keys = images.needingUpgrade(section, to: variant)
     // Images were off: the host pushed nothing, so ask for what is shown.
@@ -1437,7 +1438,7 @@ public actor RoamingClient {
     requestImages(keys)
   }
 
-  // MARK: Deltas (spec.roaming.md §7.4)
+  // MARK: Deltas (docs/specs/roaming.md §7.4)
 
   private func retainBase(_ frame: PaneFrame) {
     let now = timing.now()
@@ -1500,7 +1501,7 @@ public actor RoamingClient {
     publish()
   }
 
-  // MARK: Copy (spec.roaming.md §7.5)
+  // MARK: Copy (docs/specs/roaming.md §7.5)
 
   /// The newest installed screen in the shared frame model, from which a
   /// selection takes its addresses and row versions.
@@ -1864,7 +1865,8 @@ extension RoamingTarget {
   }
 }
 
-/// Image requests and their reasons (spec.graphics.md KG28): digests only.
+/// Image requests and their reasons (docs/specs/graphics.md KG28): digests
+/// only.
 private let imageLog = Logger(
   subsystem: "dev.chr33s.swiftty.client",
   category: "images"

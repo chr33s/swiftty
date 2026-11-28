@@ -192,7 +192,7 @@ public struct ProgramStatusJournal: Sendable, Equatable {
   public let snapshot: ProgramStatusSnapshot
 }
 
-// MARK: Checkpoint (spec.durability.md §6)
+// MARK: Checkpoint (docs/specs/durability.md §6)
 
 extension ProgramStatusStore {
   /// Records, bounds and revision. The journal must have been taken: an

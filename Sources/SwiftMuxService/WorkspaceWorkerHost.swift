@@ -20,7 +20,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
   private let launcherPath: String
   private let peerRequirement: String?
   private let limits: MuxLimits
-  /// `config.js` and its editor files (spec.javascript.md §1); nil runs
+  /// `config.js` and its editor files (docs/specs/javascript.md §1); nil runs
   /// the workspace without automation.
   private let javaScriptDirectory: URL?
   private let preferredShell: PreferredShellSource
@@ -32,7 +32,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
   private var failure: MuxError?
   private var binding: Binding?
   private var transition: (@Sendable (MuxError?) -> Void)?
-  /// Planned replacement (spec.durability.md §7).
+  /// Planned replacement (docs/specs/durability.md §7).
   private let candidate: UUID?
   private let onRetired: @Sendable () -> Void
   private var importBytes = Data()
@@ -261,7 +261,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     }
   }
 
-  // MARK: Planned replacement (spec.durability.md §7.2)
+  // MARK: Planned replacement (docs/specs/durability.md §7.2)
 
   private func migration(_ event: GuardianWorkerConnection.MigrationEvent) {
     guard failure == nil, let broker else { return }

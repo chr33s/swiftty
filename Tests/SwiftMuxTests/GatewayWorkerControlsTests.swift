@@ -8,7 +8,7 @@ import Testing
 
 /// `GatewayWorkerControls`: cached clients follow the workspace's current
 /// worker, and the merged inbox pages every worker's items exactly once
-/// (spec.inbox.md §3.7).
+/// (docs/specs/attention.md §3.7).
 @Suite(.timeLimit(.minutes(1)))
 struct GatewayWorkerControlsTests {
   // MARK: Merged paging

@@ -132,7 +132,8 @@ package final class GatewayRoamingWorkspaces: RoamingWorkspaces {
         role: .controller,
         frontend: .native,
         transport: .remote,
-        // Roaming clients may draw kitty graphics (spec.graphics.md §16).
+        // Roaming clients may draw kitty graphics
+        // (docs/specs/graphics.md §16).
         capabilities: ClientCapabilities.supported.union(.images)
       )
     }

@@ -90,7 +90,7 @@ struct MuxInboxRefreshTests {
     )
     #expect(controller.holdsLease)
     if notices.isEmpty {
-      // Retire the old unbounded query without leaving its caller running.
+      // Retire an unbounded query without leaving its caller running.
       await controller.detach()
       controller.close()
       return
@@ -260,7 +260,7 @@ struct MuxInboxRefreshTests {
       completed,
       "silent metadata query must retire within the interactive wait budget"
     )
-    // Retire the unbounded old implementation without leaving a live query.
+    // Retire an unbounded implementation without leaving a live query.
     if !completed { query.cancel() }
     switch await query.result {
     case let .success(list):

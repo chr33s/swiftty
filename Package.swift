@@ -16,7 +16,7 @@ let package = Package(
   // Source language of the String Catalogs in the UI targets.
   defaultLocalization: "en",
   // Deployment minimums for every included Apple product profile
-  // (spec.roaming.md §2.1). Declarations are not proof of compatibility:
+  // (docs/specs/roaming.md §2.1). Declarations are not proof of compatibility:
   // the watch companion links CompanionModel and MuxNavigation, and
   // SwifttyCore is not built for watchOS.
   platforms: [
@@ -147,7 +147,7 @@ let package = Package(
       // BrandIcons: developer-icons logos (MIT), Scripts/fetch-brand-icons.sh.
       resources: [.process("Localizable.xcstrings"), .copy("BrandIcons")]
     ),
-    // SwiftMux (spec.multiplexer.md): shared messages, engine bridge,
+    // SwiftMux (docs/specs/swiftmux.md): shared messages, engine bridge,
     // service, PTY launcher, client connection and frontends.
     // Foundation only: every platform that shows attention links it.
     .target(name: "SwiftMuxProtocol", dependencies: ["Checksum"]),
@@ -158,7 +158,7 @@ let package = Package(
       name: "SwiftMuxGuardian",
       dependencies: ["TerminalProcess", "SwiftMuxProtocol", "SwiftMuxXPC"]
     ),
-    // OSC 7501 attention reducer (spec.inbox.md §3): pure, no I/O.
+    // OSC 7501 attention reducer (docs/specs/attention.md §3): pure, no I/O.
     .target(name: "MuxAttention", dependencies: ["SwiftMuxProtocol"]),
     // Frame export needs only the engine; import needs the renderer.
     .target(
@@ -195,7 +195,7 @@ let package = Package(
         "SwiftMuxGatewayRoaming", "TerminalHost",
       ]
     ),
-    // The durable gateway's roaming host (spec.durability.md §2): RST/1
+    // The durable gateway's roaming host (docs/specs/durability.md §2): RST/1
     // sessions on guardian-supervised workers.
     .target(
       name: "SwiftMuxGatewayRoaming",
@@ -230,7 +230,7 @@ let package = Package(
     // Program icons by title and foreground program: the Mac app's tabs and
     // pane headers, and the iPhone and iPad terminal header.
     .target(name: "ProgramIcons"),
-    // Deep links (spec.inbox.md §4): typed destinations, the
+    // Deep links (docs/specs/attention.md §4): typed destinations, the
     // opaque locator, URL validation and the navigation state machine.
     // Foundation only, so the watch companion can link it.
     .target(
@@ -299,7 +299,7 @@ let package = Package(
       swiftSettings: core
     ),
 
-    // MARK: Roaming SSH product (spec.roaming.md §11)
+    // MARK: Roaming SSH product (docs/specs/roaming.md §11)
 
     // IDs, policies, lifecycle, input ledger, transfer manifests.
     // Foundation only; no terminal, network or UI code.
@@ -326,7 +326,7 @@ let package = Package(
         ), .product(name: "Crypto", package: "swift-crypto"),
       ]
     ),
-    // SSH identities (spec.ssh-identity.md): metadata, Keychain storage,
+    // SSH identities (docs/specs/ssh-identity.md): metadata, Keychain storage,
     // read-only resolution and bounded OpenSSH key import. Client-only:
     // never linked by the engine, SwiftMux, swifttyd or the watch.
     .target(
@@ -409,7 +409,7 @@ let package = Package(
     .target(name: "CompanionModel"),
     // Pairing-code descriptor and Bonjour discovery contract shared by the
     // native Mac exporter and the direct-client importer
-    // (spec.connection-setup.md). Foundation only: no UI, credentials,
+    // (docs/specs/roaming.md). Foundation only: no UI, credentials,
     // PTYs or network I/O.
     .target(name: "HostConnection"),
     // Saved hosts, SSH identities, CloudKit metadata sync and transfer

@@ -1,5 +1,5 @@
-/// A selection in a remote host's addresses (spec.roaming.md §7.5;
-/// spec.multiplexer.md §4, "Live selection across pages"), which outlives
+/// A selection in a remote host's addresses (docs/specs/roaming.md §7.5;
+/// docs/specs/swiftmux.md §4, "Live selection across pages"), which outlives
 /// the frames it was drawn on. Frames describe their rows with keys
 /// `[generation, alternate, row, version, screen]`; this type carries a
 /// selection from one frame to the next and places it on each, for

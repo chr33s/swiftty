@@ -7,7 +7,7 @@ import Glibc
 #endif
 
 /// The SSH connection details a Mac shows as a pairing code
-/// (spec.connection-setup.md §4): where to reach its SSH server, which
+/// (docs/specs/roaming.md §15.2): where to reach its SSH server, which
 /// account to sign in as, and the SHA-256 fingerprints of the SSH host
 /// public keys that server presents.
 ///

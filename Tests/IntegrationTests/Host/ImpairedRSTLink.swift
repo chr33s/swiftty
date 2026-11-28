@@ -10,9 +10,9 @@ import Synchronization
 import Testing
 
 // An impaired RST/1 path between a real host registry and a real
-// `RoamingClient` (spec.roaming.md §7, A3/A20/A22). RST/1 runs over QUIC:
-// one reliable control stream and one snapshot stream per screen, so the
-// impairments a client and host can observe at this layer are
+// `RoamingClient` (docs/specs/roaming.md §7, A3/A20/A22). RST/1 runs over
+// QUIC: one reliable control stream and one snapshot stream per screen, so
+// the impairments a client and host can observe at this layer are
 //
 // - snapshot streams that complete late (reordering screens across
 //   streams), are reset by the transport (nothing delivered), or are

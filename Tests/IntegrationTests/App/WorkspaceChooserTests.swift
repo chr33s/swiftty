@@ -91,7 +91,7 @@ private struct ScriptedConnector: AttentionServiceConnector {
 }
 
 extension MainActorIntegrationTests {
-  /// spec.connection-setup.md T9–T11: listing and cancelling create
+  /// docs/specs/roaming.md T9–T11: listing and cancelling create
   /// nothing; selection resumes by identity; takeover is confirmed for
   /// the observed generation and races refresh instead of retrying.
   @MainActor

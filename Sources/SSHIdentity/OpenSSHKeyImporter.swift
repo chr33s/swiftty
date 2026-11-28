@@ -3,7 +3,7 @@ import CryptoExtras
 import Foundation
 import SSHClient
 
-/// Why an imported private key was refused (spec.ssh-identity.md §6.2).
+/// Why an imported private key was refused (docs/specs/ssh-identity.md §6.2).
 /// Messages name the problem only; they never echo file contents.
 public enum OpenSSHImportError: Error, Hashable, Sendable {
   case inputTooLarge

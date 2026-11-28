@@ -36,9 +36,9 @@ package struct SavedLayoutInventory: Sendable {
   }
 }
 
-/// The gateway's saved-layout store (spec.durability.md §12.2). It is never
-/// on the PTY I/O, command-admission or migration path: failures here change
-/// only what is saved.
+/// The gateway's saved-layout store (docs/specs/durability.md §12.2). It is
+/// never on the PTY I/O, command-admission or migration path: failures here
+/// change only what is saved.
 package actor SavedLayoutService {
   package struct Timing: Sendable {
     /// Exit-caused changes wait this long (§12.2.5).

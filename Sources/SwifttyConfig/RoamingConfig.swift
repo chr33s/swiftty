@@ -2,7 +2,7 @@ import Foundation
 
 /// The `roaming` section: where the durable SwiftMux gateway listens for
 /// remote (RST/1) clients and what it advertises in grants
-/// (spec.roaming.md §4). Its presence enables roaming; the gateway and
+/// (docs/specs/roaming.md §4). Its presence enables roaming; the gateway and
 /// `swifttyd` read it at launch. Keys, certificates and pairing state never
 /// live here: they stay in the owner-only state directory and the keychain.
 public struct RoamingConfig: Codable, Equatable, Hashable, Sendable {

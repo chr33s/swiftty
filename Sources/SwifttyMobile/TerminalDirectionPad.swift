@@ -4,7 +4,7 @@ import UIKit
 /// One circular control for the four arrow keys. It rests at the size of
 /// the other accessory keys and enlarges its artwork only while a slide
 /// holds a direction; its frame, transform and hit region never change
-/// (spec.keyboard.md §3, §4 and §6).
+/// (docs/specs/apple.md §K.3, §K.4 and §K.6).
 @MainActor
 final class TerminalDirectionPad: UIControl {
   /// Returns whether the terminal admitted an activation; a refused

@@ -352,7 +352,8 @@ extension SessionDriver {
           candidates: output.split(separator: 10).map(Array.init)
         )
     } catch {
-      // A failed provider offers no candidates and never changes command status.
+      // A failed provider offers no candidates and never changes command
+      // status.
       return nil
     }
   }

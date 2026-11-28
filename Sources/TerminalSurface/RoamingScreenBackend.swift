@@ -95,13 +95,8 @@ public final class RoamingScreenBackend: TerminalSurfaceBackend {
   private let inputPump: OrderedInputPump
   private let state = Mutex(State())
 
-  /// - Parameters:
-  ///   - bootstrapper: Supplies authenticated bootstrap grants for the host.
-  ///   - connector: Opens the transport used to attach to the roaming session.
-  ///   - sink: Also receives every installed frame, for example a
-  ///     presentation-mode `TerminalSession` the view renders.
-  ///   - configuration: Client limits and connection settings.
-  ///   - timing: Clock and sleep operations used by the client.
+  /// `sink` also receives every installed frame, for example a
+  /// presentation-mode `TerminalSession` the view renders.
   public init(
     bootstrapper: any RemoteBootstrapper,
     connector: any RSTConnector,
@@ -127,7 +122,8 @@ public final class RoamingScreenBackend: TerminalSurfaceBackend {
   /// Binds the presentation session's synchronous, ordered callback to this
   /// attachment. The pump retains this client's identity without owning its
   /// lifetime: queued input cannot follow a retry, and a retained display
-  /// callback cannot form a client → sink → display → pump → client cycle.
+  /// callback cannot form a client → sink → display → pump → client
+  /// cycle.
   package func bindInput(to display: TerminalSession) {
     display.semanticInputHandler = { [inputPump] input in
       if let input = SurfaceInput(input) { inputPump.enqueue(input) }
@@ -241,7 +237,7 @@ public final class RoamingScreenBackend: TerminalSurfaceBackend {
   }
 
   /// The newest screen in the shared frame model, whose row identities a
-  /// live selection records (spec.roaming.md §7.5). Nil from a host
+  /// live selection records (docs/specs/roaming.md §7.5). Nil from a host
   /// without `paneFrames`.
   public func currentPaneFrame() async -> PaneFrame? {
     await client.currentPaneFrame

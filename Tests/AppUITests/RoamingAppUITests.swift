@@ -50,10 +50,10 @@ final class RoamingAppUITests: XCTestCase {
 
   // MARK: Tests
 
-  /// Add host → unknown-key prompt with the server's fingerprint → Trust →
-  /// password → connected → run a command → (iOS) background/foreground
-  /// reconnects to the same shell → SFTP lists ~/files → Detach → reopen
-  /// resumes the same shell → Close.
+  /// Add host → unknown-key prompt with the server's fingerprint → Trust
+  /// → password → connected → run a command → (iOS)
+  /// background/foreground reconnects to the same shell → SFTP lists
+  /// ~/files → Detach → reopen resumes the same shell → Close.
   func testTrustSignInRunCommandRoamSFTPAndDetach() throws {
     addHost(nickname: "UI Box")
     openHost("UI Box")

@@ -7,7 +7,8 @@ import Musl
 #endif
 import Foundation
 
-/// A separate bounded JSON-lines store. Whole source submissions are history entries.
+/// A separate bounded JSON-lines store. Whole source submissions are history
+/// entries.
 final class HistoryStore {
   private let path: [UInt8]?
   private(set) var entries: [[UInt8]] = []

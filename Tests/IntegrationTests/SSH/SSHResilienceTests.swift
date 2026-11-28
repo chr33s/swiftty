@@ -7,8 +7,8 @@ import Testing
 
 @testable import SSHClient
 
-/// spec.ssh-identity.md §13 (ECDSA authentication) and spec.roaming.md
-/// §9.1 (keepalive, IPv4-only transport, health checks).
+/// docs/specs/ssh-identity.md §13 (ECDSA authentication) and
+/// docs/specs/roaming.md §9.1 (keepalive, IPv4-only transport, health checks).
 @Suite(.timeLimit(.minutes(1)))
 struct SSHResilienceTests {
   @Test(arguments: [

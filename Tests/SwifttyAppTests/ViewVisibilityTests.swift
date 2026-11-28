@@ -302,7 +302,8 @@ struct ViewVisibilityTests {
     layer.add(opacity, forKey: "terminalPulse")
     view.session.feed(Array("pending".utf8))
     try await Task.sleep(for: .milliseconds(50))
-    // An inactive animation must not leave a retry that can wake the shader later.
+    // An inactive animation must not leave a retry that can wake the shader
+    // later.
     presented.opacity = 0.5
     try await Task.sleep(for: .milliseconds(50))
     #expect(view.isPaused && view.enableSetNeedsDisplay)
@@ -310,7 +311,8 @@ struct ViewVisibilityTests {
 }
 
 /// Supply visibility without ordering test windows onto the user's desktop.
-/// Actual drawable presentation and callback counts are checked by the native probe.
+/// Actual drawable presentation and callback counts are checked by the
+/// native probe.
 @MainActor
 private final class VisibilityWindow: NSWindow {
   override var isVisible: Bool { true }
@@ -318,7 +320,8 @@ private final class VisibilityWindow: NSWindow {
   override var occlusionState: NSWindow.OcclusionState { [.visible] }
 }
 
-/// Supplies presentation opacity independently of model alpha, without a compositor.
+/// Supplies presentation opacity independently of model alpha, without a
+/// compositor.
 private final class PresentationLayer: CAMetalLayer, @unchecked Sendable {
   var renderedLayer: PresentationLayer?
 

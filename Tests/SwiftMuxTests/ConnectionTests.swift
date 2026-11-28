@@ -551,8 +551,8 @@ struct ConnectionTests {
     let path = NSTemporaryDirectory() + "paste-\(UUID().uuidString)"
     defer { try? FileManager.default.removeItem(atPath: path) }
     try await c.send(.text("cat > '\(path)'\r"), to: pane)
-    // Redirection proves the shell has processed the command. Share the
-    // original 300ms setup + 10s observation budget with the output wait.
+    // Redirection proves the shell has processed the command. The output
+    // wait below shares this deadline.
     let deadline = ContinuousClock.now + .milliseconds(10300)
     while !FileManager.default.fileExists(atPath: path),
       ContinuousClock.now < deadline

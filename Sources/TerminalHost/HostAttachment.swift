@@ -66,9 +66,9 @@ final class HostAttachment: @unchecked Sendable {
   )
   /// The client's cell size in device pixels (`Attach`), sent with geometry.
   let cellPixels = Mutex<(width: Int, height: Int)?>(nil)
-  /// Kitty graphics state (spec.graphics.md §16.3), on the session queue:
-  /// keys delivered or aliased to this attachment with their digests, the
-  /// images the latest frame referenced, and the work queued and running.
+  /// Kitty graphics state (docs/specs/graphics.md §16.3), on the session
+  /// queue: keys delivered or aliased to this attachment with their digests,
+  /// the images the latest frame referenced, and the work queued and running.
   var imagesDelivered: [UInt64: String] = [:]
   var digestsDelivered: Set<String> = []
   var frameImages: [UInt64: FrameImage] = [:]
@@ -84,7 +84,7 @@ final class HostAttachment: @unchecked Sendable {
   var imageTokens: Double = 8
   var imageTokensAt = ContinuousClock.now
   var imageRetryScheduled = false
-  /// Additions both sides listed (spec.roaming.md §5.3).
+  /// Additions both sides listed (docs/specs/roaming.md §5.3).
   var features: RSTFeatures = []
   /// Baselines of submitted frames by screen revision, until acknowledged.
   var submittedBaselines: [UInt64: FrameBaseline] = [:]
@@ -97,7 +97,7 @@ final class HostAttachment: @unchecked Sendable {
   var lastFullScreenRevision: UInt64 = 0
   var copyInFlight = false
   /// The next copy chunk, held while a screen awaits acknowledgement
-  /// (spec.roaming.md §7.5), and the token that matches its cap timer.
+  /// (docs/specs/roaming.md §7.5), and the token that matches its cap timer.
   var heldCopyChunk: (@Sendable () -> Void)?
   var heldCopyToken: UInt64 = 0
   /// The ping sent after the last copy chunk, and the next chunk, sent
@@ -122,7 +122,6 @@ final class HostAttachment: @unchecked Sendable {
 
   func send(_ message: ControlMessage) { sender.send(message) }
 
-  /// Runs `body` once this attachment's queued control records are sent.
   func whenControlIdle(_ body: @escaping @Sendable () -> Void) {
     sender.whenIdle(body)
   }
@@ -132,7 +131,6 @@ final class HostAttachment: @unchecked Sendable {
     sender.closeAfterFlush()
   }
 
-  /// Sends a typed error, then closes.
   func fail(_ code: RSTErrorCode, sequence: UInt64? = nil) {
     phase.withLock { $0 = .closed }
     sender.send(.error(.init(code, sequence: sequence)))

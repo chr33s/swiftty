@@ -6,8 +6,9 @@ import Glibc
 import Musl
 #endif
 
-/// The only successful return from exec is a new process image with the same PID.
-/// Failed lookup/replacement is ordinary command status; the caller can continue.
+/// The only successful return from exec is a new process image with the same
+/// PID. Failed lookup/replacement is ordinary command status; the caller can
+/// continue.
 struct ExecReplacement {
   func run(arguments: [[UInt8]], state: ShellState) -> Int32 {
     guard let name = arguments.first else {

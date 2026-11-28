@@ -3,7 +3,8 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Owns one frontend attachment across workspace-worker connections. Presenters
-/// must tag event/input tasks with Selection.id and discard work after it changes.
+/// must tag event/input tasks with Selection.id and discard work after it
+/// changes.
 /// This owner never replays input or implicitly takes over another controller.
 public actor MuxGatewaySession {
   public struct Selection: Sendable {
@@ -50,7 +51,8 @@ public actor MuxGatewaySession {
     )
   }
 
-  /// Reattach a lost selection once, through fresh caller-owned gateway control.
+  /// Reattach a lost selection once, through fresh caller-owned gateway
+  /// control.
   /// A live transport (including one that lost its lease) cannot use this path.
   /// The selection identity fences a recovery racing a later workspace switch.
   public func reconnect(
@@ -170,7 +172,8 @@ public actor MuxGatewaySession {
 
   public func isCurrent(_ id: UUID) -> Bool { !closed && selection?.id == id }
 
-  /// Closes only this frontend's transports, never workspaces or shared control.
+  /// Closes only this frontend's transports, never workspaces or shared
+  /// control.
   public func close() async {
     closed = true
     let pending = pending

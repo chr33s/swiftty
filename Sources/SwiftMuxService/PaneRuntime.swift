@@ -251,7 +251,7 @@ final class PaneRuntime: @unchecked Sendable {
     state.keyboardProtocolEnabled = false
     state.clipboardWritesAdvertised = false
     // Kitty graphics: programs run on this Mac and may name their own
-    // files; every client can present the result (spec.graphics.md §12).
+    // files; every client can present the result (docs/specs/graphics.md §12).
     state.kittyGraphicsEnabled = true
     state.kittyGraphicsMedia = .all
     state.imageStorageLimit = limits.imageBytesPerScreen
@@ -361,7 +361,7 @@ final class PaneRuntime: @unchecked Sendable {
 
   deinit { scrollbackMaintenance?.cancel() }
 
-  // MARK: Planned replacement (spec.durability.md §6)
+  // MARK: Planned replacement (docs/specs/durability.md §6)
 
   /// The pane's terminal at the cut: engine, parser and the counters that
   /// keep frame and epoch identities continuous.
@@ -636,8 +636,8 @@ final class PaneRuntime: @unchecked Sendable {
     return Int(ms)
   }
 
-  /// The kitty animation clock (spec.graphics.md §11): one pending tick on
-  /// the pane queue while running animations are placed; each frame change
+  /// The kitty animation clock (docs/specs/graphics.md §11): one pending tick
+  /// on the pane queue while running animations are placed; each frame change
   /// exports a new frame, whose new pixel key clients fetch.
   private func scheduleImageAnimation() {
     guard !imageAnimationScheduled, state.hasKittyImages else { return }
@@ -1178,11 +1178,11 @@ final class PaneRuntime: @unchecked Sendable {
     outstandingInput.withLock { $0 = max(0, $0 + delta) }
   }
 
-  /// Reserve one operation and its estimated bytes before scheduling work.
-  /// The operation slot survives PTY writes until its admission response.
   /// Every admitted input operation has its guardian admission result.
   var inputSettled: Bool { inputOperations.withLock { $0 == 0 } }
 
+  /// Reserve one operation and its estimated bytes before scheduling work.
+  /// The operation slot survives PTY writes until its admission response.
   func reserve(_ bytes: Int) -> Bool {
     inputOperations.withLock { count in
       guard count < Self.inputOperationLimit, reserveAdditionalBytes(bytes)
@@ -1213,8 +1213,8 @@ final class PaneRuntime: @unchecked Sendable {
 
   // MARK: Geometry, history and search
 
-  /// Commit engine geometry only after the ordered process resize succeeds. Returns the
-  /// geometry generation frames carry once this request is applied.
+  /// Commit engine geometry only after the ordered process resize succeeds.
+  /// Returns the geometry generation frames carry once this request is applied.
   @discardableResult
   func resize(
     columns: Int,
@@ -1624,8 +1624,7 @@ final class PaneRuntime: @unchecked Sendable {
     }
   }
 
-  /// Frontend theme: default colours and scheme, as a theme change does.
-  /// Text of a client-local selection (spec.multiplexer.md §4, "Live
+  /// Text of a client-local selection (docs/specs/swiftmux.md §4, "Live
   /// selection across pages"). Fails rather than copying text the client
   /// did not see: a changed generation or evicted row is
   /// `historyUnavailable`, a changed screen row `selectionChanged`.
@@ -1644,6 +1643,7 @@ final class PaneRuntime: @unchecked Sendable {
     }
   }
 
+  /// Frontend theme: default colours and scheme, as a theme change does.
   func setTheme(_ theme: MuxTheme) {
     queue.async { [self] in
       afterGeometrySetting(.theme) { [self] in
@@ -2024,7 +2024,7 @@ final class PaneRuntime: @unchecked Sendable {
     if delta != 0 { state.scrollViewport(by: delta) }
   }
 
-  /// The newest main-screen rows for a saved layout (spec.durability.md
+  /// The newest main-screen rows for a saved layout (docs/specs/durability.md
   /// §12.2.5, C1), or nil when unchanged since `revision`. Refused while the
   /// alternate screen is shown. The controller's viewport and search are
   /// restored before returning; nothing reaches the PTY.

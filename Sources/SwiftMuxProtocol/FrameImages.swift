@@ -1,6 +1,6 @@
 import Foundation
 
-/// Kitty graphics in a pane frame (spec.graphics.md §14.3): resolved
+/// Kitty graphics in a pane frame (docs/specs/graphics.md §14.3): resolved
 /// placements in frame rows plus references to the pixels they draw.
 /// Pixels never travel inside frames; clients fetch them by key
 /// (`MuxCommand.requestImages`, `MuxEvent.imageData`).
@@ -18,8 +18,8 @@ public struct FrameImages: Codable, Sendable, Equatable {
   public var images: [FrameImage]
   public var placements: [FramePlacement]
   /// The other frames of visible animations (Phase 5 frame sets,
-  /// spec.graphics.md §16.4): clients fetch or receive them ahead, so the
-  /// host's frame changes never wait on pixels. At most `maxImages`.
+  /// docs/specs/graphics.md §16.4): clients fetch or receive them ahead, so
+  /// the host's frame changes never wait on pixels. At most `maxImages`.
   public var prefetch: [FrameImage]
 
   public init(

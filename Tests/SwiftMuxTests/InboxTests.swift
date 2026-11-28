@@ -5,8 +5,8 @@ import SwiftMuxProtocol
 @testable import SwiftMuxService
 import Testing
 
-/// The OSC 7501 attention inbox through the service (spec.inbox.md §3;
-/// acceptance 12, 14, 15, 18, 21).
+/// The OSC 7501 attention inbox through the service
+/// (docs/specs/attention.md §3; acceptance 12, 14, 15, 18, 21).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct InboxTests {
   /// One OSC 7501 report for `printf` (BEL-terminated).
@@ -419,7 +419,8 @@ struct InboxTests {
       let pane = try #require(ws.panes.first).id
       _ = try await subscriber.execute(.subscribeInbox(true))
       // Valid per-record text sizes, but one batch exceeds the server wire
-      // limit. Inject a single reduction turn so PTY read timing cannot split it.
+      // limit. Inject a single reduction turn so PTY read timing cannot split
+      // it.
       let changes: [StatusChange] = (0 ..< 40)
         .map {
           .report(

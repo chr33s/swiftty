@@ -6,7 +6,7 @@ import Security
 import SwiftMuxProtocol
 import Synchronization
 
-// Sealed record files (spec.durability.md §12.2.4).
+// Sealed record files (docs/specs/durability.md §12.2.4).
 
 /// One plaintext section of a sealed record.
 package struct SavedLayoutSection: Sendable, Equatable {
@@ -394,7 +394,8 @@ package final class MemoryKeyStore: SavedLayoutKeyStore {
 
 /// `<root>/saved/workspaces/<workspace>.<generation>.smxs`, the quarantine
 /// and `<root>/saved-policy.json`. Not thread-safe: one owner serializes it.
-/// Sendable: immutable paths; file operations are serialized by the owning actor.
+/// Sendable: immutable paths; file operations are serialized by the owning
+/// actor.
 package final class SavedLayoutFiles: @unchecked Sendable {
   package let root: URL
   package var saved: URL { root.appendingPathComponent("saved") }

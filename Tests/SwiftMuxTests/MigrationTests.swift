@@ -9,8 +9,8 @@ import SwiftMuxXPC
 import Synchronization
 import Testing
 
-/// Planned replacement (spec.durability.md §7, MR1 and MR3–MR8): a real
-/// guardian, an old and a candidate worker host and a gateway runtime.
+/// Planned replacement (docs/specs/durability.md §7, MR1 and MR3–MR8): a
+/// real guardian, an old and a candidate worker host and a gateway runtime.
 /// MR2 (engine equivalence at any cut) is `CheckpointTests`.
 @Suite(.serialized, .timeLimit(.minutes(3)))
 struct MigrationTests {
@@ -54,7 +54,6 @@ struct MigrationTests {
     }
 
     var old: WorkspaceWorkerHost { lock.withLock { hosts[0] } }
-    /// The most recently admitted candidate host.
     var latestCandidate: WorkspaceWorkerHost? {
       lock.withLock { hosts.count > 1 ? hosts.last : nil }
     }

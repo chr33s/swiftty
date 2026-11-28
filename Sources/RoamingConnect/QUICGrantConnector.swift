@@ -5,8 +5,9 @@ import ScreenProtocol
 
 /// Connects to the endpoint in an SSH-delivered grant over QUIC, trusting
 /// only the exact certificate the grant carries and, when present, its
-/// SPKI pin (spec §5.2; spec.inbox.md §1.8). A mismatch fails the TLS
-/// handshake, so the caller's `Attach` (carrying the token) is never sent.
+/// SPKI pin (spec §5.2; docs/specs/attention.md §1.8). A mismatch fails the
+/// TLS handshake, so the caller's `Attach` (carrying the token) is never
+/// sent.
 ///
 /// With `fallbackHost` (the host SSH reached), that host is raced against
 /// the advertised one after a short head start: an advertised LAN address

@@ -20,7 +20,7 @@ public struct AttentionSummaryPolicy: Sendable, Equatable, Codable {
   )
 }
 
-/// Redacted attention metadata for watchOS (spec.inbox.md §4,
+/// Redacted attention metadata for watchOS (docs/specs/attention.md §4,
 /// scenario 20): a category, optional app name, inbox counts and a time.
 /// No title, no message unless the policy allows it, no IDs beyond the
 /// opaque handoff locator, never terminal output.
@@ -87,7 +87,6 @@ public struct AttentionSummary: Sendable, Equatable, Codable {
     .format(now)
   }
 
-  /// A one-line, non-secret label: never the program title or message.
   public var categoryLabel: LocalizedStringResource {
     AttentionPresentation.categoryLabel(category)
   }

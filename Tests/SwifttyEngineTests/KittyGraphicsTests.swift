@@ -1,7 +1,7 @@
 // Kitty graphics protocol tests, ported from Ghostty's
 // `src/terminal/kitty/graphics_command.zig`, `graphics_exec.zig`,
 // `graphics_storage.zig`, `graphics_unicode.zig` and `render.zig` tests
-// at 167acf0c, plus Swiftty's deviations (spec.graphics.md §19).
+// at 167acf0c, plus Swiftty's deviations (docs/specs/graphics.md §19).
 import Foundation
 import Testing
 
@@ -1190,7 +1190,6 @@ struct KittyGraphicsCheckpointTests {
   }
 }
 
-/// Regressions found reviewing the kitty graphics change.
 struct KittyGraphicsReviewTests {
   private func placeholder(row: Int, column: Int) -> String {
     let d = KittyGraphics.diacritics

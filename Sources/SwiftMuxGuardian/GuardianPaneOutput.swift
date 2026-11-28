@@ -4,7 +4,8 @@ import SwiftMuxProtocol
 
 /// Worker-side ordered output consumption. Owns transport records, never a
 /// PTY, parser, writer or terminal snapshot. Parsing may stop inside a record
-/// while a query reply awaits admission; acknowledge only fully applied records.
+/// while a query reply awaits admission; acknowledge only fully applied
+/// records.
 /// Sendable: records and sequences are touched only on `queue`.
 package final class GuardianPaneOutput: @unchecked Sendable {
   private struct Record {

@@ -4,7 +4,7 @@ import SSHClient
 import SwifttyConfig
 import Testing
 
-/// spec.roaming.md §9.1: ordinary SSH recovery bursts and settings.
+/// docs/specs/roaming.md §9.1: ordinary SSH recovery bursts and settings.
 @Suite
 struct ConnectionResilienceTests {
   @Test

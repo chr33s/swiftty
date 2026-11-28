@@ -1,4 +1,4 @@
-# XcodeGen spec for the roaming SSH client apps (spec.roaming.md §11).
+# XcodeGen spec for the roaming SSH client apps (docs/specs/roaming.md §11).
 #
 # Each app target is a thin wrapper around package products; all shared
 # logic lives in the `RoamingApp` and `CompanionModel` SwiftPM targets.
@@ -15,7 +15,7 @@
 #
 # Universal Links are configured at generation time: set
 # SWIFTTY_LINK_DOMAINS (comma-separated) before running xcodegen and the
-# preGenCommand writes Config/Generated/ (spec.inbox.md §4.4).
+# preGenCommand writes Config/Generated/ (docs/specs/attention.md §4.4).
 name: Swiftty
 
 options:
@@ -54,7 +54,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
-    # Enhanced Security (spec.roaming.md §2.5): pointer authentication
+    # Enhanced Security (docs/specs/roaming.md §2.5): pointer authentication
     # (arm64e), security compiler warnings, typed allocators and libc++
     # hardening for every target. The runtime protections are the
     # com.apple.security.hardened-process entitlements in
@@ -90,14 +90,14 @@ settings:
 directClientSettings: &directClientSettings
   # Covers Nearby Macs (Bonjour browsing for _swiftty._tcp, declared in
   # Config/AttentionLinks.plist's NSBonjourServices) and SSH/QUIC
-  # connections to Macs on the local network (spec.connection-setup.md D5).
+  # connections to Macs on the local network (docs/specs/roaming.md D5).
   INFOPLIST_KEY_NSLocalNetworkUsageDescription: >-
     Find and connect to your Mac to access terminal workspaces on your local
     network.
   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
   INFOPLIST_KEY_CFBundleDisplayName: Swiftty
   INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-  # Attention deep links (spec.inbox.md §4.4): registers the `swiftty`
+  # Attention deep links (docs/specs/attention.md §4.4): registers the `swiftty`
   # URL scheme, merged into the generated Info.plist, with no Universal
   # Link domains. Targets that support Universal Links instead use
   # Config/Generated/AttentionLinks.plist (the domain list for
@@ -191,7 +191,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: App Icon & Top Shelf Image
         # Pointer authentication off: Xcode does not build package
-        # products as arm64e for tvOS (spec.roaming.md §2.5).
+        # products as arm64e for tvOS (docs/specs/roaming.md §2.5).
         ENABLE_POINTER_AUTHENTICATION: NO
         ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

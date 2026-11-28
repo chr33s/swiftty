@@ -5,8 +5,8 @@ import Testing
 
 @testable import SSHIdentity
 
-/// spec.ssh-identity.md §13: ECDSA identities, Secure Enclave storage and
-/// saved passwords.
+/// docs/specs/ssh-identity.md §13: ECDSA identities, Secure Enclave storage
+/// and saved passwords.
 @Suite
 struct KeyAlgorithmTests {
   let device = UUID()

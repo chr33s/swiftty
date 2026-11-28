@@ -3,7 +3,8 @@ import SwiftMuxProtocol
 
 /// Passive window presentation. Terminal metadata can be forged or coalesced;
 /// neither these values nor observation callbacks authorize process operations
-/// or represent exactly-once completion. The coordinator handles service events.
+/// or represent exactly-once completion. The coordinator handles service
+/// events.
 @MainActor
 @Observable
 final class WorkspaceDisplayState {

@@ -60,7 +60,7 @@ public struct RenderSnapshot: @unchecked Sendable {
   /// unchanged snapshot must not invalidate an otherwise displayed baseline.
   package let presentationRevision: UInt64
   /// Kitty graphics placements in snapshot rows, sorted by layer and z
-  /// (spec.graphics.md §13.1). Empty for terminals without images.
+  /// (docs/specs/graphics.md §13.1). Empty for terminals without images.
   public let images: [KittyGraphics.Placement]
   /// Cell size, in pixels, the placements' pixel geometry assumes. The
   /// renderer scales by its own cell size over this one.

@@ -5,7 +5,7 @@ import SwiftMuxService
 import Testing
 
 /// Per-workspace leases, explicit takeover, metadata observation and the
-/// input ledger (spec.inbox.md §2, §7; acceptance 2, 7, 18).
+/// input ledger (docs/specs/attention.md §2, §7; acceptance 2, 7, 18).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct LeaseTests {
   private func create(

@@ -27,7 +27,8 @@ struct GridStorage: ~Copyable {
   /// Nonzero only for screen rows during a parser batch.
   let stale: UnsafeMutablePointer<Int32>
   var hasStaleRows = false
-  /// Rows deferred since the last resolve; on overflow, resolving scans the screen.
+  /// Rows deferred since the last resolve; on overflow, resolving scans the
+  /// screen.
   let staleList: UnsafeMutablePointer<Int32>
   var staleCount = 0
   static let staleListCapacity = 8

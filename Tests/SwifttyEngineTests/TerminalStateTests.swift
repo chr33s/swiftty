@@ -513,7 +513,7 @@ struct TerminalStateTests {
 struct GridInvariantTests {
   @Test
   func `cell layout matches fast path assumptions`() {
-    // spec.apple.md A08: an internal storage contract, verified here.
+    // docs/specs/apple.md A08: an internal storage contract, verified here.
     #expect(MemoryLayout<Cell>.size == 16)
     #expect(MemoryLayout<Cell>.stride == 16)
     #expect(MemoryLayout<Cell>.alignment == 4)

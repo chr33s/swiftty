@@ -7,7 +7,7 @@ public enum ConfigDiscovery {
   public static let environmentKey = "SWIFTTY_CONFIG"
 
   /// The script beside a settings file. When it calls `swiftty.configure`
-  /// its settings replace the file's (spec.javascript.md §2.3).
+  /// its settings replace the file's (docs/specs/javascript.md §2.3).
   public static func scriptURL(for settings: URL) -> URL {
     settings.deletingLastPathComponent().appendingPathComponent("config.js")
   }

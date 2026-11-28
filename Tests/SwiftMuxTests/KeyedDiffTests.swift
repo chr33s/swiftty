@@ -4,7 +4,7 @@ import SwiftMuxTerminal
 import TTYKit
 import Testing
 
-/// Keyed row diffing (spec.multiplexer.md §6): keys skip work, never
+/// Keyed row diffing (docs/specs/swiftmux.md §6): keys skip work, never
 /// change the bytes written.
 struct KeyedDiffTests {
   struct Panes {

@@ -20,7 +20,7 @@ package final class RowVersionBox: Sendable {
 }
 
 /// Copies a client-local selection from the authoritative grid
-/// (spec.multiplexer.md §4, "Live selection across pages"), for SwiftMux
+/// (docs/specs/swiftmux.md §4, "Live selection across pages"), for SwiftMux
 /// and RST/1 alike. Fails rather than copying text the client did not see:
 /// a changed generation or evicted row is `historyUnavailable`, a changed
 /// screen row `selectionChanged`, more than `maxTextBytes` `resourceLimit`.

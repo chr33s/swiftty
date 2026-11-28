@@ -88,7 +88,6 @@ final class MuxControlBar: NSGlassEffectView {
   private var info = ""
 
   var isBusy = false { didSet { refresh() } }
-  /// Whether the bar is asking before a takeover.
   var isAsking: Bool { question != nil }
 
   override init(frame: NSRect) {

@@ -50,7 +50,7 @@ struct BatchedJoinTests {
   }
 
   /// A scalar with no width that joins nothing is dropped: it must not
-  /// wrap a full line first. These once did, in batched runs only.
+  /// wrap a full line first.
   @Test(arguments: [0, 1])
   func `a dropped scalar at a pending wrap leaves the line unwrapped`(
     _ index: Int

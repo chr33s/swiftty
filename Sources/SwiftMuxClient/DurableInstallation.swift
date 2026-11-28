@@ -2,9 +2,9 @@ import Darwin
 import Foundation
 import SwiftMuxProtocol
 
-/// One launchd job the installer owns (spec.durability.md §9): the guardian
-/// helper or the gateway. Each call completes only when the operation has;
-/// unregistering a running agent terminates it.
+/// One launchd job the installer owns (docs/specs/durability.md §9): the
+/// guardian helper or the gateway. Each call completes only when the operation
+/// has; unregistering a running agent terminates it.
 public protocol DurableAgent: Sendable {
   func register() async throws
   func unregister() async throws
@@ -26,7 +26,7 @@ extension DurableStatus {
 }
 
 /// What the installer last established. Owner-only installation metadata,
-/// never session authority (spec.durability.md §9).
+/// never session authority (docs/specs/durability.md §9).
 public struct DurableInstallationRecord: Codable, Sendable, Equatable {
   public enum Phase: String, Codable, Sendable {
     /// First install: the durable agents are registered but not yet
@@ -53,7 +53,7 @@ public struct DurableInstallationRecord: Codable, Sendable, Equatable {
 }
 
 /// First install, guardian maintenance, uninstall and reboot reporting
-/// (spec.durability.md §9, UA8). Every disruptive step sits behind the
+/// (docs/specs/durability.md §9, UA8). Every disruptive step sits behind the
 /// empty-state barrier and an explicit End confirmation, and nothing claims
 /// sessions survived a guardian restart.
 public actor DurableInstallation {
@@ -329,7 +329,7 @@ public actor DurableInstallation {
 }
 
 /// A durable helper bundle registering its own agent: its executable's
-/// `register` and `unregister` commands (spec.durability.md §9).
+/// `register` and `unregister` commands (docs/specs/durability.md §9).
 public struct HelperProcessAgent: DurableAgent {
   public let executable: URL
 
@@ -339,7 +339,7 @@ public struct HelperProcessAgent: DurableAgent {
   public func unregister() async throws { try await run("unregister") }
 
   private func run(_ command: String) async throws {
-    // Standard error stays with the caller, as before.
+    // Standard error stays with the caller.
     let status = try await ProcessStatus.run(
       executable,
       [command],
@@ -394,7 +394,7 @@ public struct GatewayControlStatus: DurableStatus {
   }
 }
 
-/// The installer's half of an ordinary gateway update (spec.durability.md
+/// The installer's half of an ordinary gateway update (docs/specs/durability.md
 /// §5.2): the running gateway checks the candidate under the barrier and
 /// hands over; the installer swaps the bundle and re-registers; the new
 /// gateway finishes. A candidate that does not finish is rolled back.

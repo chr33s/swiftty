@@ -5,7 +5,7 @@ import SwiftMuxProtocol
 import SwifttyEngine
 import Testing
 
-/// The roaming client's image cache (spec.graphics.md §16.4): digests,
+/// The roaming client's image cache (docs/specs/graphics.md §16.4): digests,
 /// aliases, reduced variants scaling source rects, boxes while off, and
 /// the byte budget.
 struct RoamingImageCacheTests {

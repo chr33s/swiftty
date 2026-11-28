@@ -49,7 +49,7 @@ project = {
             'type': 'bundle.unit-test', 'platform': 'iOS',
             'sources': [
                 str(Path(repository) / 'Tests/SwifttyMobileTests/FrameTimeTests.swift'),
-                # Kitty graphics device gates (spec.graphics.md KG28).
+                # Kitty graphics device gates (docs/specs/graphics.md KG28).
                 str(Path(repository) / 'Tests/SwifttyMobileTests/KittyDeviceTests.swift'),
                 str(Path(repository) / 'Tests/SwifttyMobileTests/KittyDeviceViewTests.swift'),
             ],

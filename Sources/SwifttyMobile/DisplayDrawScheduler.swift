@@ -1,7 +1,8 @@
 #if canImport(UIKit)
 import UIKit
 
-/// Coalesces updates at the display rate, then pauses after the last dirty frame.
+/// Coalesces updates at the display rate, then pauses after the last dirty
+/// frame.
 @MainActor
 final class DisplayDrawScheduler {
   private var link: CADisplayLink?

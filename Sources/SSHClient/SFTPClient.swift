@@ -607,7 +607,6 @@ final class SFTPChannelHandler: ChannelDuplexHandler {
 }
 
 extension SFTPMessage {
-  /// The same request with request id `id`.
   func replacingID(_ id: UInt32) -> SFTPMessage {
     switch self {
     case .initialize, .version: self

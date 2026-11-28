@@ -5,7 +5,7 @@ import SwiftMuxProtocol
 import Testing
 
 /// The roaming Workspace menu's tab and pane names, renames and the
-/// confirmation before closing a pane or tab (spec.roaming.md §7.6).
+/// confirmation before closing a pane or tab (docs/specs/roaming.md §7.6).
 @MainActor
 struct LayoutMenuTests {
   let live = RemoteLayout.Pane(id: PaneID(), title: "vim")

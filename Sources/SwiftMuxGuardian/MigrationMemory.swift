@@ -1,9 +1,10 @@
 import Darwin
 import Foundation
 
-/// Peak-memory admission for planned replacement (spec.durability.md §7.2
-/// step 1). While both workers run and the guardian holds the checkpoint,
-/// the host needs roughly the old worker's footprint twice over.
+/// Peak-memory admission for planned replacement
+/// (docs/specs/durability.md §7.2 step 1). While both workers run and the
+/// guardian holds the checkpoint, the host needs roughly the old worker's
+/// footprint twice over.
 package struct MigrationMemory: Sendable {
   /// Bytes the system can supply without paging out other work.
   package var available: @Sendable () -> UInt64

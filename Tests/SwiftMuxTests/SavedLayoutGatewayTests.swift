@@ -10,7 +10,7 @@ import Synchronization
 import Testing
 
 /// Saved layouts through a real guardian, worker and gateway runtime
-/// (spec.durability.md §12.2; RS1, RS2, RS4 and RS11 end to end).
+/// (docs/specs/durability.md §12.2; RS1, RS2, RS4 and RS11 end to end).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct SavedLayoutGatewayTests {
   /// The listing once discovery has completed (it refuses until then).

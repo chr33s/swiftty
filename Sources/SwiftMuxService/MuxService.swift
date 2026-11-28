@@ -50,9 +50,9 @@ public actor MuxService {
   var retirementFailures: [PaneID: MuxError] = [:]
   var pendingLaunches = 0
   var workerWorkspaceClaimed = false
-  /// Saved layouts (spec.durability.md §12.2): causes since the gateway's
-  /// last `savedLayoutState`, the cause of the change in progress (nil is
-  /// a command), why the workspace ended and the End being applied.
+  /// Saved layouts (docs/specs/durability.md §12.2): causes since the
+  /// gateway's last `savedLayoutState`, the cause of the change in progress
+  /// (nil is a command), why the workspace ended and the End being applied.
   var savedLayoutCauses: SavedLayoutCauses = []
   var savedLayoutCause: SavedLayoutCauses?
   var savedLayoutEnd: SavedLayoutEnd?
@@ -97,7 +97,7 @@ public actor MuxService {
   private var listeners: [SMXListener] = []
   /// Called once the empty-state barrier holds for `idleExitDelay`.
   private var onIdle: (@Sendable () -> Void)?
-  /// OSC 7501 attention inbox (spec.inbox.md §3).
+  /// OSC 7501 attention inbox (docs/specs/attention.md §3).
   var attention: InboxHub
   var snoozeTimer: InboxSnoozeTimer?
 

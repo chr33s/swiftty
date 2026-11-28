@@ -2,7 +2,7 @@ import Compression
 import Foundation
 
 /// Checks a downloaded update zip before and after `ditto` unpacks it
-/// (spec.updates.md §5). The checksum only proves the zip is the one the
+/// (docs/specs/apple.md §U.5). The checksum only proves the zip is the one the
 /// release published, so a tampered release could ship hostile entries.
 /// `ditto -x -k` already keeps `/` and `..` names inside the destination
 /// and does not write through a symlink it created, but it does create

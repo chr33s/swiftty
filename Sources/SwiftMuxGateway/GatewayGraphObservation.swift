@@ -4,8 +4,8 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 
 /// A worker's ordered graph subscription. This owns its connection/event
-/// consumer and never attaches, grants a writer, resizes, or creates a workspace.
-/// Graph availability is not terminal-frame readiness.
+/// consumer and never attaches, grants a writer, resizes, or creates a
+/// workspace. Graph availability is not terminal-frame readiness.
 package actor GatewayGraphObservation {
   package let authority: GuardianAuthority
   package private(set) var graph: WorkspaceSnapshot?
@@ -72,7 +72,8 @@ package actor GatewayGraphObservation {
   }
 
   /// One consumer. A nil graph means the worker has no published workspace;
-  /// it never authorizes starting a shell. Failure invalidates the cached graph.
+  /// it never authorizes starting a shell. Failure invalidates the cached
+  /// graph.
   package func next(timeout: Duration? = nil) async throws -> WorkspaceSnapshot?
   {
     guard !closed else {
@@ -132,7 +133,7 @@ package actor GatewayGraphObservation {
     }
   }
 
-  /// The saved-layout view at the current point (spec.durability.md
+  /// The saved-layout view at the current point (docs/specs/durability.md
   /// §12.2.3); nil when the worker predates `savedLayoutMetadata`.
   package func savedLayoutState() async throws -> SavedLayoutState? {
     guard !closed,

@@ -100,7 +100,8 @@ public protocol TerminalByteChannel: AnyObject, Sendable {
   /// Sends an SSH window-change request.
   func resize(columns: Int, rows: Int) async throws
   /// Sends an SSH window-change request carrying the pixel size too, for
-  /// programs that size images by it (`kitten icat`, spec.graphics.md §16).
+  /// programs that size images by it (`kitten icat`,
+  /// docs/specs/graphics.md §16).
   func resize(
     columns: Int,
     rows: Int,

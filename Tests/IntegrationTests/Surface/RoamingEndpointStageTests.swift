@@ -7,7 +7,7 @@ import Testing
 @testable import RoamingApp
 
 /// SSH succeeded and granted an attachment; the grant's QUIC endpoint did
-/// not answer (spec.connection-setup.md T12).
+/// not answer (docs/specs/roaming.md T12).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct RoamingEndpointStageTests {
   @Test

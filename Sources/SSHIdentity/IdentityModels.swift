@@ -2,7 +2,7 @@ import Crypto
 import Foundation
 import SSHClient
 
-/// Where an identity's private key lives (spec.ssh-identity.md §7.1).
+/// Where an identity's private key lives (docs/specs/ssh-identity.md §7.1).
 /// Chosen at generation or import and immutable for that UUID in v1: a
 /// different policy is a different identity.
 public enum IdentityStoragePolicy: String, Hashable, Sendable, Codable,

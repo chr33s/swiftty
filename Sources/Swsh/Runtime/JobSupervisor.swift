@@ -7,8 +7,9 @@ import Glibc
 import Musl
 #endif
 
-/// Used in the shell's serial ownership domain, never concurrently or on a cooperative executor.
-/// This is the sole owner of child status and signaling for the process lifetime.
+/// Used in the shell's serial ownership domain, never concurrently or on a
+/// cooperative executor. This is the sole owner of child status and signaling
+/// for the process lifetime.
 final class JobSupervisor {
   var inheritedWiring: [DarwinSpawn.Wiring] = []
   private let events: ChildEvents
@@ -35,7 +36,8 @@ final class JobSupervisor {
     case registered(Int, pid_t)
     case beforeRelease
   }
-  // Internal deterministic fault seam; never configured by shell input or environment.
+  // Internal deterministic fault seam; never configured by shell input or
+  // environment.
   private let launchCheckpoint: ((LaunchCheckpoint) throws -> Void)?
 
   init(
@@ -75,7 +77,8 @@ final class JobSupervisor {
       var pipes: [(read: Int32, write: Int32)] = []
       for _ in 1 ..< commands.count {
         let pipe = try OwnedFD.pipe()
-        // Reserve standard descriptor slots even when the shell started with one closed.
+        // Reserve standard descriptor slots even when the shell started with
+        // one closed.
         let read = try pipe.input.withDescriptor { try OwnedFD.duplicate($0) }
         let write = try pipe.output.withDescriptor { try OwnedFD.duplicate($0) }
         pipes.append((read.withDescriptor { $0 }, write.withDescriptor { $0 }))
@@ -272,7 +275,8 @@ final class JobSupervisor {
       case .running: return .shutdown(shutdownRequested ?? 1)
       case .stopped:
         // Parent builtin setup inherits the shell's terminal-stop policy and is
-        // not a user job. An external SIGSTOP cancels setup without applying state.
+        // not a user job. An external SIGSTOP cancels setup without applying
+        // state.
         if !cleanup(ids: [id]) {
           cleanupFailed = true;
           shutdownRequested = 1
@@ -421,7 +425,8 @@ final class JobSupervisor {
   }
 
   func shutdown() -> Bool {
-    // A missed abort deadline is terminal. Do not reset its clock and claim recovery.
+    // A missed abort deadline is terminal. Do not reset its clock and claim
+    // recovery.
     guard !cleanupFailed else { return false }
     let cleaned = cleanup(ids: Set(jobs.keys))
     if !cleaned { cleanupFailed = true }
@@ -474,8 +479,9 @@ final class JobSupervisor {
       if job.setupSuspended {
         for pid in pids { _ = kill(pid, SIGKILL) }
       } else if signal == SIGKILL && pids.contains(where: protectsSupervisor) {
-        // Reapers must survive escalation long enough to reap their own children.
-        // Each nested supervisor applies the same deadline to its external leaves.
+        // Reapers must survive escalation long enough to reap their own
+        // children. Each nested supervisor applies the same deadline to its
+        // external leaves.
         for pid in pids where !protectsSupervisor(pid) { _ = kill(pid, signal) }
       } else if let group = job.group {
         _ = kill(-group, signal)
@@ -493,7 +499,8 @@ final class JobSupervisor {
   }
 
   /// Called in the session's shielded defer, on its serial executor. Sleeping
-  /// yields that executor; the supervisor remains the sole owner of child status.
+  /// yields that executor; the supervisor remains the sole owner of child
+  /// status.
   func shutdownAwaitingCleanup() async -> Bool {
     guard !cleanupFailed else { return false }
     var operation = beginCleanup(ids: Set(jobs.keys))

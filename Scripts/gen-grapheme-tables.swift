@@ -502,7 +502,8 @@ for cp in 0 ..< count {
   }
 
   // uucode Wcwidth component (components.zig):
-  //   width == 0  <=>  gc in {Cc, Cs, Zl, Zp} or (Default_Ignorable and not U+00AD)
+  //   width == 0  <=>  gc in {Cc, Cs, Zl, Zp}
+  //                    or (Default_Ignorable and not U+00AD)
   //   wcwidth_zero_in_grapheme = width == 0 or Emoji_Modifier or gc in {Mn, Me}
   //                              or GCB in {V, T, Prepend}
   let width0 =

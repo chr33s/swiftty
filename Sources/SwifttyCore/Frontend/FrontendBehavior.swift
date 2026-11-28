@@ -1,8 +1,6 @@
 import Foundation
 import SwiftMuxProtocol
 
-// Shared frontend actions, pointer shapes, blinking, links, and gestures.
-
 /// Turns fractional scroll distances into whole lines, carrying the rest.
 public struct ScrollAccumulator: Sendable {
   public private(set) var remainder: CGFloat = 0
@@ -299,7 +297,7 @@ public enum SelectionMath {
   }
 }
 
-/// How frontends apply `SurfaceCapabilities` (spec.roaming.md §A.4.1,
+/// How frontends apply `SurfaceCapabilities` (docs/specs/roaming.md §A.4.1,
 /// §7): unavailable actions are hidden or disabled, never bypassed.
 extension SurfaceCapabilities {
   /// Without clipboard access (tvOS): no copy, paste or program writes.

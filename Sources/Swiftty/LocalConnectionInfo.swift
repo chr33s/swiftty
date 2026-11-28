@@ -8,8 +8,8 @@ import SwifttyJS
 import Synchronization
 import SystemConfiguration
 
-/// Read-only facts the Connect a Device panel shows (spec.connection-
-/// setup.md D2). Nothing here changes Remote Login, the firewall,
+/// Read-only facts the Connect a Device panel shows
+/// (docs/specs/roaming.md D2). Nothing here changes Remote Login, the firewall,
 /// `authorized_keys`, the agent or the roaming configuration.
 enum LocalConnectionInfo {
   /// `<LocalHostName>.local`, the Bonjour host name; `nil` when unset.

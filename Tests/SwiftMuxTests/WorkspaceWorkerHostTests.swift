@@ -93,7 +93,7 @@ struct WorkspaceWorkerHostTests {
   }
 
   /// The durable topology loads `config.js` in the worker that hosts the
-  /// workspace's service (spec.javascript.md §1).
+  /// workspace's service (docs/specs/javascript.md §1).
   @Test
   func workerLoadsConfigurationScriptForItsWorkspace() async throws {
     let directory = FileManager.default.temporaryDirectory

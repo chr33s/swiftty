@@ -2,7 +2,8 @@ import Foundation
 import SwiftMuxProtocol
 
 /// Local supervisor protocol, on a separately authenticated gateway listener.
-/// Endpoints are carried out of band and are valid only with `.endpoint` results.
+/// Endpoints are carried out of band and are valid only with `.endpoint`
+/// results.
 package enum GuardianGatewayRequest: Codable, Equatable, Sendable {
   case hello(version: Int)
   case command(
@@ -21,7 +22,7 @@ package enum GuardianGatewayCommand: Codable, Equatable, Sendable {
   case clearWorkerRollback(expectedRevision: UInt64)
   case admissionStatus
   case setAdmissionPaused(Bool, expectedRevision: UInt64)
-  /// Settling → replacing (spec.durability.md §5.2).
+  /// Settling → replacing (docs/specs/durability.md §5.2).
   case advanceAdmissionPhase(expectedRevision: UInt64)
   /// Planned replacement (§7): start a candidate from the selected build.
   case beginMigration(authority: GuardianAuthority)

@@ -13,7 +13,8 @@ public struct MuxLimits: Codable, Sendable, Equatable {
   public var replyReserveBytes = 64 << 10
   public var readTurnBytes = 64 << 10
   public var maxFrameBytes = 16 << 20
-  /// Kitty graphics bytes each pane screen may hold (spec.graphics.md §8.2).
+  /// Kitty graphics bytes each pane screen may hold
+  /// (docs/specs/graphics.md §8.2).
   public var imageBytesPerScreen = 256_000_000
   public var maxColumns = 512
   public var maxRows = 256
@@ -30,7 +31,7 @@ public struct MuxLimits: Codable, Sendable, Equatable {
   public var maxSearchBytes = 1024
   public var minPaneColumns = 10
   public var minPaneRows = 2
-  /// OSC 7501 inbox (spec.inbox.md §3).
+  /// OSC 7501 inbox (docs/specs/attention.md §3).
   public var statusRecordsPerPane = 64
   public var statusTextBytes = 16 << 20
   /// Zero disables paging; page requests fail with resourceLimit.

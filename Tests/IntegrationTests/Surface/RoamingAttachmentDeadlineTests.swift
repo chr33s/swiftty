@@ -320,11 +320,11 @@ struct RoamingAttachmentDeadlineTests {
     func advance(_ duration: Duration) { instant.withLock { $0 += duration } }
   }
 
-  /// spec.roaming.md §9: an attempt whose handshake finished but that
+  /// docs/specs/roaming.md §9: an attempt whose handshake finished but that
   /// hears no `Attached` ends after the progress wait, not `attachTimeout`,
   /// and the first such retry starts without a backoff delay. Over shaped
-  /// QUIC, Network sometimes held a new connection's first stream data
-  /// until it closed, which cost a whole 15 s attach timeout.
+  /// QUIC, Network sometimes holds a new connection's first stream data
+  /// until it closes, which costs a whole 15 s attach timeout.
   @Test(arguments: [false, true])
   func anAttemptWithoutAttachedIsRetriedAfterTheProgressWait(
     keepsStalling: Bool

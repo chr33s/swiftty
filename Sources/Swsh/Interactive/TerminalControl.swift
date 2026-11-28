@@ -7,8 +7,9 @@ import Glibc
 import Musl
 #endif
 
-/// Owns the controlling-terminal handle independently of all command descriptors.
-/// Only the session driver uses this object; terminal restoration is explicit.
+/// Owns the controlling-terminal handle independently of all command
+/// descriptors. Only the session driver uses this object; terminal restoration
+/// is explicit.
 final class TerminalControl {
   private let handle: OwnedFD
   private let input: OwnedFD

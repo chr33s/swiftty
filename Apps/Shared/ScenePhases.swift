@@ -7,7 +7,7 @@ import SwiftUI
 /// otherwise inactive if any is inactive, otherwise background.
 ///
 /// A scene going to the background therefore never suspends something
-/// another foreground scene still shows (spec.apple.md A02).
+/// another foreground scene still shows (docs/specs/apple.md A02).
 struct ScenePhases {
   struct Change: Equatable {
     /// Nil before the first scene reported.

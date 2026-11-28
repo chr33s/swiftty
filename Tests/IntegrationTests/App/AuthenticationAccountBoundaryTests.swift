@@ -183,7 +183,8 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
       NIOSSHPrivateKey(ed25519Key: replacement.ed25519PrivateKey!).publicKey
     ])
     do {
-      // Unsaved pairing drafts are not invalidated by the saved-host prompt cleanup.
+      // Unsaved pairing drafts are not invalidated by the saved-host prompt
+      // cleanup.
       let host = HostProfile(
         nickname: "Draft",
         host: "127.0.0.1",
@@ -221,7 +222,8 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
       try await secrets.delete(id: identity.id, policy: .deviceOnly)
       try await secrets.add(replacement, id: identity.id, policy: .deviceOnly)
       model.resolveTrust(.trust)
-      // Close even a wrongly accepted connection so the red proof cannot leak it.
+      // Close even a wrongly accepted connection so the red proof cannot leak
+      // it.
       let result = await connection.result
       if case .success(let connected) = result {
         await connected.close()

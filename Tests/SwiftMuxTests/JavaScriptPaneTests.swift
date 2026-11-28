@@ -195,7 +195,8 @@ extension JavaScriptPaneTests {
         .automationAction(pane: ws.tabs[0].activePane, name: "count")
       )
       // The notification is queued when there are no subscribers. Await that
-      // service-side barrier before requesting replay on a different connection.
+      // service-side barrier before requesting replay on a different
+      // connection.
       let queuedDeadline = ContinuousClock.now + .seconds(5)
       while await harness.service.automation.notifications.isEmpty,
         ContinuousClock.now < queuedDeadline
@@ -218,7 +219,8 @@ extension JavaScriptPaneTests {
       let replayedBadge = try await automationEvent(replacement)
       #expect(replayedBadge.kind == .badge)
       #expect(replayedBadge.text == "2")
-      // Replay is presentation only: the previously delivered notification is gone.
+      // Replay is presentation only: the previously delivered notification is
+      // gone.
       #expect(await harness.service.automation.notifications.isEmpty)
       await replacement.close()
       await controller.close()

@@ -129,7 +129,8 @@ package final class Shaper {
     return glyphs
   }
 
-  /// CoreText may expose its storage directly; otherwise copy into scoped scratch.
+  /// CoreText may expose its storage directly; otherwise copy into scoped
+  /// scratch.
   @inline(__always)
   private static func withRunBuffer<Element: BitwiseCopyable>(
     _ pointer: UnsafePointer<Element>?,

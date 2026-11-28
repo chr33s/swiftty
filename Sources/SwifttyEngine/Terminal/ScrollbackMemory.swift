@@ -9,7 +9,7 @@ enum ScrollbackMemory {
 
   /// Whether the mapped (reclaimable, compressible) backend is validated
   /// on this platform: native macOS and iOS/iPadOS (measured on a physical
-  /// iPad, see spec.scrollback.md §17). visionOS and tvOS keep heap
+  /// iPad, see docs/specs/terminal.md §4.12). visionOS and tvOS keep heap
   /// chunks until measured.
   static var isSupported: Bool {
     #if os(macOS) || os(iOS)

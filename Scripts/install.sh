@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds, signs and installs Swiftty.app, installs durable SwiftMux sessions
-# (the guardian and gateway helpers, spec.durability.md §9; the gateway also
+# (the guardian and gateway helpers, docs/specs/durability.md §9; the gateway also
 # serves roaming clients) and, with --roaming, installs the swifttyd
-# bootstrap helper and writes config.jsonc's roaming section (spec.inbox.md §1).
+# bootstrap helper and writes config.jsonc's roaming section (docs/specs/attention.md §1).
 # Remote Login is reported, never changed. Firewall changes are opt-in.
 #
 # usage: Scripts/install.sh [options]

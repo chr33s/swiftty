@@ -190,7 +190,7 @@ package struct SnapshotBuilder {
     if sameKey, damage.isEmpty { return false }
     // Anchored placements depend only on the key; placeholder runs only on
     // row contents, so damaged rows are rescanned and an unchanged result
-    // skips reassembly (spec.graphics.md §10.2).
+    // skips reassembly (docs/specs/graphics.md §10.2).
     var rowsChanged = false
     var cached: [KittyGraphics.PlaceholderRow]?
     if usesPlaceholders.revision != key.revision {
@@ -209,7 +209,7 @@ package struct SnapshotBuilder {
         // A damaged row that held no runs needs the engine only when its
         // freshly copied cells include a candidate.
         // Rows are collected first: calling into `state` from inside the
-        // closure copied the whole TerminalState once per row.
+        // closure copies the whole TerminalState once per row.
         let candidates = storage.placeholderCandidates
         rescan.removeAll(keepingCapacity: true)
         damage.forEachRow(below: rows) { y in

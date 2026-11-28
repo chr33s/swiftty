@@ -6,8 +6,9 @@ import SwiftMuxProtocol
 import Synchronization
 import Testing
 
-/// The gateway's saved-layout store (spec.durability.md §12.2, RS1–RS11
-/// at the unit level; the end-to-end reopen is in SavedLayoutGatewayTests).
+/// The gateway's saved-layout store (docs/specs/durability.md §12.2,
+/// RS1–RS11 at the unit level; the end-to-end reopen is in
+/// SavedLayoutGatewayTests).
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct SavedLayoutStoreTests {
   final class Fixture: @unchecked Sendable {

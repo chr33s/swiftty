@@ -229,7 +229,7 @@ extension TerminalUIView {
   /// discoverability HUD (hold Cmd) and take priority over the system.
   ///
   /// While the Find field is focused it keeps its own editing shortcuts,
-  /// and only search navigation reaches the terminal (spec.apple.md A03).
+  /// and only search navigation reaches the terminal (docs/specs/apple.md A03).
   public override var keyCommands: [UIKeyCommand]? {
     let all = keyCommandCache ?? buildKeyCommands()
     // The only descendant that takes focus is the Find field.
@@ -278,7 +278,8 @@ extension TerminalUIView {
           || Self.isNonText(trigger.key),
         let input = Self.keyCommandInput(trigger.key)
       else { continue }
-      // Only the preferred trigger is titled, so the HUD lists each action once.
+      // Only the preferred trigger is titled, so the HUD lists each action
+      // once.
       let title =
         configuration.keybindings.trigger(for: action) == trigger
         ? ActionDispatch.title(for: action) : ""
@@ -350,7 +351,6 @@ extension TerminalUIView {
     }
   }
 
-  /// Runs a key-binding action.
   @discardableResult
   public func perform(_ action: KeyAction) -> Bool {
     guard
@@ -373,7 +373,7 @@ extension TerminalUIView {
     send(key.inputs(modifiers: consumeSticky()))
   }
 
-  // MARK: Virtual keys (spec.keyboard.md §5)
+  // MARK: Virtual keys (docs/specs/apple.md §K.5)
 
   /// Whether a virtual key press may start: input is allowed, no IME
   /// composition is active and no physical terminal key is held.

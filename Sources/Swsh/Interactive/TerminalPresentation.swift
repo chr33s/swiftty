@@ -6,7 +6,8 @@ import Glibc
 import Musl
 #endif
 
-/// Passive terminal metadata always goes to /dev/tty, never redirected command data.
+/// Passive terminal metadata always goes to /dev/tty, never redirected command
+/// data.
 struct TerminalPresentation {
   let terminal: TerminalControl
   let enabled: Bool

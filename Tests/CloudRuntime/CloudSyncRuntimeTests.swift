@@ -4,7 +4,7 @@ import SSHClient
 import SSHIdentity
 import XCTest
 
-/// spec.ssh-identity.md SYN-01 across two signed devices on one iCloud
+/// docs/specs/ssh-identity.md SYN-01 across two signed devices on one iCloud
 /// account (Scripts/test-cloud-signed.sh). The writer publishes a host, an
 /// iCloud Keychain identity and a device-only identity; the reader, on the
 /// other device, must receive the profile and both public records, must

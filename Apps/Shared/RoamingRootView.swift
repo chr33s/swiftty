@@ -55,7 +55,6 @@ public struct RoamingRootView: View {
     // While a child sheet (SFTP) is up it presents the prompts itself.
     .connectionPrompts(model, enabled: model.modalDepth == 0)
     .privacyShield(when: hidesContent)
-    // Attention deep links resolve only through this device's hosts.
     .attentionLinks(model)
     .task {
       model.load()
@@ -147,7 +146,6 @@ struct ConnectionPrompts: ViewModifier {
 }
 
 extension View {
-  /// Shows `model`'s host-key and password prompts while `enabled`.
   func connectionPrompts(
     _ model: RoamingAppModel,
     enabled: Bool = true

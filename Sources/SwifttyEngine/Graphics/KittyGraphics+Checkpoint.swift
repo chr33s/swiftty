@@ -1,9 +1,10 @@
-/// Kitty graphics in planned-replacement checkpoints (spec.graphics.md §18;
-/// spec.durability.md §6): section 15, written only when either screen
-/// holds images, so checkpoints of terminals without images are unchanged.
-/// A chunked load in progress is not encoded: the cut abandons it, as a
-/// delete would. Pixel serials are not kept; a restored worker assigns new
-/// ones and clients fetch the pixels again.
+/// Kitty graphics in planned-replacement checkpoints
+/// (docs/specs/graphics.md §18; docs/specs/durability.md §6): section 15,
+/// written only when either screen holds images, so checkpoints of
+/// terminals without images are unchanged. A chunked load in progress is
+/// not encoded: the cut abandons it, as a delete would. Pixel serials are
+/// not kept; a restored worker assigns new ones and clients fetch the
+/// pixels again.
 extension TerminalCheckpoint { static let kittyGraphicsSection: UInt8 = 15 }
 
 extension KittyImageStorage {

@@ -6,7 +6,7 @@ import ImageIO
 import Testing
 import TestSupport
 
-/// Real image programs on a macOS PTY (spec.graphics.md KG26), and real
+/// Real image programs on a macOS PTY (docs/specs/graphics.md KG26), and real
 /// `kitten icat` inside tmux (KG27). Each test runs only when its program
 /// is installed; `image.nvim` also needs `SWIFTTY_IMAGE_NVIM` pointing at a
 /// checkout and ImageMagick's `magick`.
@@ -274,7 +274,8 @@ struct KittyRealProgramTests {
     #expect(h.wait(for: "icat-2"))
     // tmux 3.4–3.8 keep the row, column and high-byte diacritics in their
     // grid but drop them when drawing cells as they arrive; a full redraw
-    // (refresh, zoom, window switch) sends them (spec.graphics.md §17.1).
+    // (refresh, zoom, window switch) sends them
+    // (docs/specs/graphics.md §17.1).
     usleep(300_000)
     _ = try? TestCommand.run(
       tmux,

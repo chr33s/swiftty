@@ -278,8 +278,8 @@ extension MuxService {
     guard record.attachment == current.attachment else {
       return ack(MuxError(.staleAttachment, "attachment is no longer current"))
     }
-    // Ledger (spec.inbox.md §1–2): each sequence is answered once and in
-    // order. A duplicate was already answered and is never written
+    // Ledger (docs/specs/attention.md §1–2): each sequence is answered once
+    // and in order. A duplicate was already answered and is never written
     // again; a gap is refused without consuming anything.
     guard record.sequence >= current.nextInput else { return ack(nil) }
     guard record.sequence == current.nextInput else {

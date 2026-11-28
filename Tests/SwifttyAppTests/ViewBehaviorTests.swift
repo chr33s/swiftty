@@ -26,7 +26,7 @@ final class ViewBehaviorTests {
     _ = NSApplication.shared
     let view = try TerminalView(configuration: configuration)
     // Interaction tests need an admitted display baseline. Offscreen draw calls
-    // intentionally no longer publish received snapshots as visible content.
+    // intentionally do not publish received snapshots as visible content.
     let window = InteractionTestWindow(
       contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
       styleMask: [.borderless],

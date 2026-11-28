@@ -1,7 +1,7 @@
 import Foundation
 import SwiftMuxProtocol
 
-/// The OSC 7501 attention reducer (spec.inbox.md §3). Pure and
+/// The OSC 7501 attention reducer (docs/specs/attention.md §3). Pure and
 /// synchronous: the owner feeds it status changes in stream order, with
 /// a clock, and flushes `takeUpdate()` to subscribers afterwards, so
 /// every transition is reduced before any coalescing.
@@ -70,7 +70,7 @@ public struct AttentionInbox: Sendable {
     self.limits = limits
   }
 
-  // MARK: Planned replacement (spec.durability.md §6)
+  // MARK: Planned replacement (docs/specs/durability.md §6)
 
   private struct Snapshot: Codable {
     var serviceEpoch: ServerInstanceID
@@ -273,7 +273,6 @@ public struct AttentionInbox: Sendable {
     }
   }
 
-  /// The earliest pending snooze expiry.
   public var nextSnoozeExpiry: Date? {
     entries.values.compactMap(\.item.snoozedUntil).min()
   }

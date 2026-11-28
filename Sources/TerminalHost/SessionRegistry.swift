@@ -10,7 +10,7 @@ import SwiftMuxService
 import Synchronization
 
 /// The QUIC server certificate delivered through SSH (spec §5.2) and its
-/// SPKI pin (spec.inbox.md §1.8).
+/// SPKI pin (docs/specs/attention.md §1.8).
 public struct HostCertificate: Sendable, Hashable {
   public var der: Data
   /// Lowercase hex SHA-256 of `der`.
@@ -53,7 +53,7 @@ public struct AdvertisedHost: Sendable, Hashable {
 /// Session limits and lifetimes (spec §4, §5.2, §12). Lifetimes govern
 /// remote authorization only: a SwiftMux workspace outlives them unless
 /// this host created it and it was never attached or its shell exited
-/// (spec.inbox.md §1–2: "local shell lifetime is separate").
+/// (docs/specs/attention.md §1–2: "local shell lifetime is separate").
 public struct RegistryPolicy: Sendable {
   public var maxSessions = RSTLimits.maxSessionsPerAccount
   public var reservationLifetime = RSTLimits.reservationLifetime
@@ -180,7 +180,8 @@ public final class SessionRegistry: @unchecked Sendable {
     )
   }
 
-  /// The same control frontend, supplied explicitly for connection-lifetime tests.
+  /// The same control frontend, supplied explicitly for connection-lifetime
+  /// tests.
   convenience init(
     service: MuxService,
     identity: AdvertisedHost,

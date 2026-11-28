@@ -5,7 +5,7 @@ import SSHClient
 import Testing
 
 /// An in-memory private database with change tags and a change log, per
-/// account (spec.ssh-identity.md §8).
+/// account (docs/specs/ssh-identity.md §8).
 actor FakeCloud: ConnectionCloudDatabase {
   struct Zone {
     var records: [String: (record: CloudRecord, tag: Int)] = [:]
@@ -374,7 +374,8 @@ extension MainActorIntegrationTests {
         await coordinator.setTrustSync(false, trustedKeys: [:])
       }
       try await enable(a)
-      // The first request was already submitted; the remaining record must stay queued.
+      // The first request was already submitted; the remaining record must
+      // stay queued.
       #expect(
         await cloud.records("acct-a").count
           == ConnectionSyncCoordinator.batchSize
@@ -456,7 +457,8 @@ extension MainActorIntegrationTests {
       #expect(reader.connections.accounts["acct-a"]?.outbox[name] != nil)
       #expect(reader.connections.hiddenCount == 1)
 
-      // The displaced cache and pending revision must survive a process restart.
+      // The displaced cache and pending revision must survive a process
+      // restart.
       reader = device("reader", cloud: cloud)
       await cloud.setAccount("acct-a")
       reader.sync?.accountDidChange()
@@ -601,7 +603,8 @@ extension MainActorIntegrationTests {
       await sync(model)
       #expect(await cloud.saveCount == 0)
       #expect(await cloud.records("acct-a").isEmpty)
-      // A failed explicit opt-in must not bypass the pending durable revocation.
+      // A failed explicit opt-in must not bypass the pending durable
+      // revocation.
       await #expect(throws: CloudSyncError.settingsNotSaved) {
         try await coordinator.setMetadataSync(true)
       }

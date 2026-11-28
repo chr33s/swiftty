@@ -2,7 +2,7 @@ import Foundation
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-/// Merged inbox paging across workers (spec.inbox.md §3.7).
+/// Merged inbox paging across workers (docs/specs/attention.md §3.7).
 ///
 /// Each worker pages its own inbox with its own exact cursor. A merged
 /// page takes the newest head across workers until it is full; what a

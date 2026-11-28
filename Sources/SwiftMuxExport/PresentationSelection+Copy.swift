@@ -4,7 +4,7 @@ import SwifttyEngine
 extension CopySelectionRequest {
   /// The request for an address-based selection: its host addresses, unit
   /// and the versions of the screen rows it covers as first seen
-  /// (spec.multiplexer.md §4; spec.roaming.md §7.5). A rectangular
+  /// (docs/specs/swiftmux.md §4; docs/specs/roaming.md §7.5). A rectangular
   /// selection copies the rows it spans.
   public init(_ selection: PresentationSelection, pane: PaneID = PaneID()) {
     func address(_ row: Int) -> HistoryAddress {

@@ -41,7 +41,6 @@ public struct QUICRSTConnector: Sendable {
     try await connectQUIC(host: host, port: port, pin: pin, limits: limits)
   }
 
-  /// Same as `connect`, returning the concrete connection type.
   public func connectQUIC(
     host: String,
     port: UInt16,

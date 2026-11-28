@@ -10,7 +10,8 @@ import Synchronization
 import Testing
 @testable import Swsh
 
-/// Child tests never mutate the test runner's cwd, environment, signal policy or group.
+/// Child tests never mutate the test runner's cwd, environment, signal policy
+/// or group.
 @Suite
 struct SpawnTests {
   @Test

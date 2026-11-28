@@ -170,7 +170,7 @@ public actor MuxGatewayConnection {
     }
   }
 
-  // MARK: Attention (spec.inbox.md §3.7)
+  // MARK: Attention (docs/specs/attention.md §3.7)
 
   /// One lease-free attention request across every workspace's worker.
   /// A gateway that predates it fails `incompatibleVersion` ("update
@@ -191,9 +191,8 @@ public actor MuxGatewayConnection {
     return reply
   }
 
-  // MARK: Saved layouts (spec.durability.md §12.2)
+  // MARK: Saved layouts (docs/specs/durability.md §12.2)
 
-  /// Listing marks Saved records as offered, which starts their retention.
   /// Installer maintenance: refuse new and reopened workspaces while on.
   public func setMaintenance(_ on: Bool) async throws {
     guard case .maintenance = try await request(.setMaintenance(on)) else {
@@ -291,7 +290,8 @@ public actor MuxGatewayConnection {
   }
 
   /// Opens a terminal transport; attachment and takeover remain explicit worker
-  /// operations. The returned connection has its own lifetime and must be closed.
+  /// operations. The returned connection has its own lifetime and must be
+  /// closed.
   public func openWorkspace(
     _ selector: WorkspaceSelector,
     role: AttachmentRole = .observer,
@@ -362,7 +362,8 @@ public actor MuxGatewayConnection {
         }
       )
     else {
-      // A healthy link accepts exactly one command. No retry of an uncertain send.
+      // A healthy link accepts exactly one command. No retry of an uncertain
+      // send.
       close()
       return
     }

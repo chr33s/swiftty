@@ -387,8 +387,8 @@ struct GatewayControlTests {
   }
 
   /// Native control resolves an attention reference through the worker
-  /// that recorded it (spec.inbox.md §3.7), lease-free, and answers a
-  /// reference no worker holds as missing.
+  /// that recorded it (docs/specs/attention.md §3.7), lease-free, and answers
+  /// a reference no worker holds as missing.
   private func checkAttention(
     _ endpoint: SMXEndpoint,
     client: MuxConnection,

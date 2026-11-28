@@ -6,7 +6,7 @@ import SessionCore
 import SwiftMuxProtocol
 import SwiftUI
 
-/// The Mac → Workspace step (spec.connection-setup.md D1): after SSH
+/// The Mac → Workspace step (docs/specs/roaming.md D1): after SSH
 /// verification and sign-in, list the Mac's workspaces from lease-free
 /// authenticated metadata and attach only to the one the user picks.
 ///

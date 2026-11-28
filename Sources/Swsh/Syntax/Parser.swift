@@ -1,4 +1,5 @@
-/// A concrete, synchronous parser. Syntax retains source bytes, never cursor borrows.
+/// A concrete, synchronous parser. Syntax retains source bytes, never cursor
+/// borrows.
 public struct Parser {
   public init() {}
 

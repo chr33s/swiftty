@@ -8,7 +8,8 @@ import Metal
 /// The source must define:
 ///
 /// ```metal
-/// float4 postprocess(float2 position, texture2d<float> source, constant PostUniforms &u);
+/// float4 postprocess(
+///   float2 position, texture2d<float> source, constant PostUniforms &u);
 /// ```
 ///
 /// where `position` is the pixel being shaded (origin top-left), `source`

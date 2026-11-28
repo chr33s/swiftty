@@ -1,6 +1,6 @@
 import SwifttyCore
 
-/// The direct-client product a build represents (spec.roaming.md §2.1).
+/// The direct-client product a build represents (docs/specs/roaming.md §2.1).
 ///
 /// The Mac is the native AppKit app's Remote Hosts window, not a flavour
 /// of iOS; the watch companion is not a direct client and has no profile
@@ -60,7 +60,7 @@ public struct PlatformProfile: Hashable, Sendable {
   /// a runtime check: only an iPhone can pair with a watch.
   public let companionBridge: Bool
   /// Browses for Macs advertising `_swiftty._tcp` (Nearby Macs): iPhone,
-  /// iPad and the native Mac app (spec.connection-setup.md §1).
+  /// iPad and the native Mac app (docs/specs/roaming.md §15.1).
   public var nearbyDiscovery: Bool { kind == .mobile || kind == .mac }
   /// Scans a Mac's connection code with the camera (MobileClient only,
   /// the one target declaring camera use). A Mac pastes the code instead.
@@ -68,10 +68,10 @@ public struct PlatformProfile: Hashable, Sendable {
   /// Accepts a pasted connection code; needs no camera or network.
   public var codeImport: Bool { !focusFirst }
   /// Imports OpenSSH private keys from a file or an explicit paste
-  /// (spec.ssh-identity.md §3.2: not on tvOS in the first release).
+  /// (docs/specs/ssh-identity.md §3.2: not on tvOS in the first release).
   public var keyImport: Bool { kind != .tv }
   /// iCloud Keychain identities and CloudKit profile/metadata sync
-  /// (spec.ssh-identity.md §3.2: not on tvOS in the first release).
+  /// (docs/specs/ssh-identity.md §3.2: not on tvOS in the first release).
   public var cloudSync: Bool { kind != .tv }
 
   /// What a terminal surface may offer for a roaming session here.

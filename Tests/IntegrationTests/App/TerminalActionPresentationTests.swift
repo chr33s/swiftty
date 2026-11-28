@@ -9,7 +9,8 @@ import Testing
 
 extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
   func keyElement(_ id: String, in root: NSObject) -> NSObject? {
-    // SwiftUI nodes implement the selectors without declaring protocol conformance.
+    // SwiftUI nodes implement the selectors without declaring protocol
+    // conformance.
     if (root as AnyObject).accessibilityIdentifier?() == id { return root }
     for child in (root as AnyObject).accessibilityChildren?()
       ?? legacyAccessibilityValue(root, .children) as? [Any] ?? []

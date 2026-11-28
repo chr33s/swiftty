@@ -7,7 +7,7 @@ import SwiftMuxProtocol
 import TestSupport
 import Testing
 
-/// `layoutControl` (spec.roaming.md §7.6): the host reports the
+/// `layoutControl` (docs/specs/roaming.md §7.6): the host reports the
 /// workspace's tabs and panes and applies a client's layout changes with
 /// the lease it holds for it.
 @Suite(.timeLimit(.minutes(1)))

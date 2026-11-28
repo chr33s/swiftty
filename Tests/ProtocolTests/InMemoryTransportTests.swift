@@ -166,7 +166,8 @@ struct InMemoryTransportTests {
     server.releaseSnapshots()
     try await second.value
     // In the failing implementation the first continuation is lost; do
-    // not hang the suite waiting for a task that transport closure cannot release.
+    // not hang the suite waiting for a task that transport closure cannot
+    // release.
     if firstFinished.withLock({ $0 }) { await first.value }
     #expect(try await eventually { received.withLock { !$0.isEmpty } })
     #expect(received.withLock { $0 } == [[2]])
@@ -241,7 +242,7 @@ struct InMemoryTransportTests {
     defer { overflow.cancel() }
     #expect(try await eventually { overflowFinished.withLock { $0 } })
     #expect(server.heldSnapshotCount == InMemoryRSTConnection.maxHeldSnapshots)
-    // Also join the baseline's erroneously admitted overflow sender.
+    // Also join an erroneously admitted overflow sender.
     if !overflowFinished.withLock({ $0 }) {
       server.cancelSnapshot(stream: overflowID)
     }

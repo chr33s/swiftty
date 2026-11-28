@@ -1,4 +1,4 @@
-// Kitty graphics payloads are base64 (spec.graphics.md §5). NEON decodes
+// Kitty graphics payloads are base64 (docs/specs/graphics.md §5). NEON decodes
 // 64 input bytes per step: vld4 splits them into the four sextet lanes,
 // table lookups map each lane to its value, and vst3 interleaves the three
 // output bytes. Blocks with padding, whitespace or invalid bytes are left

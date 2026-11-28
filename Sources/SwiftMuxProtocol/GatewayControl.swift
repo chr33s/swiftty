@@ -19,7 +19,7 @@ public struct GatewayControlFeatures: OptionSet, Codable, Sendable, Hashable {
   public var rawValue: UInt32
   public init(rawValue: UInt32) { self.rawValue = rawValue }
 
-  /// `GatewayControlCommand.attention` (spec.inbox.md §3.7).
+  /// `GatewayControlCommand.attention` (docs/specs/attention.md §3.7).
   public static let attention = GatewayControlFeatures(rawValue: 1 << 0)
   /// Everything this build's gateway serves.
   public static let supported: GatewayControlFeatures = [.attention]
@@ -45,7 +45,8 @@ public enum GatewayControlCommand: Codable, Sendable, Equatable {
   case route(WorkspaceSelector, role: AttachmentRole)
   case create(WorkspaceID, NewWorkspaceRequest)
   case end(WorkspaceSelector)
-  // Saved layouts (spec.durability.md §12.2). Local native frontends only.
+  // Saved layouts (docs/specs/durability.md §12.2). Local native frontends
+  // only.
   /// Lists saved records; marks Saved ones as offered.
   case savedWorkspaces
   case reopenSaved(SavedReopenRequest)
@@ -56,17 +57,19 @@ public enum GatewayControlCommand: Codable, Sendable, Equatable {
   case previousOutput(WorkspaceID, pane: PaneID, offset: Int)
   /// Nil pane discards every pane's previous output.
   case discardPreviousOutput(WorkspaceID, pane: PaneID?)
-  /// Installer state (spec.durability.md §9): the guardian incarnation and
-  /// every workspace it retains, available or not.
+  /// Installer state (docs/specs/durability.md §9): the guardian incarnation
+  /// and every workspace it retains, available or not.
   case installationStatus
   /// The ordinary update (§5.2): this gateway pauses, settles, checks the
   /// staged candidate under the barrier and hands over to the installer.
   case prepareUpdate(GatewayUpdateRequest)
-  /// Installer maintenance (spec.durability.md §9): while on, this gateway
-  /// refuses new and reopened workspaces, so an empty-state check holds.
+  /// Installer maintenance (docs/specs/durability.md §9): while on, this
+  /// gateway refuses new and reopened workspaces, so an empty-state check
+  /// holds.
   case setMaintenance(Bool)
   /// Lease-free attention metadata across every workspace's worker
-  /// (spec.inbox.md §3.7). Gated on `GatewayControlFeatures.attention`.
+  /// (docs/specs/attention.md §3.7). Gated on
+  /// `GatewayControlFeatures.attention`.
   case attention(GatewayAttentionRequest)
 }
 
@@ -75,7 +78,7 @@ public enum GatewayControlCommand: Codable, Sendable, Equatable {
 /// workers; it never takes a lease or grants input authority.
 public enum GatewayAttentionRequest: Codable, Sendable, Equatable {
   /// One page merged across workers, newest first. Its next cursor names a
-  /// gateway-held position for the rest (spec.inbox.md §3.7).
+  /// gateway-held position for the rest (docs/specs/attention.md §3.7).
   case inbox(InboxQuery)
   case locate(AttentionReference)
   case markSeen(AttentionReference)

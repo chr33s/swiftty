@@ -1,6 +1,6 @@
 #!/bin/sh
 # Prints the Universal Link domains named by SWIFTTY_LINK_DOMAINS, one
-# per line, lowercased and deduplicated (spec.inbox.md §4.4). Domains are
+# per line, lowercased and deduplicated (docs/specs/attention.md §4.4). Domains are
 # separated by commas and/or whitespace. Nothing is printed when the
 # variable is unset or empty, and an invalid hostname exits 64.
 #

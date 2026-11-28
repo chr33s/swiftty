@@ -70,8 +70,9 @@ extension MainActorIntegrationTests {
         #expect(decider.cancelled.withLock { $0 })
         decider.release()
         #expect(try await eventually { decider.finished.withLock { $0 } })
-        // Give an erroneous post-decision write time to appear. The cancellation
-        // flag plus the evaluate checkpoints establish the lifetime invariant.
+        // Give an erroneous post-decision write time to appear. The
+        // cancellation flag plus the evaluate checkpoints establish the
+        // lifetime invariant.
         try await Task.sleep(for: .milliseconds(50))
         #expect(await store.trustedKey(for: server.identity) == nil)
         #expect(server.state.authRequests.withLock { $0 } == 0)

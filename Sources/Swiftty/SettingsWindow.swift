@@ -5,7 +5,7 @@ import SwifttyConfig
 import SwifttyCore
 
 /// swiftty › Settings… (Command-Comma): the common preferences and the
-/// configuration's problems (spec.apple.md A01). The configuration file
+/// configuration's problems (docs/specs/apple.md A01). The configuration file
 /// stays authoritative: each change updates its own setting through
 /// `ConfigurationEditor` (the JSONC model, `SwifttyConfig`), then the app
 /// reloads the file, so the window and
@@ -44,7 +44,8 @@ final class SettingsModel {
   var copyOnSelect: Bool { configuration.copyOnSelect }
   var mouseHideWhileTyping: Bool { configuration.mouseHideWhileTyping }
   var updates: UpdatesConfig { configuration.updates }
-  /// Window › Remote Hosts' ordinary SSH recovery (spec.roaming.md §9.1).
+  /// Window › Remote Hosts' ordinary SSH recovery
+  /// (docs/specs/roaming.md §9.1).
   var connection: ConnectionConfig { configuration.source.connection }
   /// The `theme` value, or nil for the built-in default.
   var theme: String? { configuration.theme?.configurationValue }

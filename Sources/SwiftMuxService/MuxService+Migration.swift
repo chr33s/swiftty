@@ -5,8 +5,8 @@ import SwiftMuxGuardian
 import SwiftMuxProtocol
 import SwifttyEngine
 
-// Planned replacement, worker side (spec.durability.md §6, §7.2). The old
-// worker freezes, then exports one workspace checkpoint at the cut; the
+// Planned replacement, worker side (docs/specs/durability.md §6, §7.2). The
+// old worker freezes, then exports one workspace checkpoint at the cut; the
 // candidate imports it without effects, adopting the guardian's processes.
 
 /// A workspace and its panes at the cut. Engine state is the explicit

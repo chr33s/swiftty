@@ -352,7 +352,8 @@ struct CellStore: ~Copyable {
       chunks[c] = chunk.base
       (owners + c).initialize(to: chunk)
     } else {
-      // Rows beyond the capacity never enter the free list. Leave their pages untouched.
+      // Rows beyond the capacity never enter the free list. Leave their
+      // pages untouched.
       let chunk = MappedCellChunk(
         heapCells: GridStorage.chunkRows * columns,
         initialized: usableCells

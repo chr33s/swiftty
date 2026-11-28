@@ -205,13 +205,8 @@ public enum InputEncoder {
     flags & 0b1001 != 0
   }
 
-  /// Appends encoded input using the current modes.
-  /// - Parameters:
-  ///   - input: Event to encode.
-  ///   - modes: Terminal modes.
-  ///   - keyboardFlags: Kitty enhancement flags.
-  ///   - out: Destination bytes.
-  /// - Returns: Whether the event has an encoding in these modes.
+  /// Appends encoded input using the current modes. Returns whether the
+  /// event has an encoding in these modes.
   @discardableResult
   public static func encode(
     _ input: TerminalInput,
@@ -565,7 +560,8 @@ public enum InputEncoder {
     if flags & 4 != 0, case let .character(scalar) = event.key,
       Self.isKeyTextScalar(scalar)
     {
-      // Alternate keys: `code:shifted:base`, each part only when it adds information.
+      // Alternate keys: `code:shifted:base`, each part only when it adds
+      // information.
       let shifted =
         mods.contains(.shift)
         ? event.shiftedKey.flatMap {

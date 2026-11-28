@@ -313,7 +313,7 @@ public struct PaneFrame: Codable, Sendable, Equatable {
   public var title: String
   /// The program's drop registration (`dropTargets`); nil when none.
   public var dropTarget: FrameDropTarget?
-  /// Per row, the service's edit version (spec.multiplexer.md §4, "Row
+  /// Per row, the service's edit version (docs/specs/swiftmux.md §4, "Row
   /// identity and versions"). With the row's address it identifies the
   /// row's content: equal identities mean equal content. Nil from a
   /// service that does not track versions.

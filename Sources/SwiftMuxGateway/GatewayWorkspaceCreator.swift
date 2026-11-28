@@ -2,8 +2,8 @@ import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-/// Explicit creation only. A caller supplies the identity before any side effect
-/// so uncertain outcomes can be inspected without replaying the launch.
+/// Explicit creation only. A caller supplies the identity before any side
+/// effect so uncertain outcomes can be inspected without replaying the launch.
 package actor GatewayWorkspaceCreator {
   private struct Job {
     let bytes: Int
@@ -13,7 +13,7 @@ package actor GatewayWorkspaceCreator {
   /// One explicit creation command, transmitted at most once.
   package enum Payload: Sendable {
     case request(NewWorkspaceRequest)
-    /// A reopened saved layout (spec.durability.md §12.2.7).
+    /// A reopened saved layout (docs/specs/durability.md §12.2.7).
     case template(WorkspaceTemplate)
 
     var command: MuxCommand {

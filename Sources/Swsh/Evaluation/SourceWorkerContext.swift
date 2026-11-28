@@ -6,8 +6,9 @@ import Glibc
 import Musl
 #endif
 
-/// Exact source and a value snapshot cross the private file handoff. No expansion
-/// has run for this body; the worker evaluates it once in its inherited job group.
+/// Exact source and a value snapshot cross the private file handoff. No
+/// expansion has run for this body; the worker evaluates it once in its
+/// inherited job group.
 struct SourceWorkerContext: Codable, Equatable {
   let source: [UInt8]
   let state: ShellState

@@ -4,8 +4,8 @@ import SwifttyConfig
 import Synchronization
 
 /// Settings from `config.js`, with `config.jsonc` as the fallback
-/// (spec.javascript.md §2.3). Every reader of the settings file uses this,
-/// so the app, workers, the gateway, `swifttyd` and `swmux` agree.
+/// (docs/specs/javascript.md §2.3). Every reader of the settings file uses
+/// this, so the app, workers, the gateway, `swifttyd` and `swmux` agree.
 ///
 /// The script beside the settings file runs in a context of its own: only
 /// what it passes to `swiftty.configure` is kept. Panes, events and UI

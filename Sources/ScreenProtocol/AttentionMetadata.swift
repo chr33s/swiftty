@@ -2,10 +2,10 @@ import Foundation
 import SessionCore
 import SwiftMuxProtocol
 
-/// Lease-free host metadata over the SSH bootstrap channel (spec.inbox.md
-/// §3, §4): the attention inbox and workspace lease state, read and
-/// acknowledged without attaching. Every request is authenticated by SSH;
-/// nothing here grants a writer lease or carries input.
+/// Lease-free host metadata over the SSH bootstrap channel
+/// (docs/specs/attention.md §3, §4): the attention inbox and workspace lease
+/// state, read and acknowledged without attaching. Every request is
+/// authenticated by SSH; nothing here grants a writer lease or carries input.
 public enum AttentionRequest: Hashable, Sendable, Codable {
   /// Workspaces with their lease generations and holders.
   case workspaces
@@ -26,10 +26,10 @@ public struct HostMetadata: Hashable, Sendable, Codable {
   /// incarnation, which no attention item names (`referenceEpochs`).
   public var serviceEpoch: SwiftMuxProtocol.ServerInstanceID
   /// True when each attention item and reference names its own service
-  /// epoch (a durable host's workers, spec.inbox.md §3.6): the host sends a
-  /// reference only to the worker of that epoch and reports `missing` when
-  /// none holds it. Absent from older hosts, whose items all name
-  /// `serviceEpoch`.
+  /// epoch (a durable host's workers, docs/specs/attention.md §3.6): the
+  /// host sends a reference only to the worker of that epoch and reports
+  /// `missing` when none holds it. Absent from older hosts, whose items all
+  /// name `serviceEpoch`.
   public var referenceEpochs: Bool?
   public var workspaces: [WorkspaceSummary]?
   public var inbox: InboxPage?
@@ -65,7 +65,7 @@ public struct ResumeTarget: Hashable, Sendable, Codable {
   }
 }
 
-// MARK: Identity mapping (spec.inbox.md §1.3)
+// MARK: Identity mapping (docs/specs/attention.md §1.3)
 
 extension SessionID {
   /// RST/1 session IDs are SwiftMux workspace IDs: the same 16 bytes.

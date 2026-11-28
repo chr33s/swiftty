@@ -155,7 +155,8 @@ package actor GatewaySupervisor {
         }
       )
     else {
-      // A healthy link accepts exactly one command. No retry of an uncertain send.
+      // A healthy link accepts exactly one command. No retry of an uncertain
+      // send.
       close()
       return
     }

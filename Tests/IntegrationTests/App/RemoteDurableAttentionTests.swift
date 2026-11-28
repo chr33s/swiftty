@@ -114,8 +114,8 @@ struct RemoteDurableConnector: AttentionServiceConnector {
 }
 
 extension MainActorIntegrationTests {
-  /// spec.inbox.md §3.6: a remote durable host's items name their own
-  /// workers' epochs, not the host's grant epoch.
+  /// docs/specs/attention.md §3.6: a remote durable host's items name their
+  /// own workers' epochs, not the host's grant epoch.
   @MainActor
   @Suite(.serialized, .timeLimit(.minutes(1)))
   struct RemoteDurableAttentionTests {
@@ -209,8 +209,6 @@ extension MainActorIntegrationTests {
       )
     }
 
-    /// The bug: items from two workers were rejected as an invalid page,
-    /// and every link to one as a restarted service.
     @Test
     func itemsFromTwoWorkersListAndResolve() async throws {
       let first = item()

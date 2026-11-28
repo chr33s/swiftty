@@ -1,4 +1,4 @@
-/// One accepted OSC 7577 resume command (spec.md, OSC 7577 program resume).
+/// One accepted OSC 7577 resume command (docs/specs/attention.md §7).
 /// The argv is what a chosen saved-layout slot may start. It is not a live
 /// process and it does not include the token.
 public struct ProgramResumeReport: Sendable, Equatable {

@@ -11,7 +11,8 @@ private enum ScalarPrintingEnabled: ScalarPrintingPolicy {
   static var enabled: Bool { true }
 }
 
-/// Cell printing, charset translation, grapheme attachment, and the batched SIMD paths.
+/// Cell printing, charset translation, grapheme attachment, and the batched
+/// SIMD paths.
 extension TerminalState {
   // MARK: Printing
 

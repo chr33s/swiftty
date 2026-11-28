@@ -88,7 +88,7 @@ extension SSHConnection {
 }
 
 /// The outcome of one bounded connection health check
-/// (spec.roaming.md §9.1).
+/// (docs/specs/roaming.md §9.1).
 public enum SSHHealth: Sendable, Equatable {
   /// The server answered within the deadline.
   case responsive

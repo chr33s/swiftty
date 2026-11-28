@@ -296,7 +296,8 @@ public final class InMemoryRSTConnection: RSTConnection, @unchecked Sendable {
         self.release(admission, scope: scope)
         if case .closed = event {
           // Release callback captures after ordered closure. Transfer the
-          // handler out of the lock so captured objects may reenter us on deinit.
+          // handler out of the lock so captured objects may reenter us on
+          // deinit.
           let retired = self.state.withLock { s in
             let retired = s.handler
             s.handler = nil

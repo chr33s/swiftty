@@ -2,8 +2,8 @@ import SessionCore
 import SwiftMuxProtocol
 
 /// The attached workspace's tabs and panes, as a roaming client shows them
-/// in its menus (`layoutControl`, spec.roaming.md §7.6). Names and titles
-/// only: no geometry, processes or working directories.
+/// in its menus (`layoutControl`, docs/specs/roaming.md §7.6). Names and
+/// titles only: no geometry, processes or working directories.
 public struct RemoteLayout: Codable, Hashable, Sendable {
   public struct Pane: Codable, Hashable, Sendable {
     public var id: PaneID

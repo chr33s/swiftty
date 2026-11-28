@@ -3,7 +3,7 @@ import SwifttyEngine
 import TTYKit
 import Testing
 
-/// `swroam` keyed row diffing (spec.multiplexer.md §6): keyed and unkeyed
+/// `swroam` keyed row diffing (docs/specs/swiftmux.md §6): keyed and unkeyed
 /// diffs write the same bytes, and a palette change redraws keyed rows.
 struct RoamingKeyedDiffTests {
   static func frame(

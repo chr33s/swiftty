@@ -2,7 +2,7 @@ import SwiftMuxProtocol
 import SwifttyEngine
 import Synchronization
 
-/// Assigns row edit versions at export time (spec.multiplexer.md §4, "Row
+/// Assigns row edit versions at export time (docs/specs/swiftmux.md §4, "Row
 /// identity and versions"), one tracker per attachment.
 ///
 /// Versions come from comparing each exported row's content with the

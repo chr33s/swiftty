@@ -263,7 +263,8 @@ struct SFTPCancellationTests {
       finished.withLock { $0 }
     }
     #expect(completedBeforeRelease)
-    // An unrelated request must still work while the cancelled response is held.
+    // An unrelated request must still work while the cancelled response is
+    // held.
     #expect(
       try await client.read(handle, offset: 1024, length: 1024)
         == Array(data[1024 ..< 2048])

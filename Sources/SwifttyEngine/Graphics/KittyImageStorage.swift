@@ -8,7 +8,7 @@ import Synchronization
 /// so an anchored placement stores an absolute row (stable while output
 /// scrolls the primary screen into history) and the terminal moves
 /// anchors explicitly for region scrolls, reflow and history erases
-/// (spec.graphics.md §9.1). Deviation D9: on the alternate screen,
+/// (docs/specs/graphics.md §9.1). Deviation D9: on the alternate screen,
 /// full-screen scrolls move and clip placements like region scrolls, as
 /// in kitty, where Ghostty leaves pins on the top row in place.
 final class KittyImageStorage {

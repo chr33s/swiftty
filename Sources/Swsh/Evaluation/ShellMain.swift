@@ -7,7 +7,8 @@ import Glibc
 import Musl
 #endif
 
-/// One executable owns one session. Private workers bypass session initialization.
+/// One executable owns one session. Private workers bypass session
+/// initialization.
 public enum ShellMain {
   #if !canImport(Darwin)
   /// Runs the shell and exits with its status. corelibs Dispatch parks an
@@ -31,7 +32,8 @@ public enum ShellMain {
       free(path)
       let build = try LauncherPayload.buildIdentity(executable: executable)
       let options = Array(arguments.dropFirst())
-      // Private entry selection precedes any session, startup, history or terminal setup.
+      // Private entry selection precedes any session, startup, history or
+      // terminal setup.
       if options.first == Array("--swsh-external".utf8)
         || options.first == Array("--swsh-builtin".utf8)
         || options.first == Array("--swsh-descriptors".utf8)

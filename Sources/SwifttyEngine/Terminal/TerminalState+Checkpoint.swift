@@ -1,7 +1,8 @@
 import Foundation
 
-// Planned-replacement checkpoints (spec.durability.md §6). Every field is
-// encoded explicitly; the inventory below lists what is deliberately left out.
+// Planned-replacement checkpoints (docs/specs/durability.md §6). Every field
+// is encoded explicitly; the inventory below lists what is deliberately left
+// out.
 //
 // Omitted, with reason:
 // - `damage`: derived; import marks the screen fully damaged.

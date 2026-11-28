@@ -282,8 +282,8 @@ extension MainActorIntegrationTests {
       }
     }
 
-    /// spec.roaming.md §9.1: a dropped connection opens a new shell in the
-    /// same screen and says so; the old shell is not resumed.
+    /// docs/specs/roaming.md §9.1: a dropped connection opens a new shell in
+    /// the same screen and says so; the old shell is not resumed.
     @Test
     func droppedConnectionOpensANewShellAndSaysSo() async throws {
       try await withController { server, app, controller in

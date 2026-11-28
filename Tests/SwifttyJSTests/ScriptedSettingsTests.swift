@@ -4,7 +4,7 @@ import Testing
 @testable import SwifttyJS
 
 /// config.js's `swiftty.configure` supplies the settings; config.jsonc is
-/// the fallback (spec.javascript.md §2.3).
+/// the fallback (docs/specs/javascript.md §2.3).
 @Suite
 struct ScriptedSettingsTests {
   private struct Directory {

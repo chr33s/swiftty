@@ -224,7 +224,7 @@ public enum MuxIcons {
   }
 
   /// The title as shown beside its icon: without the status glyph Claude
-  /// Code leads its title with, which the icon now stands for.
+  /// Code leads its title with, which the icon stands for.
   public static func displayTitle(_ title: String) -> String {
     guard let marker = marker(of: title) else { return title }
     return String(title[marker...]).trimmingCharacters(in: .whitespaces)

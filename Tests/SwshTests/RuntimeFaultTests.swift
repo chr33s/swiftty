@@ -289,7 +289,8 @@ private func runRuntimeFault(_ fault: String) throws {
       throw ProbeFailure("failed shutdown restarted its deadline")
     }
     // The test harness supplies the external termination a stuck process would
-    // require. The supervisor remains the only reaper, and failure stays sticky.
+    // require. The supervisor remains the only reaper, and failure stays
+    // sticky.
     guard kill(-children[0], SIGKILL) == 0 else {
       throw SystemFailure("terminate probe job")
     }

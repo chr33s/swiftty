@@ -36,7 +36,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
   /// retention.
   public var multiplexer: MultiplexerConfig
   /// Ordinary SSH recovery and transport options of the direct (Remote
-  /// Hosts) client, spec.roaming.md §9.1.
+  /// Hosts) client, docs/specs/roaming.md §9.1.
   public var connection: ConnectionConfig
   /// The durable gateway's roaming listener; nil disables roaming.
   public var roaming: RoamingConfig?
@@ -173,7 +173,7 @@ public struct SwifttyConfig: Codable, Equatable, Sendable {
 }
 
 /// How the direct client's ordinary SSH connections survive network
-/// trouble (spec.roaming.md §9.1).
+/// trouble (docs/specs/roaming.md §9.1).
 public struct ConnectionConfig: Codable, Equatable, Hashable, Sendable {
   public static let attemptRange = 1 ... 10
   public static let probeIntervalRange = 15 ... 300

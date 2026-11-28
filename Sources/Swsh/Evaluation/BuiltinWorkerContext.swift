@@ -1,5 +1,6 @@
-/// Only the logical values read by this builtin cross the private process boundary.
-/// Arguments have already expanded; a worker never reparses or launches another worker.
+/// Only the logical values read by this builtin cross the private process
+/// boundary. Arguments have already expanded; a worker never reparses or
+/// launches another worker.
 struct BuiltinWorkerContext: Codable, Equatable {
   let builtin: Builtin
   let variables: [String: [UInt8]]

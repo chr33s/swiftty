@@ -94,9 +94,9 @@ extension PaneProcess {
   ) { resize(columns: columns, rows: rows, completion: completion) }
 }
 
-/// Local process owner of an in-process service (tests, benchmarks). The guardian
-/// remains the sole byte-writer owner; the runtime sees actual admissions and
-/// credit releases, never a snapshot of mutable writer counters.
+/// Local process owner of an in-process service (tests, benchmarks). The
+/// guardian remains the sole byte-writer owner; the runtime sees actual
+/// admissions and credit releases, never a snapshot of mutable writer counters.
 extension GuardianPTY: PaneProcess {
   func retire(completion: @escaping @Sendable (MuxError?) -> Void) {
     guard finished || !isOpen else {

@@ -1,7 +1,7 @@
 import Testing
 @testable import SwifttyExec
 
-/// spec.shell.md §11.6, step B1: the service manages execution contexts.
+/// docs/specs/shell.md §11.6, step B1: the service manages execution contexts.
 /// Bounded decoding and admission ordering are checked against a backend that
 /// cannot start one.
 @Suite

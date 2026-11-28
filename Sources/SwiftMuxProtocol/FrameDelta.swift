@@ -1,7 +1,7 @@
 import Checksum
 import Foundation
 
-/// A row's address plus its edit version (spec.multiplexer.md §4, "Row
+/// A row's address plus its edit version (docs/specs/swiftmux.md §4, "Row
 /// identity and versions"). Equal identities mean equal row content.
 public struct RowIdentity: Codable, Sendable, Hashable {
   public var address: HistoryAddress
@@ -40,7 +40,7 @@ public struct FrameBaseline: Sendable, Equatable {
   }
 }
 
-/// A frame expressed against an installed base frame (spec.multiplexer.md
+/// A frame expressed against an installed base frame (docs/specs/swiftmux.md
 /// §4, "Frame deltas"). Rows are copied from the base by index or carried
 /// in `replaced`; every non-cell part of the frame is carried in full.
 public struct FrameDelta: Codable, Sendable, Equatable {

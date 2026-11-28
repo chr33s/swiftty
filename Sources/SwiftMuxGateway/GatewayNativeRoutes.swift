@@ -3,7 +3,8 @@ import SwiftMuxProtocol
 import SwiftMuxXPC
 
 /// Bounded owner of native routes. The directory is monitored by its caller.
-/// Selections reuse listeners; each accepted connection still validates authority.
+/// Selections reuse listeners; each accepted connection still validates
+/// authority.
 package actor GatewayNativeRoutes {
   private struct Route {
     var authority: GuardianAuthority
@@ -128,7 +129,8 @@ package actor GatewayNativeRoutes {
   }
 
   /// Call after inventory changes, or before selection (done automatically).
-  /// Retirement disconnects frontend transports, never guardian-owned processes.
+  /// Retirement disconnects frontend transports, never guardian-owned
+  /// processes.
   package func reconcile() async throws {
     try begin()
     defer { release() }
@@ -199,7 +201,7 @@ package actor GatewayNativeRoutes {
     }
   }
 
-  /// Whether pruning keeps a route (spec.durability.md: only unavailable,
+  /// Whether pruning keeps a route (docs/specs/durability.md: only unavailable,
   /// retired or replaced entries close).
   /// - A record under the route's own authority that is available, or still
   ///   discovering, keeps it: an aborted replacement's fresh authority

@@ -3,7 +3,7 @@ import Security
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-/// The running gateway's side of an ordinary update (spec.durability.md
+/// The running gateway's side of an ordinary update (docs/specs/durability.md
 /// §5.2). Candidates must match this installation: the policy and signing
 /// identities come from the installed bundle, never from the candidate.
 package enum GatewayDaemonUpdate {

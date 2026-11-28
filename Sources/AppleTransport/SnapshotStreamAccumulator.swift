@@ -4,9 +4,10 @@ import SessionCore
 /// Accumulates one inbound snapshot stream with strict, header-driven
 /// bounds (spec §7.2, §12). Nothing beyond the 9-byte header plus the
 /// header's `encodedLength` is ever buffered, and that length is itself
-/// capped by the negotiated limit and `RSTLimits.maxSnapshotEncodedBytes`. Only an exactly complete
-/// payload is returned at FIN; partial, oversized, or trailing-data streams
-/// are errors and their bytes are discarded by the caller.
+/// capped by the negotiated limit and `RSTLimits.maxSnapshotEncodedBytes`.
+/// Only an exactly complete payload is returned at FIN; partial, oversized,
+/// or trailing-data streams are errors and their bytes are discarded by the
+/// caller.
 public struct SnapshotStreamAccumulator: Sendable {
   /// Largest stream the client will ever buffer.
   public static let hardLimit =

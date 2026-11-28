@@ -3,7 +3,7 @@ import SwiftMuxProtocol
 import SwifttyEngine
 import Synchronization
 
-/// Client-side kitty graphics pixels for one connection (spec.graphics.md
+/// Client-side kitty graphics pixels for one connection (docs/specs/graphics.md
 /// §14.4): frames reference images by key; missing pixels are fetched in
 /// `imageChunk` replies and cached, least recently used first out, within
 /// a byte budget. Memory only: images are never written to disk.

@@ -26,8 +26,8 @@ package final class TerminalDisplay {
   private var animationTimer: Timer?
   private var hasImages = false
 
-  /// Direct embedders suspend on occlusion. Native mux preserves its existing
-  /// ability to admit an attached window's frame while another window covers it.
+  /// Direct embedders suspend on occlusion. Native mux still admits an
+  /// attached window's frame while another window covers it.
   package init(
     view: MTKView,
     renderer: MetalRenderer,
@@ -202,8 +202,9 @@ package final class TerminalDisplay {
             ancestor = current.superlayer
           }
           guard speed != 0 else { return false }
-          // Retained animations still run; stop polling only after their active time ends.
-          // Core Animation resolves a zero begin time when it commits the animation.
+          // Retained animations still run; stop polling only after their
+          // active time ends. Core Animation resolves a zero begin time when
+          // it commits the animation.
           if !animation.isRemovedOnCompletion, animation.beginTime != 0 {
             let time =
               (layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -233,7 +234,8 @@ package final class TerminalDisplay {
   package func observeVisibility() {
     guard let view else { return }
     visibilityObservers.removeAll()
-    // Opacity composites the existing frame; redraw only when transparency ends.
+    // Opacity composites the existing frame; redraw only when transparency
+    // ends.
     let refresh: @Sendable (Bool) -> Void = { [weak self] becameVisible in
       DispatchQueue.main.async {
         guard let self else { return }
@@ -279,7 +281,7 @@ package final class TerminalDisplay {
 
   /// Kitty animation is an independent animation source: it runs only
   /// while the surface is visible, and Reduce Motion holds it on its
-  /// current frame (spec.graphics.md §11, §13.4).
+  /// current frame (docs/specs/graphics.md §11, §13.4).
   private func updateImageAnimation() {
     let needed =
       hasImages && !isStopped && isSurfaceVisible

@@ -10,7 +10,7 @@ import TestSupport
 import Testing
 
 /// Lease-free attention metadata over the SSH bootstrap channel and the
-/// reveal path (spec.inbox.md §3, §4; acceptance 16, 18).
+/// reveal path (docs/specs/attention.md §3, §4; acceptance 16, 18).
 @Suite(.timeLimit(.minutes(1)))
 struct RemoteAttentionTests {
   private static let blocked =

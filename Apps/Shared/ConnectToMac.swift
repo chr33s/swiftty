@@ -5,7 +5,7 @@ import SwiftUI
 /// A Mac the user is about to connect to, from Nearby Macs or a
 /// connection code. Temporary: it is not a saved host, its expected keys
 /// are not trusted keys, and creating one connects to nothing
-/// (spec.connection-setup.md D1, D4). Cancellation discards it.
+/// (docs/specs/roaming.md D1, D4). Cancellation discards it.
 public struct HostCandidate: Hashable, Identifiable, Sendable {
   public enum Source: Hashable, Sendable {
     /// Found by Bonjour: a name and a resolved address, nothing more.

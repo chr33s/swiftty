@@ -9,7 +9,7 @@ import SwifttyEngine
 @testable import TerminalHost
 import Testing
 
-/// A22 (spec.roaming.md §7.5, §13): `copySelection` across unfetched
+/// A22 (docs/specs/roaming.md §7.5, §13): `copySelection` across unfetched
 /// history between a real host and a real `RoamingClient` over the A3
 /// impaired path.
 @Suite(.serialized, .timeLimit(.minutes(5)))

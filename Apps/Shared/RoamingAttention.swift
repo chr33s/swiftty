@@ -16,7 +16,7 @@ protocol RoamingAttentionMetadataService: AttentionService {
 }
 
 /// Attention metadata for roaming hosts over the SSH bootstrap channel
-/// (spec.inbox.md §3, §9): host-key check and authentication first, then
+/// (docs/specs/attention.md §3): host-key check and authentication first, then
 /// lease-free `attention` requests to the SwiftMux service. Opening a pane
 /// goes through the ordinary roaming attachment, with explicit takeover.
 struct RoamingAttentionConnector: AttentionServiceConnector {
@@ -229,9 +229,9 @@ final class RoamingAttentionService: RoamingAttentionMetadataService, Sendable {
 // MARK: Inbox across configured hosts
 
 /// A host whose inbox is listed beside the saved remote hosts: the native
-/// Mac app's own SwiftMux gateway (spec.inbox.md §3.5). Its connector must
-/// yield an `AttentionInboxService`; it never prompts, so every refresh
-/// reads it.
+/// Mac app's own SwiftMux gateway (docs/specs/attention.md §3.5). Its
+/// connector must yield an `AttentionInboxService`; it never prompts, so
+/// every refresh reads it.
 public struct LocalAttentionSource: Sendable {
   public let host: NavigationHost
   public let connector: any AttentionServiceConnector
@@ -244,7 +244,7 @@ public struct LocalAttentionSource: Sendable {
 
 /// The one attention inbox: every configured Mac's, plus this Mac's own
 /// in the native app (`LocalAttentionSource`), keyed by `(host, service
-/// epoch, occurrence)` (spec.inbox.md §3.5, §3.6). Remote hosts are
+/// epoch, occurrence)` (docs/specs/attention.md §3.5, §3.6). Remote hosts are
 /// fetched on demand over SSH; the local source is reread whenever the
 /// app learns its inbox changed.
 @MainActor
@@ -329,10 +329,8 @@ public final class RoamingInboxModel {
       resultEntries = entries.filter { $0.item.category == .result }
     }
   }
-  /// The saved remote hosts' entries.
   @ObservationIgnored
   private var remoteEntries: [Entry] = [] { didSet { mergeEntries() } }
-  /// The local source's entries.
   @ObservationIgnored
   private var localEntries: [Entry] = [] { didSet { mergeEntries() } }
   /// `entries` split by section, cached so the inbox does not filter up
@@ -527,8 +525,8 @@ public final class RoamingInboxModel {
   }
 
   /// The page loop must not resume on the main actor. A metadata reply that
-  /// waits for that actor missed the two-second publication predicate while
-  /// the actor was busy; one hop publishes the finished snapshot.
+  /// waits for that actor misses the two-second publication predicate while
+  /// the actor is busy; one hop publishes the finished snapshot.
   nonisolated private static func startRefresh(
     model: RoamingInboxModel,
     generation: UUID,
@@ -886,11 +884,11 @@ public final class RoamingInboxModel {
 
   // MARK: Seen on display
 
-  /// Showing an entry marks it seen; it never resolves it (spec.inbox.md
-  /// §3.5). Each occurrence is sent once, batched per host over one
-  /// connection that never prompts, without rereading the host: the
-  /// entry is updated in place. A failure is not shown; a later display
-  /// tries again.
+  /// Showing an entry marks it seen; it never resolves it
+  /// (docs/specs/attention.md §3.5). Each occurrence is sent once, batched
+  /// per host over one connection that never prompts, without rereading the
+  /// host: the entry is updated in place. A failure is not shown; a later
+  /// display tries again.
   func shown(_ entry: Entry) {
     guard !entry.item.seen, seenSent.insert(entry.id).inserted else { return }
     pendingSeen.append(entry)

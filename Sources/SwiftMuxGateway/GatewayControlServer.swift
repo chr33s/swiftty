@@ -68,7 +68,8 @@ package final class GatewayControlServer: @unchecked Sendable {
       }
     }
     for task in pending { await task.value }
-    // Every job queues completion before it finishes. Drain those callbacks too.
+    // Every job queues completion before it finishes. Drain those callbacks
+    // too.
     await withCheckedContinuation { continuation in
       queue.async { continuation.resume() }
     }

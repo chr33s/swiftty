@@ -6,7 +6,7 @@ if [ "$#" -ne 0 ]; then
   exit 2
 fi
 
-# spec.shell.md §11.6, steps A1 and B1: no decoding, preview, or denial
+# docs/specs/shell.md §11.6, steps A1 and B1: no decoding, preview, or denial
 # path may reach effectful shell preparation, a host launch, or a redirection.
 # SwifttyExec (the context protocol and admission) therefore has no
 # package dependency beyond SHA-256 on Linux, and SwshAgent (swsh's headless interface) depends on it

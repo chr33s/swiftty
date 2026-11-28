@@ -147,7 +147,6 @@ extension KittyGraphics {
   /// The placeholder runs of one row (`TerminalState.kittyPlaceholderRow`).
   public struct PlaceholderRow: Sendable, Equatable {
     var runs: [PlaceholderRun] = []
-    /// Whether the row holds no placeholder run.
     public var isEmpty: Bool { runs.isEmpty }
     public init() {}
   }
@@ -335,7 +334,7 @@ extension TerminalState {
     var out: [KittyGraphics.Placement] = []
 
     // Placeholder runs per captured row, from the caller's cache when
-    // given (spec.graphics.md §10.2).
+    // given (docs/specs/graphics.md §10.2).
     var runs:
       [(
         y: Int, run: KittyGraphics.PlaceholderRun,
@@ -489,7 +488,7 @@ extension TerminalState {
   }
 
   /// All frames of the animated images `placements` show, excluding the
-  /// ones shown (Phase 5 frame sets, spec.graphics.md §16.4).
+  /// ones shown (Phase 5 frame sets, docs/specs/graphics.md §16.4).
   public func kittyAnimationFrames(
     of placements: [KittyGraphics.Placement]
   ) -> [KittyImagePixels] {

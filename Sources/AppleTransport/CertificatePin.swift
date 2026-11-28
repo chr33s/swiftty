@@ -22,8 +22,9 @@ public enum CertificatePinError: Error, Equatable, Sendable {
 }
 
 /// Server certificate delivered through the SSH-authenticated bootstrap
-/// (spec §5.2; spec.inbox.md §1.8): a connection-scoped trust anchor with
-/// no system trust, no other self-signed certificate, no chain building.
+/// (spec §5.2; docs/specs/attention.md §1.8): a connection-scoped trust
+/// anchor with no system trust, no other self-signed certificate, no chain
+/// building.
 ///
 /// The QUIC pin is the SHA-256 of the leaf's DER SubjectPublicKeyInfo
 /// (`spkiSHA256`). When a grant carries it, the leaf must match it and, as

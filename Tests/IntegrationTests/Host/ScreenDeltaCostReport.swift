@@ -8,8 +8,8 @@ import SwiftMuxProtocol
 @testable import TerminalHost
 import Testing
 
-/// spec.roaming.md §13: bytes per screen and client CPU, with and without
-/// `screenDeltas` (both zlib-encoded), for 80×24 typing and 200×80
+/// docs/specs/roaming.md §13: bytes per screen and client CPU, with and
+/// without `screenDeltas` (both zlib-encoded), for 80×24 typing and 200×80
 /// scrolling over the A3 impaired path. A report, not a gate: run with
 /// `SWIFTTY_DELTA_REPORT=1`.
 @Suite(
@@ -135,7 +135,6 @@ struct ScreenDeltaCostReport {
               limits: SnapshotFrame.frameLimits
             ), let decoded = RoamingClient.screen(frame, header: header)
           else { continue }
-          // RST/1 frames carry their revision in the record header.
           bases[decoded.header.screenRevision] = decoded.paneFrame
         case nil: continue
         }

@@ -5,7 +5,7 @@ import Foundation
 ///
 /// This is a pure value type; the WatchConnectivity adapter in
 /// `Apps/MobileClient` owns one behind a lock. Its contract
-/// (spec.roaming.md §2.3, §A.3.D):
+/// (docs/specs/roaming.md §2.3, §A.3.D):
 ///
 /// - Replies carry the latest *observed* state with its original capture
 ///   time. Answering never advances `capturedAt`, never claims the Mac was
@@ -171,8 +171,6 @@ public struct PhoneCompanionBridge: Sendable {
   }
 
   /// Applies new settings. Returns the context to publish when it changed.
-  /// Turning sharing off clears all cached companion data and yields
-  /// `.cleared`, which tells the watch to clear its cache as well.
   public mutating func update(
     _ newSettings: CompanionSettings,
     now: Date

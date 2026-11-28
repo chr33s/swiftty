@@ -3,7 +3,7 @@ import RoamingApp
 import SwiftUI
 
 /// Window › Remote Hosts: the direct client shared with the iPhone and
-/// iPad apps (spec.roaming.md), on the AppKit terminal surface. Saved
+/// iPad apps (docs/specs/roaming.md), on the AppKit terminal surface. Saved
 /// hosts, QUIC roaming (RST/1) and ordinary SSH shells to other Macs,
 /// SSH keys, SFTP, pairing, the app's one attention inbox (`AppInbox`,
 /// this Mac's and the remote hosts') and the client's own settings.

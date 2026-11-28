@@ -2,7 +2,7 @@ import Crypto
 import Darwin
 
 /// Blowfish with the "expensive key schedule" bcrypt uses, only as far as
-/// `bcrypt_pbkdf` needs it (spec.ssh-identity.md §6.4). Not a general
+/// `bcrypt_pbkdf` needs it (docs/specs/ssh-identity.md §6.4). Not a general
 /// cipher: there is no decryption and no padding.
 struct Blowfish {
   /// P-array (18 words) followed by S-boxes S0–S3 (256 words each).
@@ -125,7 +125,7 @@ struct Blowfish {
 }
 
 /// OpenBSD's `bcrypt_pbkdf`, the KDF of encrypted `openssh-key-v1` files
-/// (spec.ssh-identity.md §6.4). Callers bound `rounds` before calling.
+/// (docs/specs/ssh-identity.md §6.4). Callers bound `rounds` before calling.
 enum BcryptPBKDF {
   static let hashSize = 32
   private static let magic = Array("OxychromaticBlowfishSwatDynamite".utf8)

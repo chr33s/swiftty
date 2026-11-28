@@ -17,7 +17,7 @@ public enum SMX {
   public static let innerTerm = "swmux-256color"
   public static let fallbackInnerTerm = "xterm-256color"
   /// The installed durable gateway's native control service
-  /// (spec.durability.md §9); `swiftty` and `swmux` connect here.
+  /// (docs/specs/durability.md §9); `swiftty` and `swmux` connect here.
   public static let gatewayControlService =
     "com.chr33s.swiftty.swiftmux-gateway.control"
 }
@@ -85,7 +85,7 @@ public struct ClientCapabilities: OptionSet, Codable, Sendable, Equatable {
   /// The client answers `clipboardRead` and `clipboardWrite` events.
   /// Only frontends with a pasteboard ask for it (not in `supported`).
   public static let clipboardRequests = ClientCapabilities(rawValue: 1 << 3)
-  /// The client decodes `SMXB/1` frame records (spec.multiplexer.md §4).
+  /// The client decodes `SMXB/1` frame records (docs/specs/swiftmux.md §4).
   public static let binaryFrames = ClientCapabilities(rawValue: 1 << 4)
   /// The client applies frame deltas and sends `requestFullFrame`.
   public static let frameDeltas = ClientCapabilities(rawValue: 1 << 5)
@@ -98,7 +98,7 @@ public struct ClientCapabilities: OptionSet, Codable, Sendable, Equatable {
   public static let paneProgram = ClientCapabilities(rawValue: 1 << 7)
   /// The client draws kitty graphics: frames carry `images` and the
   /// client fetches pixels with `imageChunk` (not in `supported`; only
-  /// frontends that render images ask, spec.graphics.md §14.1).
+  /// frontends that render images ask, docs/specs/graphics.md §14.1).
   public static let images = ClientCapabilities(rawValue: 1 << 8)
   /// The client decodes floating layers and a tab whose tiled tree is
   /// empty. Without it, attaching to a workspace that has a layer is
@@ -222,13 +222,13 @@ public struct ServiceFeatures: OptionSet, Codable, Sendable, Equatable {
     rawValue: 1 << 12
   )
   /// `savedLayoutState`, `newWorkspaceFromTemplate` and End dispositions
-  /// on a workspace-scoped worker (spec.durability.md §12.2).
+  /// on a workspace-scoped worker (docs/specs/durability.md §12.2).
   public static let savedLayoutMetadata = ServiceFeatures(rawValue: 1 << 13)
   /// `endWorkspaceIfUnused` and `roamingSessionChanged`, for a roaming
   /// host outside the service (a durable gateway).
   public static let roamingControl = ServiceFeatures(rawValue: 1 << 14)
   /// Kitty graphics in panes: `PaneFrame.images` and `imageChunk`
-  /// (spec.graphics.md §14).
+  /// (docs/specs/graphics.md §14).
   public static let kittyGraphics = ServiceFeatures(rawValue: 1 << 15)
   /// Floating layers: `floatPane`, `newLayer`, `placeLayer`, `orderLayer`,
   /// `minimizeLayer`, `closeLayer`, `dockPane` and `setLayerRatio`.
@@ -254,7 +254,8 @@ public struct Welcome: Codable, Sendable {
   public var innerTerm: String
   /// Empty when the service omitted the field (an older build).
   public var features: ServiceFeatures
-  /// Echoes the accepted gateway declaration; absence means no forwarding support.
+  /// Echoes the accepted gateway declaration; absence means no forwarding
+  /// support.
   public var forwardedTransport: LeaseHolder.Transport?
 
   public init(
@@ -635,7 +636,6 @@ public struct ReadyNotice: Codable, Sendable, Equatable {
   }
 }
 
-/// Selects a workspace by identity or display name.
 public enum WorkspaceSelector: Codable, Sendable, Equatable {
   case id(WorkspaceID)
   case name(String)
@@ -811,7 +811,7 @@ public enum MuxCommand: Codable, Sendable, Equatable {
   /// `expectedLease` must name the lease generation the user saw, so a
   /// stale prompt cannot displace a newer holder.
   case takeover(WorkspaceSelector, expectedLease: UInt64)
-  /// Gateway relay only (spec.durability.md §6): after a planned
+  /// Gateway relay only (docs/specs/durability.md §6): after a planned
   /// replacement, continue the controller lease the checkpoint carried.
   /// `nextInput` is the relay's watermark: every sequence after the
   /// checkpoint's was refused by the frozen worker, so it is never reused.
@@ -909,7 +909,7 @@ public enum MuxCommand: Codable, Sendable, Equatable {
   /// `commandOutput`.
   case commandOutput(pane: PaneID, at: HistoryAddress?)
   /// With `liveSelection`: the text of a selection, from the authoritative
-  /// grid (spec.multiplexer.md §4, "Live selection across pages").
+  /// grid (docs/specs/swiftmux.md §4, "Live selection across pages").
   case copySelection(CopySelectionRequest)
 
   /// With `kittyGraphics`: pixels of an image a frame references, from
@@ -944,7 +944,7 @@ public enum MuxCommand: Codable, Sendable, Equatable {
   }
 
   /// Admitted while a planned replacement is frozen: reads that change no
-  /// engine or graph state (spec.durability.md §7.2).
+  /// engine or graph state (docs/specs/durability.md §7.2).
   public var allowedWhileMigrating: Bool {
     switch self {
     case .status, .listWorkspaces, .observeWorkspaces, .observeWorkspaceGraph,

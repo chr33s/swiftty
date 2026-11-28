@@ -9,7 +9,8 @@ import SwifttyCore
 import Synchronization
 import Testing
 
-/// Row versions, `SMXB/1` and frame deltas (spec.multiplexer.md §4, gate C11).
+/// Row versions, `SMXB/1` and frame deltas (docs/specs/swiftmux.md §4, gate
+/// C11).
 struct FrameDeltaTests {
   /// Exports frames of one session the way a pane does: one tracker, one
   /// revision sequence.

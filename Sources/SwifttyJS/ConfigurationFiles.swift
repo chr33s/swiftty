@@ -1,7 +1,8 @@
 import Foundation
 import SwifttyConfig
 
-/// Editor support is bundled with the application; no package manager is needed.
+/// Editor support is bundled with the application; no package manager is
+/// needed.
 public enum JavaScriptConfiguration {
   /// The directory of the settings file processes without options select
   /// (`$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty`), so

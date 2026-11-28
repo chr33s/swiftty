@@ -126,7 +126,7 @@ struct MuxUpdateBundleTests {
       finished.withLock { $0 },
       "metadata validation must finish before any FIFO writer appears"
     )
-    // Release a blocked old implementation without leaving a hung worker.
+    // Release a blocked implementation without leaving a hung worker.
     if fifo, !finished.withLock({ $0 }) {
       let writer = Darwin.open(metadata.path, O_WRONLY | O_NONBLOCK)
       try #require(writer >= 0)

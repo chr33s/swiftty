@@ -5,7 +5,7 @@ import ImageIO
 import Testing
 import ZlibCodec
 
-// Ports of Ghostty's kitty graphics tests at 167acf0c (spec.graphics.md
+// Ports of Ghostty's kitty graphics tests at 167acf0c (docs/specs/graphics.md
 // KG19) with Ghostty's exact expected values:
 // src/terminal/kitty/graphics_command.zig, graphics_exec.zig,
 // graphics_storage.zig, graphics_image.zig, graphics_unicode.zig,
@@ -15,7 +15,7 @@ import ZlibCodec
 // encoding. Page pins, tracked-pin counts, allocator injection and
 // Windows path rules are omitted (listed at the end of this file);
 // tests already in KittyGraphicsTests.swift with the same values are not
-// repeated. Deviations are marked `// D<n>:` (spec.graphics.md §19).
+// repeated. Deviations are marked `// D<n>:` (docs/specs/graphics.md §19).
 
 private func apc(_ body: String) -> String { "\u{1B}_G\(body)\u{1B}\\" }
 
@@ -2636,7 +2636,8 @@ struct KittyPlaceholderOracleTests {
 
   @Test
   func `unicode render placement dog 4x2`() throws {
-    // (offset_x, offset_y, source_x, source_y, source_w, source_h, dest_w, dest_h)
+    // (offset_x, offset_y, source_x, source_y, source_w, source_h, dest_w,
+    // dest_h)
     #expect(
       try #require(render(columns: 4, rows: 2, row: 0)) == [
         0, 36, 0, 0, 500, 153, 144, 44,

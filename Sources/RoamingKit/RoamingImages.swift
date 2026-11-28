@@ -4,10 +4,10 @@ import SwiftMuxProtocol
 import SwifttyEngine
 import Synchronization
 
-/// Kitty graphics pixels a roaming client holds (spec.graphics.md §16.4):
-/// keyed by the host's content digest so images survive attachment epochs
-/// and outages, with a per-session key-to-digest map. Memory only, least
-/// recently used first out within a byte budget.
+/// Kitty graphics pixels a roaming client holds (docs/specs/graphics.md
+/// §16.4): keyed by the host's content digest so images survive attachment
+/// epochs and outages, with a per-session key-to-digest map. Memory only,
+/// least recently used first out within a byte budget.
 public final class RoamingImageCache: Sendable {
   struct Entry {
     var pixels: KittyImagePixels
@@ -31,7 +31,7 @@ public final class RoamingImageCache: Sendable {
   private let boxes = Mutex(false)
 
   /// Images are off on this client's path: placements without pixels draw
-  /// as neutral boxes (spec.graphics.md §16.4).
+  /// as neutral boxes (docs/specs/graphics.md §16.4).
   public var drawsBoxes: Bool {
     get { boxes.withLock { $0 } }
     set { boxes.withLock { $0 = newValue } }
@@ -85,7 +85,6 @@ public final class RoamingImageCache: Sendable {
 
   public var residentBytes: Int { state.withLock { $0.bytes } }
 
-  /// Stores a decoded blob's pixels.
   public func insert(_ blob: ImageBlob, rgba: [UInt8]) -> Bool {
     guard
       let pixels = KittyImagePixels(
@@ -121,10 +120,10 @@ public final class RoamingImageCache: Sendable {
     return true
   }
 
-  /// Maps `key` to `digest`; false when the digest is not cached.
   /// Drops the key-to-digest map, keeping pixels (a new client starts).
   public func forgetKeys() { state.withLock { $0.keys.removeAll() } }
 
+  /// Maps `key` to `digest`; false when the digest is not cached.
   public func alias(_ key: UInt64, digest: String) -> Bool {
     state.withLock { s in
       guard s.entries[digest] != nil else { return false }

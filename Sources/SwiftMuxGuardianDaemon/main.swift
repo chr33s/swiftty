@@ -4,8 +4,9 @@ import Foundation
 import ServiceManagement
 import SwiftMuxGuardian
 
-// The installer asks the helper to register its own agent (spec.durability.md
-// §9): only this bundle can name its embedded LaunchAgent.
+// The installer asks the helper to register its own agent
+// (docs/specs/durability.md §9): only this bundle can name its embedded
+// LaunchAgent.
 if CommandLine.arguments.count == 2,
   ["register", "unregister", "status"].contains(CommandLine.arguments[1])
 {

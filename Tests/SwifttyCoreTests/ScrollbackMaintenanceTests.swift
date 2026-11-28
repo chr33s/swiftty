@@ -157,7 +157,7 @@ struct ScrollbackMaintenanceTests {
     leaving.noteActivity(generation: 1)
     #expect(coordinator.isTimerArmed)
     // Dedicated threads, not the shared global queue: under a loaded
-    // parallel test run its worker pool can be exhausted, which delayed
+    // parallel test run its worker pool can be exhausted, which delays
     // these blocks past the waits. The timeouts only bound a hang.
     let group = DispatchGroup()
     func run(_ body: @escaping @Sendable () -> Void) {

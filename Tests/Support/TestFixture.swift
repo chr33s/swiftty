@@ -1,6 +1,7 @@
 import Testing
 
-/// Retains fixture bytes while making terminal control characters safe in test output.
+/// Retains fixture bytes while making terminal control characters safe in
+/// test output.
 public struct TestFixture<Value>: CustomTestStringConvertible, CustomReflectable
 {
   public let value: Value

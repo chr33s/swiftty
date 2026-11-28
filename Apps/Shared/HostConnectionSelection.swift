@@ -9,7 +9,8 @@ struct HostConnectionSelection: Identifiable, Hashable, Sendable {
   let identity: SSHIdentityStore.AuthenticationReference?
   var id: UUID { host.id }
 
-  /// A renamed key remains the same target; account and credential changes do not.
+  /// A renamed key remains the same target; account and credential changes
+  /// do not.
   func hasSameTarget(as other: Self) -> Bool {
     guard host == other.host, context == other.context else { return false }
     switch (identity, other.identity) {

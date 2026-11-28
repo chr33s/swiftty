@@ -9,7 +9,7 @@ import TestSupport
 @testable import SwifttyEngine
 
 /// Kitty graphics rendering: layers, default-background show-through,
-/// text-area clipping, placeholders and texture reuse (spec.graphics.md
+/// text-area clipping, placeholders and texture reuse (docs/specs/graphics.md
 /// §13, KG20/KG21).
 @Suite(.serialized)
 struct KittyGraphicsRenderTests {

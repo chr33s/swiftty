@@ -94,8 +94,9 @@ package enum GuardianRequest: Codable, Sendable {
     through: UInt64
   )
 
-  // Planned replacement (spec.durability.md §7). The candidate is admitted
-  // only for its transaction; it has no command authority until release.
+  // Planned replacement (docs/specs/durability.md §7). The candidate is
+  // admitted only for its transaction; it has no command authority until
+  // release.
   case migrationHello(
     version: Int,
     workspace: WorkspaceID,
@@ -153,7 +154,7 @@ package enum GuardianEvent: Codable, Sendable {
   case exited(pane: GuardianPaneHandle, status: Int32, forced: Bool)
   case refused(MuxError)
 
-  // Planned replacement (spec.durability.md §7).
+  // Planned replacement (docs/specs/durability.md §7).
   /// To the old worker: close admission and settle for a cut.
   case migrationFreeze(transaction: UUID)
   /// To the old worker: output through the cut is applied; export now.
@@ -171,7 +172,7 @@ package enum GuardianEvent: Codable, Sendable {
   case migrationReleased(transaction: UUID)
 }
 
-/// Planned-replacement phases (spec.durability.md §7.1).
+/// Planned-replacement phases (docs/specs/durability.md §7.1).
 package enum GuardianMigrationPhase: String, Codable, Sendable, Equatable {
   case preparing
   case frozen

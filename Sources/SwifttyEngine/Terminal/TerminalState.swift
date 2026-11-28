@@ -221,12 +221,13 @@ public struct TerminalState: ~Copyable {
   package var programResumeToken: String?
   /// Accepted resume records (`ProgramResume.swift`). Resets do not clear it.
   var programResume = ProgramResumeStore()
-  /// `programResume` records changed since the last `takeProgramResumeChange()`.
+  /// `programResume` records changed since the last
+  /// `takeProgramResumeChange()`.
   package var programResumeChanged = false
   /// Test clock in Unix seconds. Nil uses the wall clock. Not checkpointed.
   package var programResumeTime: Int64?
 
-  /// Kitty graphics (spec.graphics.md). When false, graphics commands
+  /// Kitty graphics (docs/specs/graphics.md). When false, graphics commands
   /// are ignored and `a=q` gets no reply, so programs see a terminal
   /// without image support.
   public var kittyGraphicsEnabled = true
@@ -369,7 +370,6 @@ public struct TerminalState: ~Copyable {
       modes.contains(.origin) || cursor.x >= scrollLeft ? scrollLeft : 0
   }
 
-  /// IND: move down, scrolling the region at its bottom margin.
   /// LF for the parser's CR LF fast path: a recycled row is blanked lazily,
   /// so the next line writes most cells once. Selections read cells while
   /// scrolling, so they opt out.
@@ -403,6 +403,7 @@ public struct TerminalState: ~Copyable {
     }
   }
 
+  /// IND: move down, scrolling the region at its bottom margin.
   mutating func index() {
     cursor.pendingWrap = false
     if cursor.y < scrollTop || cursor.y > scrollBottom {
@@ -442,7 +443,7 @@ public struct TerminalState: ~Copyable {
   }
 
   /// IND scrolling a region in place with placements on screen
-  /// (spec.graphics.md §9.1).
+  /// (docs/specs/graphics.md §9.1).
   @inline(never)
   private mutating func kittyIndexScroll() {
     withKittyScroll(delta: -1, inPlace: true) { t in
@@ -462,7 +463,7 @@ public struct TerminalState: ~Copyable {
   }
 
   /// Rows above a bottom margin scroll into history; placements in the
-  /// region move with them (spec.graphics.md §9.1).
+  /// region move with them (docs/specs/graphics.md §9.1).
   @inline(never)
   private mutating func kittyScrollIntoHistory(_ count: Int) {
     withKittyScroll(delta: -min(count, scrollBottom + 1), inPlace: false) {

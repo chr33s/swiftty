@@ -6,7 +6,8 @@ import Glibc
 import Musl
 #endif
 
-/// Owns byte-preserving, NUL-terminated copies for one spawn or replacement call.
+/// Owns byte-preserving, NUL-terminated copies for one spawn or replacement
+/// call.
 struct CStringVector: ~Copyable {
   private let pointers: [UnsafeMutablePointer<CChar>?]
 

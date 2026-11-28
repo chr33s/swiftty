@@ -7,7 +7,7 @@ import SwiftMuxClient
 import SwiftMuxProtocol
 import SwiftUI
 
-/// The app's one attention inbox (spec.inbox.md §3.5): this Mac's
+/// The app's one attention inbox (docs/specs/attention.md §3.5): this Mac's
 /// workspaces, read through the durable gateway, merged with every saved
 /// remote host's, in one model (`RoamingInboxModel`) and one view
 /// (`AttentionInboxView`). Workspace windows show it in their toolbar

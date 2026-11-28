@@ -8,7 +8,8 @@ import SwiftMuxXPC
 /// One authenticated native frontend routed to one guardian-discovered worker.
 /// All methods and callbacks run on the frontend channel queue. The enclosing
 /// router owns workspace selection and retains this object until `closed`.
-/// Wire identities and acknowledgement timing are preserved; nothing is replayed.
+/// Wire identities and acknowledgement timing are preserved; nothing is
+/// replayed.
 /// Sendable: state is touched only on the frontend channel queue.
 package final class GatewayNativeRelay: @unchecked Sendable {
   private struct CommandCharge {
@@ -18,7 +19,7 @@ package final class GatewayNativeRelay: @unchecked Sendable {
     let inboxChange: Bool?
   }
 
-  /// Planned replacement (spec.durability.md §6): moving this frontend's
+  /// Planned replacement (docs/specs/durability.md §6): moving this frontend's
   /// attachment to the candidate without closing the frontend.
   private enum Rebind {
     /// Waiting for the old worker to answer outstanding work.

@@ -166,7 +166,8 @@ public enum ConfigLoader {
       if let missing { path.append(missing) }
       throw diagnostic(path, context.debugDescription)
     }
-    // Reject unknown keys, including spelling mistakes, consistently with schema.json.
+    // Reject unknown keys, including spelling mistakes, consistently with
+    // schema.json.
     let allowed = allowedKeys
     // In source order by each path's own stored offset (one lookup per
     // path, not two per comparison).

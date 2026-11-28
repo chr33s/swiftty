@@ -5,11 +5,12 @@ import SwiftMuxClient
 import SwiftMuxProtocol
 
 /// `AttentionInboxService` over the durable gateway's native control
-/// (spec.inbox.md §3.7): the XPC peer check and control handshake are the
-/// authentication (step 3), and every metadata request is lease-free. The
-/// gateway sends a reference only to the worker whose service epoch it
-/// names, so that worker's epoch is the one the navigator checks. Opening
-/// a pane is the frontend's own attachment (`AttentionPaneOpener`).
+/// (docs/specs/attention.md §3.7): the XPC peer check and control handshake
+/// are the authentication (step 3), and every metadata request is
+/// lease-free. The gateway sends a reference only to the worker whose
+/// service epoch it names, so that worker's epoch is the one the navigator
+/// checks. Opening a pane is the frontend's own attachment
+/// (`AttentionPaneOpener`).
 ///
 /// A gateway that predates attention requests answers every one with
 /// `unsupported` ("update required"); nothing is sent to it.

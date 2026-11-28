@@ -2,7 +2,7 @@ import Foundation
 import SessionCore
 import SwiftMuxProtocol
 
-/// The RST/1 envelope of an `SMXB/1` screen (spec.roaming.md §7.2): its
+/// The RST/1 envelope of an `SMXB/1` screen (docs/specs/roaming.md §7.2): its
 /// session, attachment epoch, revisions and applied input.
 public struct RSTFrameHeader: Hashable, Sendable {
   public static let byteCount = SessionID.byteCount + 4 * 8

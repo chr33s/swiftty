@@ -7,7 +7,7 @@ import Synchronization
 /// One lease-free control client per worker, opened on first use, for
 /// workspace-wide requests the gateway answers itself: attention metadata
 /// for native control (`GatewayControlCommand.attention`) and the roaming
-/// host. A client never holds a lease.
+/// host.
 ///
 /// A client is pinned to the worker authority it was opened for. It is
 /// reused only while that authority is still the workspace's current one

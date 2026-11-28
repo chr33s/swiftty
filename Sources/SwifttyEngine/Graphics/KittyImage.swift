@@ -11,7 +11,7 @@ import ImageIO
 /// Kitty graphics images, chunked loads, transmission media and decoding.
 ///
 /// Ported from Ghostty's `src/terminal/kitty/graphics_image.zig` at
-/// 167acf0c. Deviations (spec.graphics.md §19):
+/// 167acf0c. Deviations (docs/specs/graphics.md §19):
 /// - D3: a file read is abandoned after 250 ms.
 /// - D4: in-flight chunk data is also capped by the storage limit.
 /// - D6: file, temporary-file and shared-memory media are refused unless

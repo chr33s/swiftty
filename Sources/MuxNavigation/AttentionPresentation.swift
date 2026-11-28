@@ -1,8 +1,8 @@
 import Foundation
 import SwiftMuxProtocol
 
-/// How every inbox presents an attention item (spec.inbox.md §3): the
-/// native macOS window and the direct clients share this wording, the
+/// How every inbox presents an attention item (docs/specs/attention.md §3):
+/// the native macOS window and the direct clients share this wording, the
 /// sanitizing of untrusted program text and the snooze rules, and differ
 /// only in the views that host them. Foundation only.
 public enum AttentionPresentation {

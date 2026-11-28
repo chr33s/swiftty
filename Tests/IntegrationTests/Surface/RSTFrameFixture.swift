@@ -144,7 +144,6 @@ extension PresentationFrame {
   /// Plain text of each row, trailing blanks trimmed.
   var textLines: [String] { (0 ..< rows).map(line) }
 
-  /// The cell at `row`, `column`.
   func cell(_ row: Int, _ column: Int) -> Cell { cells[row * columns + column] }
 }
 

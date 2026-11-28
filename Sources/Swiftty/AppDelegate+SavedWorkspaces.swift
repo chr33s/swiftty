@@ -2,9 +2,9 @@ import AppKit
 import SwiftMuxProtocol
 import SwifttyCore
 
-// Terminal Service › Saved Workspaces… (spec.durability.md §12.2.2). The
-// policy belongs to the gateway, not to this app's configuration file, so
-// every app instance and `swmux` see the same settings.
+// Terminal Service › Saved Workspaces… (docs/specs/durability.md §12.2.2).
+// The policy belongs to the gateway, not to this app's configuration file,
+// so every app instance and `swmux` see the same settings.
 extension AppDelegate {
   @objc
   func savedWorkspaces(_ sender: Any?) {

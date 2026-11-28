@@ -1,5 +1,5 @@
-/// A strict, bounded JSON reader for protocol frames. Unlike a general decoder it
-/// rejects duplicate keys, non-integer numbers, and lone surrogates, so two
+/// A strict, bounded JSON reader for protocol frames. Unlike a general decoder
+/// it rejects duplicate keys, non-integer numbers, and lone surrogates, so two
 /// readers cannot disagree about what a request says.
 package enum JSONValue: Equatable, Sendable {
   case null

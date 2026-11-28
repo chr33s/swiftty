@@ -1172,17 +1172,17 @@ public struct Parser: ~Copyable {
   }
 }
 
-// MARK: Checkpoint (spec.durability.md §6)
+// MARK: Checkpoint (docs/specs/durability.md §6)
 
 extension Parser {
   /// Partial UTF-8, escape/control sequences and the bounded OSC
   /// accumulator. The decode scratch is not state.
   /// Canonical: a field the current state cannot read is written as its
   /// reset value, so the bytes depend on the stream, not on how it was
-  /// chunked (spec.durability.md MR2). Each such field is reset on entry
+  /// chunked (docs/specs/durability.md MR2). Each such field is reset on entry
   /// to the states that read it.
   package func checkpoint(into w: inout CheckpointWriter) {
-    // An interrupted graphics command is dropped (spec.graphics.md §18).
+    // An interrupted graphics command is dropped (docs/specs/graphics.md §18).
     let state =
       self.state == .apcEntry || self.state == .apcKitty
       ? .stringIgnore : self.state

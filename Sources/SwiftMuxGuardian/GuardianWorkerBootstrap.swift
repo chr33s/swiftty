@@ -13,7 +13,8 @@ package struct GuardianWorkerBootstrap: Codable, Sendable {
   package let machService: String
   package let build: String
   package let peerRequirement: String?
-  /// A planned-replacement candidate's transaction (spec.durability.md §7).
+  /// A planned-replacement candidate's transaction
+  /// (docs/specs/durability.md §7).
   package var migration: UUID? = nil
 
   package static func read() throws -> Self {

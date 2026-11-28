@@ -23,8 +23,9 @@ package struct SavedPaneContent: Codable, Sendable, Equatable {
   }
 }
 
-/// The saved fields of a workspace (spec.durability.md §12.2.3). Equality
-/// is the dirty check: a change elsewhere (a title) never causes a write.
+/// The saved fields of a workspace (docs/specs/durability.md §12.2.3).
+/// Equality is the dirty check: a change elsewhere (a title) never causes a
+/// write.
 package struct SavedLayoutContent: Codable, Sendable, Equatable {
   package var name: String
   package var tabs: [WorkspaceTemplateTab]

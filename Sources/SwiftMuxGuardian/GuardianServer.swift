@@ -26,7 +26,7 @@ package final class GuardianServer: @unchecked Sendable {
   var resultBytes = 0
   var admissionPaused = false
   var admissionRevision: UInt64 = 0
-  /// Set while paused (spec.durability.md §5.2).
+  /// Set while paused (docs/specs/durability.md §5.2).
   var admissionPhase: GuardianAdmissionPhase?
   /// Bounds `settling`; the guardian resumes admission on expiry.
   let admissionSettlementTimeout: TimeInterval
@@ -49,7 +49,8 @@ package final class GuardianServer: @unchecked Sendable {
   let migrationMemory: MigrationMemory
   private var lastGeneration: UInt64 = 0
 
-  /// Never reuse authority, even when a retired workspace ID is submitted again.
+  /// Never reuse authority, even when a retired workspace ID is submitted
+  /// again.
   func allocateAuthority(
     _ workspace: WorkspaceID
   ) throws(MuxError) -> GuardianAuthority {
@@ -70,7 +71,7 @@ package final class GuardianServer: @unchecked Sendable {
   final class Peer {
     let channel: SMXChannel
     var workspace: WorkspaceID?
-    /// A migration candidate before release (spec.durability.md §7).
+    /// A migration candidate before release (docs/specs/durability.md §7).
     var migration: UUID?
     /// A worker a planned replacement retired. It still answers its own
     /// frozen frontends until their relays move; its records are ignored.
@@ -270,7 +271,8 @@ package final class GuardianServer: @unchecked Sendable {
   }
 
   /// Establish input authority once for the current gateway. Unlike explicit
-  /// renewal, repeated calls do not cancel input or advance the binding revision.
+  /// renewal, repeated calls do not cancel input or advance the binding
+  /// revision.
   package func ensureWriter(
     authority: GuardianAuthority,
     gateway identity: UUID

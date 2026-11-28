@@ -5,8 +5,8 @@ import SwiftMuxProtocol
 
 extension GuardianServer {
   /// Reserve identity before validating/loading the selected build. Admission
-  /// survives gateway loss and is discoverable while the asynchronous work runs.
-  /// Retrying a retained identity never launches another worker.
+  /// survives gateway loss and is discoverable while the asynchronous work
+  /// runs. Retrying a retained identity never launches another worker.
   package func createWorker(
     workspace id: WorkspaceID,
     registry: GuardianBuildRegistry,
@@ -98,7 +98,8 @@ extension GuardianServer {
 
   /// Supervisor-only launch from a locally selected immutable build. Remote
   /// clients never supply executable paths or bootstrap service names. The
-  /// installer must retain this build and its resources while inventory pins it.
+  /// installer must retain this build and its resources while inventory pins
+  /// it.
   package func launchWorker(
     workspace id: WorkspaceID,
     executable: String,

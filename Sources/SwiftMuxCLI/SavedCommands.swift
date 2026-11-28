@@ -4,8 +4,8 @@ import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-// Saved layouts from the terminal (spec.durability.md §12.2). Gateway only:
-// the saved store belongs to the durable topology.
+// Saved layouts from the terminal (docs/specs/durability.md §12.2). Gateway
+// only: the saved store belongs to the durable topology.
 
 /// Reopens a Saved record as a new workspace with fresh shells. Saved
 /// commands run only with `--run-saved-commands`.

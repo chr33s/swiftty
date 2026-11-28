@@ -109,7 +109,6 @@ public struct TransferManifest: Hashable, Sendable, Codable, Identifiable {
     self.restartCount = 0
   }
 
-  /// Whether this manifest describes a verified, published file.
   public var isComplete: Bool { state == .completed }
 
   /// Progress remains within the source and restart history is nonnegative.

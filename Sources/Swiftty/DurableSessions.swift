@@ -3,7 +3,7 @@ import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
 
-/// The SwiftMux topology this app installs (spec.durability.md §9): a
+/// The SwiftMux topology this app installs (docs/specs/durability.md §9): a
 /// separately signed guardian helper and gateway helper, copied out of the
 /// replaceable app into the owner's SwiftMux support directory, each
 /// registering its own agent.
@@ -161,8 +161,8 @@ enum DurableSessions {
     }
   }
 
-  /// An ordinary update from a newer app (spec.durability.md §5.2): stage
-  /// its gateway helper and worker build, let the running gateway check
+  /// An ordinary update from a newer app (docs/specs/durability.md §5.2):
+  /// stage its gateway helper and worker build, let the running gateway check
   /// them under the barrier, then swap the gateway bundle.
   static func update(
     _ installer: DurableInstallation
@@ -243,13 +243,13 @@ enum DurableSessions {
     )
   }
 
-  /// `swiftty --durable-sessions install|maintain|uninstall|status|update [--confirm]`
-  /// and `uninstall --confirm --force`. Headless: without `--confirm`, live
-  /// sessions are never ended. `--force` (uninstall only, with `--confirm`)
-  /// unregisters the helpers even when the gateway is unreachable, ending
-  /// whatever sessions the guardian still holds. `update` exits
-  /// `notUpdatedStatus` when the gateway was deferred or rolled back, so
-  /// callers never mistake that for success.
+  /// `swiftty --durable-sessions install|maintain|uninstall|status|update
+  /// [--confirm]` and `uninstall --confirm --force`. Headless: without
+  /// `--confirm`, live sessions are never ended. `--force` (uninstall only,
+  /// with `--confirm`) unregisters the helpers even when the gateway is
+  /// unreachable, ending whatever sessions the guardian still holds. `update`
+  /// exits `notUpdatedStatus` when the gateway was deferred or rolled back,
+  /// so callers never mistake that for success.
   static let notUpdatedStatus: Int32 = 3
 
   struct Invocation: Equatable {

@@ -2,7 +2,7 @@ import AppKit
 import SwifttyCore
 
 /// A visible kitty graphics image, exposed as an image element inside a
-/// terminal view (spec.graphics.md §13.4).
+/// terminal view (docs/specs/graphics.md §13.4).
 package final class TerminalImageElement: NSAccessibilityElement {
   @MainActor
   init(_ region: ImageRegion, in view: NSView, renderer: MetalRenderer) {

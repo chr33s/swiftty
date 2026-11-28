@@ -6,7 +6,7 @@ import Testing
 @testable import RoamingApp
 
 /// Pairing-code key expectations are enforced before credentials, for
-/// new and already-known hosts (spec.connection-setup.md T7), and a
+/// new and already-known hosts (docs/specs/roaming.md T7), and a
 /// failed pairing persists nothing (T6, T8).
 extension MainActorIntegrationTests {
   @MainActor

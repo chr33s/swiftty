@@ -28,7 +28,8 @@ package struct GatewayUpdateArtifact: Sendable {
   }
 
   /// Requirements must come from installation policy, never from this bundle.
-  /// Both bundle and nested executable are checked; no unsigned fallback exists.
+  /// Both bundle and nested executable are checked; no unsigned fallback
+  /// exists.
   package static func validate(
     _ source: URL,
     bundleRequirement: String,

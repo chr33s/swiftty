@@ -314,7 +314,7 @@ package struct GrowableBuffer<Element: BitwiseCopyable>: ~Copyable {
   }
 }
 
-// MARK: Checkpoint (spec.durability.md §6)
+// MARK: Checkpoint (docs/specs/durability.md §6)
 
 extension GraphemeTable {
   /// Every entry by id, so cells keep their glyph ids, plus the tail that

@@ -24,7 +24,8 @@ final class WorkspaceCoordinator {
   enum Intent: Hashable {
     case create
     case open(WorkspaceID)
-    /// A saved layout opening as a new workspace (spec.durability.md §12.2).
+    /// A saved layout opening as a new workspace
+    /// (docs/specs/durability.md §12.2).
     case reopen(WorkspaceID)
   }
 
@@ -462,7 +463,7 @@ final class WorkspaceCoordinator {
     case create
     case choose
     /// Reopen at launch is automatic: each Saved record, once, with no
-    /// saved command (spec.durability.md §12.2.7).
+    /// saved command (docs/specs/durability.md §12.2.7).
     case reopen([WorkspaceID])
   }
 

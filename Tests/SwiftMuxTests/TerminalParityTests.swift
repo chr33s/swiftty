@@ -4,9 +4,9 @@ import SwiftMuxProtocol
 @testable import SwiftMuxService
 import Testing
 
-/// Features the direct terminal view had that the service now provides to
-/// workspace panes: mouse reports, history jumps, clear and reset, links,
-/// command output and click-to-move.
+/// Direct terminal view features the service provides to workspace panes:
+/// mouse reports, history jumps, clear and reset, links, command output and
+/// click-to-move.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct TerminalParityTests {
   private func create(

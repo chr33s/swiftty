@@ -367,7 +367,8 @@ public struct ScrollMomentum: Sendable {
   /// Invalid or nonpositive intervals leave velocity unchanged.
   public mutating func step(_ dt: CFTimeInterval) -> CGFloat {
     guard isActive, dt.isFinite, dt > 0 else { return 0 }
-    // v(t) = v0·r^(1000t), so the distance is v0·(r^(1000dt) − 1) / (1000·ln r).
+    // v(t) = v0·r^(1000t), so the distance is
+    // v0·(r^(1000dt) − 1) / (1000·ln r).
     let k = 1000 * log(Self.decelerationRate)
     let decay = exp(k * CGFloat(dt))
     let distance = velocity * expm1(k * CGFloat(dt)) / k
@@ -425,8 +426,7 @@ public enum PaneDrag: Equatable, Sendable {
 /// How far the user has lowered a terminal lifted above the keyboard.
 ///
 /// The lift scrolls the top of the grid out of view, and moving the
-/// viewport cannot bring it back, so the oldest history stayed hidden
-/// while the keyboard was up. Like a scroll view's content inset, a
+/// viewport cannot bring it back. Like a scroll view's content inset, a
 /// scroll toward history first lowers the view; one back toward live
 /// output restores the lift only once the viewport is live again.
 public struct KeyboardReveal: Equatable, Sendable {
@@ -498,7 +498,8 @@ public struct GridGeometry: Equatable, Sendable {
     self.cellSize = cellSize
   }
 
-  /// Cell under `point` (view points, top-left origin); may lie outside the grid.
+  /// Cell under `point` (view points, top-left origin); may lie outside the
+  /// grid.
   public func cell(at point: CGPoint) -> (column: Int, row: Int) {
     let x = (point.x * scale - padding.x) / cellSize.width
     let y = (point.y * scale - padding.y) / cellSize.height

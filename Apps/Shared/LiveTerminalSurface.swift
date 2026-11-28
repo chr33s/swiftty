@@ -164,7 +164,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
   @ObservationIgnored
   private var backend: RoamingScreenBackend?
   /// Kitty graphics pixels kept across this surface's clients, so a new
-  /// client after a reconnect still offers them (spec.graphics.md KG28).
+  /// client after a reconnect still offers them (docs/specs/graphics.md KG28).
   private let imageCache = RoamingImageCache()
   private var client: RoamingClient? { backend?.client }
   @ObservationIgnored
@@ -229,7 +229,8 @@ final class RoamingTerminalController: TerminalSurfaceController {
       }
     }
     // A selection reaching beyond the shown rows is copied from the host
-    // (spec.roaming.md §7.5); the view writes the pasteboard when it lands.
+    // (docs/specs/roaming.md §7.5); the view writes the pasteboard when it
+    // lands.
     display.remoteCopyHandler = { [weak self] selection, done in
       DispatchQueue.main.async {
         MainActor.assumeIsolated {
@@ -327,7 +328,8 @@ final class RoamingTerminalController: TerminalSurfaceController {
     self.backend = backend
     backend.bindInput(to: display)
     let client = backend.client
-    // Pixel geometry and the path's image variant (spec.graphics.md §16).
+    // Pixel geometry and the path's image variant
+    // (docs/specs/graphics.md §16).
     let cell = display.reportedCellPixelSize
     let variant = imageVariant
     await client.setCellPixelSize(width: cell.width, height: cell.height)
@@ -458,7 +460,6 @@ final class RoamingTerminalController: TerminalSurfaceController {
     return paneScreens[target]
   }
 
-  /// Keeps the shown pane's screen for when the user pages back to it.
   private func keepShownPaneScreen() {
     // Filed under the pane the frame shows, which lags a Layout that
     // already names the next pane.
@@ -519,7 +520,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
   }
 
   /// Which stage failed when SSH authorized an attachment but its QUIC
-  /// endpoint did not answer (spec.connection-setup.md D6).
+  /// endpoint did not answer (docs/specs/roaming.md D6).
   var endpointNotice: EndpointStageNotice? {
     guard phase == .running else { return nil }
     return EndpointStageNotice(
@@ -540,9 +541,9 @@ final class RoamingTerminalController: TerminalSurfaceController {
   /// window can show, so only the windows' combined phase counts: one of
   /// two windows going to the background detaches nothing. Transient
   /// inactivity (Control Center, a permission alert) never detaches
-  /// (spec.apple.md A02). Whether the last call detached is remembered, so
-  /// a window shown after the others went away still reattaches, while a
-  /// screen's first appearance does not.
+  /// (docs/specs/apple.md A02). Whether the last call detached is
+  /// remembered, so a window shown after the others went away still
+  /// reattaches, while a screen's first appearance does not.
   func scenePhaseChanged(_ phase: ScenePhase?, scene: UUID) {
     guard let change = scenes.set(phase, for: scene) else { return }
     switch model.profile.kind {
@@ -595,7 +596,6 @@ final class RoamingTerminalController: TerminalSurfaceController {
     monitor.start(queue: DispatchQueue(label: "dev.swiftty.roaming.path"))
     self.monitor = monitor
     #if os(macOS)
-    // A Mac: sleep detaches, wake reattaches; focus does not.
     powerMonitor = SystemPowerMonitor(
       onSleep: { [weak self] in self?.serial { await $0.enterBackground() } },
       onWake: { [weak self] in self?.serial { await $0.wake() } }
@@ -814,7 +814,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
 /// by an SSH shell channel. A different shell from any roaming session; a
 /// shell ends with its connection and is never resumed.
 ///
-/// With automatic reconnection on (spec.roaming.md §9.1), a dropped
+/// With automatic reconnection on (docs/specs/roaming.md §9.1), a dropped
 /// connection opens a **new** shell in the same screen, after bounded
 /// bursts of attempts, and says so natively; nothing typed into the old
 /// shell is replayed. Health checks and TCP keepalive detect a half-open
@@ -956,7 +956,6 @@ final class SSHShellController: TerminalSurfaceController {
     }
   }
 
-  /// Signs in, opens a shell channel and installs its backend.
   private func openShell() async throws {
     do {
       try access.checkCurrent(selection)

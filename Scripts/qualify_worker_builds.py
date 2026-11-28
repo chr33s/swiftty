@@ -126,7 +126,7 @@ def qualify_worker_builds(args, binary, launcher, *, run, bundle, wait_for):
         evidence["inventory"] = inventory()
         evidence["checks"].append("gateway replacement preserves old worker, shell, job, prior output and version-specific terminfo")
 
-        # Planned replacement (spec.durability.md §7, MR8): move the build-one
+        # Planned replacement (docs/specs/durability.md §7, MR8): move the build-one
         # workspace onto the selected build-two worker without touching its
         # shell, job or terminal state.
         workspace = evidence["first"]["workspace"]
