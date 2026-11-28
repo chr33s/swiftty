@@ -82,6 +82,19 @@ struct WorkspaceLaunchTests {
     #expect(request.name == nil)
   }
 
+  /// Without a preferred shell the base launch is the launch: it is not
+  /// sent (nil reads as `launch`), so the environment travels once.
+  @Test
+  func `requests without a preferred shell omit the base launch`() {
+    let request = WorkspaceLaunch.request(
+      Configuration.configured([("command", "direct:/bin/echo configured")]),
+      environment: ["A": "frontend"],
+      currentDirectory: "/var/frontend"
+    )
+    #expect(request.launch.command == ["/bin/echo", "configured"])
+    #expect(request.baseLaunch == nil)
+  }
+
   /// The first pane runs the preferred shell; the workspace keeps the
   /// launch without it for later tabs, and the service reads the
   /// preference from this app's settings file (`--config` included).

@@ -17,7 +17,8 @@ import SwifttyCore
 /// service applies the preferred shell and the inherited directory for
 /// every entry point (`WorkspaceAction`, `Workspace.defaultLaunch`). The
 /// request also carries the spec without the preferred shell (`baseLaunch`,
-/// what the workspace keeps for new tabs) and this app's settings file
+/// what the workspace keeps for new tabs; nil when it equals `launch`, so
+/// the environment is not sent twice) and this app's settings file
 /// (`configPath`, where the service reads the preference), so a changed or
 /// cleared preference reaches every later tab and split.
 /// `scrollback-limit` is not carried: the service applies its own history
@@ -68,19 +69,22 @@ enum WorkspaceLaunch {
     currentDirectory: String = FileManager.default.currentDirectoryPath,
     configPath: String = Configuration.activeURL.path
   ) -> NewWorkspaceRequest {
-    NewWorkspaceRequest(
+    let launch = spec(
+      configuration,
+      environment: environment,
+      currentDirectory: currentDirectory
+    )
+    let base = baseSpec(
+      configuration,
+      environment: environment,
+      currentDirectory: currentDirectory
+    )
+    // Every reader takes a nil base as `launch` (older services ignore it).
+    return NewWorkspaceRequest(
       columns: columns,
       rows: rows,
-      launch: spec(
-        configuration,
-        environment: environment,
-        currentDirectory: currentDirectory
-      ),
-      baseLaunch: baseSpec(
-        configuration,
-        environment: environment,
-        currentDirectory: currentDirectory
-      ),
+      launch: launch,
+      baseLaunch: base == launch ? nil : base,
       configPath: configPath
     )
   }
