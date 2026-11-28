@@ -264,6 +264,62 @@ struct GatewayWorkerControlsTests {
     #expect(rest.nextCursor == nil)
   }
 
+  /// Holds waiters until opened, ignoring cancellation, like an open or a
+  /// command in flight to a wedged worker.
+  private final class Gate: Sendable {
+    private let state = Mutex<(open: Bool, waiters: [CheckedContinuation<Void, Never>])>(
+      (false, [])
+    )
+    func wait() async {
+      await withCheckedContinuation { continuation in
+        let resume = state.withLock { state in
+          if !state.open { state.waiters.append(continuation) }
+          return state.open
+        }
+        if resume { continuation.resume() }
+      }
+    }
+    func open() {
+      let waiters = state.withLock { state in
+        state.open = true
+        defer { state.waiters = [] }
+        return state.waiters
+      }
+      for waiter in waiters { waiter.resume() }
+    }
+  }
+
+  /// A worker that does not answer within the reply limit is left out of
+  /// the page rather than holding it.
+  @Test
+  func wedgedWorkerDoesNotHoldAMergedPage() async throws {
+    let now = Date()
+    let fakes = [
+      FakeWorker(count: 3, base: now, step: 1),
+      FakeWorker(count: 3, base: now, step: 1),
+    ]
+    let workers = Workers(fakes)
+    let wedged = fakes[1].authority
+    let gate = Gate()
+    defer { gate.open() }
+    let fetch: GatewayWorkerControls.FetchInbox = { authority, query in
+      if authority == wedged { await gate.wait() }
+      return workers.page(authority, query)
+    }
+    let controls = GatewayWorkerControls(replyLimit: .milliseconds(200))
+    let started = ContinuousClock.now
+    let page = try Self.page(
+      await controls.inbox(
+        InboxQuery(section: .needsYou, limit: 10),
+        workers: fakes.map(\.authority),
+        fetch: fetch
+      )
+    )
+    #expect(ContinuousClock.now - started < .seconds(10))
+    #expect(page.items.map(\.occurrence) == fakes[0].items.map(\.occurrence))
+    #expect(page.nextCursor == nil)
+  }
+
   // MARK: Cached clients
 
   private static func authority(
@@ -331,6 +387,50 @@ struct GatewayWorkerControlsTests {
     // Listing no worker for the workspace drops its client.
     await controls.retain([])
     #expect(await controls.cachedAuthorities.isEmpty)
+    await controls.closeAll()
+  }
+
+  /// A reference is routed as soon as its owner reports its epoch; a
+  /// worker whose open never completes is not awaited.
+  @Test
+  func routedReferenceDoesNotWaitForAWedgedWorker() async throws {
+    let harness = try Harness()
+    let fast = Self.authority(WorkspaceID(), generation: 1)
+    let wedged = Self.authority(WorkspaceID(), generation: 1)
+    let gate = Gate()
+    defer { gate.open() }
+    let open: GatewayWorkerControls.Open = { authority in
+      if authority == wedged {
+        await gate.wait()
+        throw MuxError(.connectionLost, "wedged worker")
+      }
+      return try await harness.connect(.control)
+    }
+    // Far longer than the test may take: only an early answer passes.
+    let controls = GatewayWorkerControls(replyLimit: .seconds(120))
+    let epoch = try #require(await controls.server(of: fast, open: open))
+    let started = ContinuousClock.now
+    let result = await controls.attention(
+      .locateAttention(
+        AttentionReference(
+          source: AttentionSource(
+            serviceEpoch: epoch,
+            pane: PaneID(),
+            terminalEpoch: TerminalEpochID(),
+            recordPath: "",
+            recordIncarnation: 1
+          ),
+          occurrence: OccurrenceID()
+        )
+      ),
+      workers: [wedged, fast],
+      open: open
+    )
+    #expect(ContinuousClock.now - started < .seconds(10))
+    guard case .success(.attention) = result else {
+      Issue.record("expected a location: \(result)")
+      return
+    }
     await controls.closeAll()
   }
 

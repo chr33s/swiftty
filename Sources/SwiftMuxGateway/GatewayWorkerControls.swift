@@ -2,6 +2,7 @@ import Foundation
 import SwiftMuxClient
 import SwiftMuxGuardian
 import SwiftMuxProtocol
+import Synchronization
 
 /// One lease-free control client per worker, opened on first use, for
 /// workspace-wide requests the gateway answers itself: attention metadata
@@ -13,6 +14,12 @@ import SwiftMuxProtocol
 /// and the connection is open; otherwise it is replaced. An open that
 /// began before its workspace was dropped (worker replaced, workspace
 /// ended or gone from the directory) never installs its client.
+///
+/// A workspace-wide request waits for each worker at most `replyLimit`:
+/// opening a client and running a command do not observe cancellation, so
+/// one slow or wedged worker would otherwise hold every routed reference
+/// and every merged inbox page. A worker that has not answered by then is
+/// treated as unable to answer for that request.
 package actor GatewayWorkerControls {
   package typealias Open =
     @Sendable (GuardianAuthority) async throws -> MuxConnection
@@ -32,11 +39,14 @@ package actor GatewayWorkerControls {
   private var opening: [WorkspaceID: [UUID: GuardianAuthority]] = [:]
   private var closed = false
   private var paging: GatewayInboxPaging
+  private let replyLimit: Duration
 
   package init(
     pagingCapacity: Int = 64,
-    pagingLifetime: Duration = .seconds(300)
+    pagingLifetime: Duration = .seconds(300),
+    replyLimit: Duration = .seconds(5)
   ) {
+    self.replyLimit = replyLimit
     paging = GatewayInboxPaging(
       capacity: pagingCapacity,
       lifetime: pagingLifetime
@@ -94,7 +104,8 @@ package actor GatewayWorkerControls {
 
   /// Attention lives with the worker that recorded it. Every other worker
   /// would answer for an item it does not hold (`missing`, or a no-op
-  /// acknowledgement), so none of them is asked.
+  /// acknowledgement), so none of them is asked. The owner is the first
+  /// worker to report the reference's epoch; the others are not awaited.
   private func owner(
     _ reference: AttentionReference,
     _ command: MuxCommand,
@@ -102,12 +113,18 @@ package actor GatewayWorkerControls {
     open: @escaping Open
   ) async -> MuxResult {
     let epoch = reference.source.serviceEpoch
+    let limit = replyLimit
     let owner = await withTaskGroup(
       of: (GuardianAuthority, ServerInstanceID?).self
     ) { group in
       for authority in workers {
         group.addTask {
-          (authority, await self.server(of: authority, open: open))
+          // Bounded and cancellation-aware, so `cancelAll` (or a wedged
+          // worker) does not hold the group.
+          let server = await Self.bounded(limit) {
+            await self.server(of: authority, open: open)
+          }
+          return (authority, server)
         }
       }
       for await (authority, server) in group where server == epoch {
@@ -126,8 +143,8 @@ package actor GatewayWorkerControls {
   }
 
   /// One page across every worker's inbox, newest first, with a cursor
-  /// for the rest (`GatewayInboxPaging`). A worker that cannot answer is
-  /// left out.
+  /// for the rest (`GatewayInboxPaging`). A worker that cannot answer, or
+  /// does not within `replyLimit`, is left out.
   package func inbox(
     _ query: InboxQuery,
     workers: [GuardianAuthority],
@@ -148,7 +165,11 @@ package actor GatewayWorkerControls {
       start = position.filtered { workers.contains($0) }
     } else {
       let first = InboxQuery(section: query.section, limit: limit)
-      let pages = await Self.fetchAll(workers.map { ($0, first) }, fetch: fetch)
+      let pages = await Self.fetchAll(
+        workers.map { ($0, first) },
+        limit: replyLimit,
+        fetch: fetch
+      )
       start = paging.begin(
         section: query.section,
         pages: workers.indices.compactMap { i in
@@ -175,6 +196,7 @@ package actor GatewayWorkerControls {
               )
             )
           },
+          limit: replyLimit,
           fetch: fetch
         )
         for (k, i) in refill.enumerated() { position.lanes[i].refill(pages[k]) }
@@ -197,11 +219,14 @@ package actor GatewayWorkerControls {
 
   private static func fetchAll(
     _ requests: [(GuardianAuthority, InboxQuery)],
+    limit: Duration,
     fetch: @escaping FetchInbox
   ) async -> [InboxPage?] {
     await withTaskGroup(of: (Int, InboxPage?).self) { group in
       for (i, request) in requests.enumerated() {
-        group.addTask { (i, await fetch(request.0, request.1)) }
+        group.addTask {
+          (i, await bounded(limit) { await fetch(request.0, request.1) })
+        }
       }
       var pages = [InboxPage?](repeating: nil, count: requests.count)
       for await (i, page) in group { pages[i] = page }
@@ -312,7 +337,78 @@ package actor GatewayWorkerControls {
     for client in all { await client.connection.close() }
   }
 
+  /// `operation`'s answer, or nil once `limit` passes or the caller is
+  /// cancelled. The operation is then cancelled but not awaited: it
+  /// finishes (or not) on its own, and its answer is discarded.
+  private static func bounded<Value: Sendable>(
+    _ limit: Duration,
+    _ operation: @escaping @Sendable () async -> Value?
+  ) async -> Value? {
+    let race = BoundedReply<Value>()
+    return await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        race.start(continuation, limit: limit, operation: operation)
+      }
+    } onCancel: {
+      race.finish(nil)
+    }
+  }
+
   private static func muxError(_ error: any Error) -> MuxError {
     (error as? MuxError) ?? MuxError(.connectionLost, "\(error)")
+  }
+}
+
+/// The first of an operation's answer, its time limit, or cancellation.
+private final class BoundedReply<Value: Sendable>: Sendable {
+  private struct State {
+    var continuation: CheckedContinuation<Value?, Never>?
+    var finished = false
+    var tasks: [Task<Void, Never>] = []
+  }
+
+  private let state = Mutex(State())
+
+  func start(
+    _ continuation: CheckedContinuation<Value?, Never>,
+    limit: Duration,
+    operation: @escaping @Sendable () async -> Value?
+  ) {
+    let cancelled = state.withLock { state in
+      if !state.finished { state.continuation = continuation }
+      return state.finished
+    }
+    guard !cancelled else {
+      continuation.resume(returning: nil)
+      return
+    }
+    let tasks = [
+      Task { self.finish(await operation()) },
+      Task {
+        try? await Task.sleep(for: limit)
+        self.finish(nil)
+      },
+    ]
+    let finished = state.withLock { state in
+      if !state.finished { state.tasks = tasks }
+      return state.finished
+    }
+    if finished { for task in tasks { task.cancel() } }
+  }
+
+  func finish(_ value: Value?) {
+    let (continuation, tasks) = state.withLock { state in
+      guard !state.finished else {
+        return (CheckedContinuation<Value?, Never>?.none, [Task<Void, Never>]())
+      }
+      state.finished = true
+      defer {
+        state.continuation = nil
+        state.tasks = []
+      }
+      return (state.continuation, state.tasks)
+    }
+    continuation?.resume(returning: value)
+    for task in tasks { task.cancel() }
   }
 }

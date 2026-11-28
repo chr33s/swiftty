@@ -585,6 +585,12 @@ lease, across every workspace's worker:
   open; an open that began before its workspace was dropped never
   installs. Clients of workers no longer available are closed at each
   directory refresh. The roaming host uses the same clients.
+- **Slow workers.** A request waits for each worker at most 5 seconds
+  (opening a client and running a command do not observe cancellation).
+  A reference goes to the first worker to report its epoch, without
+  waiting on the others; a worker that has not answered in time is
+  treated as not holding it. A merged page leaves out a worker that has
+  not answered in time, as it does one that cannot answer.
 - **Merged paging.** Each worker pages its own inbox with its own cursor.
   A merged page takes the newest head (`createdAt`) across workers, so
   each worker's order is kept; what a worker's page had left over stays
