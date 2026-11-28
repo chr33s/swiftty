@@ -13,19 +13,21 @@ if CommandLine.arguments.count == 2,
 {
   exit(HelperAgentCommand.run(CommandLine.arguments[1]))
 }
-// Remote clients (spec.roaming.md): the same configuration `swifttyd
-// bootstrap` reads. Roaming is optional: an absent or unreadable
-// configuration disables it, never the gateway's native service.
+// Remote clients (spec.roaming.md): config.jsonc's `roaming` section, the
+// same one `swifttyd bootstrap` reads, at launch only. Roaming is optional:
+// no section, or an unreadable configuration, disables it, never the
+// gateway's native service.
 let hostConfiguration: HostConfiguration?
 do {
-  let url = HostConfiguration.resolvedConfigurationURL()
-  hostConfiguration = try HostConfiguration.loadForStartup(
-    from: url,
-    required:
-      !(ProcessInfo.processInfo.environment[HostConfiguration.environmentKey]
-      ?? "")
-      .isEmpty
-  )
+  hostConfiguration = try HostConfiguration.load()
+  if hostConfiguration == nil {
+    FileHandle.standardError.write(
+      Data(
+        "swiftmux-gateway: roaming disabled: config.jsonc has no roaming section\n"
+          .utf8
+      )
+    )
+  }
 } catch {
   FileHandle.standardError.write(
     Data(

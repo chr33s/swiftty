@@ -7,7 +7,7 @@
 # usage: Scripts/uninstall.sh [options]
 #   --dest DIR   install directory (default /Applications)
 #   --purge      also delete SwiftMux state (~/Library/Application Support/SwiftMux,
-#                including the roaming configuration) and ~/.config/swmux
+#                including the roaming state) and ~/.config/swmux
 #   -y, --yes    do not ask before ending sessions
 set -eu
 

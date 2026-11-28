@@ -37,10 +37,10 @@ class ReadinessTests(unittest.TestCase):
         return path
 
     def test_successful_status_receives_isolated_configuration(self):
-        config = self.root / "config.json"
+        config = self.root / "config.jsonc"
         observed = self.root / "observed"
         helper = self.helper("import os\nfrom pathlib import Path\n"
-                             f"Path({str(observed)!r}).write_text(os.environ['SWIFTMUX_ROAMING_CONFIG'])\n")
+                             f"Path({str(observed)!r}).write_text(os.environ['SWIFTTY_CONFIG'])\n")
         MODULE.wait_host(os.getpid(), helper, config, timeout=1)
         self.assertEqual(observed.read_text(), str(config))
 

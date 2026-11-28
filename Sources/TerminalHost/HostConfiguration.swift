@@ -1,14 +1,14 @@
 #if os(macOS)
-import Darwin
 import Foundation
 import ScreenProtocol
+import SwifttyConfig
 
-/// Roaming configuration of the SwiftMux service (spec §4). The bind
-/// address and advertised endpoint are explicit; nothing changes firewall
-/// policy.
-public struct HostConfiguration: Sendable, Hashable, Codable {
+/// Roaming configuration of the SwiftMux service (spec §4): the `roaming`
+/// section of config.jsonc (`RoamingConfig`). The bind address and
+/// advertised endpoint are explicit; nothing changes firewall policy.
+public struct HostConfiguration: Sendable, Hashable {
   /// Project default, not an assigned service port.
-  public static let defaultPort: UInt16 = 51222
+  public static let defaultPort = UInt16(RoamingConfig.defaultPort)
 
   /// Local address the QUIC/UDP listener binds (e.g. `0.0.0.0`, a LAN or
   /// VPN address).
@@ -16,9 +16,9 @@ public struct HostConfiguration: Sendable, Hashable, Codable {
   public var port: UInt16
   /// Host name or address placed in grants for clients to connect to.
   public var advertisedHost: String
-  /// Owner-only state directory holding the control socket. File loading
-  /// resolves relative paths against the configuration file's parent.
-  /// Directly constructed configurations use the shared roaming directory.
+  /// Owner-only state directory holding the control socket. A loaded
+  /// configuration resolves relative paths against its file's directory;
+  /// directly constructed configurations use the shared roaming directory.
   public var stateDirectory: String?
 
   public init(
@@ -33,36 +33,21 @@ public struct HostConfiguration: Sendable, Hashable, Codable {
     self.stateDirectory = stateDirectory
   }
 
-  enum CodingKeys: String, CodingKey {
-    case bindAddress, port, advertisedHost, stateDirectory
-  }
-
-  public init(from decoder: any Decoder) throws {
-    let c = try decoder.container(keyedBy: CodingKeys.self)
-    bindAddress = try c.decode(String.self, forKey: .bindAddress)
-    port = try c.decodeIfPresent(UInt16.self, forKey: .port) ?? Self.defaultPort
-    advertisedHost = try c.decode(String.self, forKey: .advertisedHost)
-    stateDirectory = try c.decodeIfPresent(String.self, forKey: .stateDirectory)
-    guard !bindAddress.isEmpty, bindAddress.utf8.count <= 255,
-      !bindAddress.utf8.contains(0), !advertisedHost.isEmpty,
-      advertisedHost.utf8.count <= 255, !advertisedHost.utf8.contains(0),
-      port != 0
-    else {
-      throw DecodingError.dataCorruptedError(
-        forKey: .bindAddress,
-        in: c,
-        debugDescription: "bind address, advertised host and port required"
-      )
-    }
-    if let stateDirectory,
-      stateDirectory.isEmpty || stateDirectory.utf8.contains(0)
-    {
-      throw DecodingError.dataCorruptedError(
-        forKey: .stateDirectory,
-        in: c,
-        debugDescription: "state directory must be a nonempty NUL-free path"
-      )
-    }
+  /// A validated `roaming` section (`ConfigLoader`) read from
+  /// `configurationURL`.
+  public init(_ roaming: RoamingConfig, configurationURL: URL) {
+    self.init(
+      bindAddress: roaming.bindAddress,
+      port: UInt16(clamping: roaming.port),
+      advertisedHost: roaming.advertisedHost,
+      stateDirectory: roaming.stateDirectory.map {
+        Self.directoryURL(
+          $0.hasPrefix("~/") ? ($0 as NSString).expandingTildeInPath : $0,
+          relativeTo: configurationURL.absoluteURL.deletingLastPathComponent()
+        )
+        .path
+      }
+    )
   }
 
   public var stateDirectoryURL: URL {
@@ -82,106 +67,48 @@ public struct HostConfiguration: Sendable, Hashable, Codable {
     stateDirectoryURL.appendingPathComponent("control.sock").path
   }
 
-  public static var defaultConfigurationURL: URL {
-    ControlDirectory.defaultURL.appendingPathComponent("config.json")
-  }
-
-  /// Loads a regular local file of at most 64 KiB, with bounded reads even
-  /// if the file grows while being read.
-  public static func load(from url: URL) throws -> HostConfiguration {
-    guard url.isFileURL else { throw CocoaError(.fileReadUnsupportedScheme) }
-    let path = url.path(percentEncoded: false)
-    guard !path.utf8.contains(0) else { throw POSIXError(.EINVAL) }
-    let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-    guard fd >= 0 else {
-      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
-    defer { close(fd) }
-    var info = stat()
-    guard fstat(fd, &info) == 0 else {
-      throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-    }
-    // Configuration is a regular file, never a blocking pipe or device.
-    guard info.st_mode & S_IFMT == S_IFREG else { throw POSIXError(.EINVAL) }
-    let limit = 64 * 1024
-    guard info.st_size <= limit else { throw CocoaError(.fileReadTooLarge) }
-    // Read one excess byte to detect growth after fstat without ever reading
-    // the whole enlarged file. Short reads and interruptions remain valid.
-    var bytes = [UInt8](repeating: 0, count: limit + 1)
-    var count = 0
-    while count < bytes.count {
-      let readCount = bytes.withUnsafeMutableBytes {
-        Darwin.read(fd, $0.baseAddress! + count, $0.count - count)
-      }
-      if readCount > 0 {
-        count += readCount
-      } else if readCount == 0 {
-        break
-      } else if errno != EINTR {
-        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-      }
-    }
-    guard count <= limit else { throw CocoaError(.fileReadTooLarge) }
-    var configuration = try JSONDecoder()
-      .decode(HostConfiguration.self, from: Data(bytes.prefix(count)))
-    if let path = configuration.stateDirectory {
-      configuration.stateDirectory =
-        directoryURL(
-          path,
-          relativeTo: url.absoluteURL.deletingLastPathComponent()
-        )
-        .path
-    }
-    return configuration
+  /// The control socket of a service without a `roaming` section.
+  public static var defaultSocketPath: String {
+    ControlDirectory.defaultURL.appendingPathComponent("control.sock").path
   }
 }
 
 extension HostConfiguration {
-  /// Overrides the configuration location for both the service and the
-  /// bootstrap helper (tests, side-by-side development installs).
-  public static let environmentKey = "SWIFTMUX_ROAMING_CONFIG"
-
-  /// The configuration both `swiftmux-gateway` and `swifttyd bootstrap`
-  /// use, so they agree on the control socket.
-  public static func resolvedConfigurationURL(
-    environment: [String: String] = ProcessInfo.processInfo.environment
-  ) -> URL {
-    if let path = environment[environmentKey], !path.isEmpty {
-      return URL(fileURLWithPath: path)
-    }
-    return defaultConfigurationURL
+  /// The `roaming` section of the configuration both `swiftmux-gateway` and
+  /// `swifttyd bootstrap` select, so they agree on the control socket:
+  /// `$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`
+  /// (`ConfigDiscovery`; neither takes `--config`). Nil when the default
+  /// file is absent or has no `roaming` section. A missing explicit file
+  /// and an invalid configuration throw.
+  public static func load(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+  ) throws -> HostConfiguration? {
+    guard
+      let url = try ConfigDiscovery.resolve(
+        arguments: [],
+        environment: environment,
+        home: home
+      )
+    else { return nil }
+    return try load(from: url)
   }
 
-  /// Loads the agent's selected configuration before service startup. Only
-  /// an absent optional default disables roaming; explicit selections and
-  /// other failures must be reported. A nil URL means roaming was disabled.
-  public static func loadForStartup(
-    from url: URL?,
-    required: Bool
-  ) throws -> HostConfiguration? {
-    guard let url else { return nil }
-    do { return try load(from: url) } catch let error as POSIXError
-      where error.code == .ENOENT && !required
-    { return nil }
+  /// The `roaming` section of one configuration file; nil without one.
+  public static func load(from url: URL) throws -> HostConfiguration? {
+    try ConfigLoader.load(from: url).roaming
+      .map { HostConfiguration($0, configurationURL: url) }
   }
 
   /// Control socket selected by the bootstrap helper's configuration.
-  /// Only an absent default configuration permits the default socket;
-  /// explicit paths and other load failures propagate to the caller.
+  /// Without a `roaming` section, status may still ask the default service
+  /// whether roaming is available; load failures propagate to the caller.
   public static func resolvedSocketPath(
-    environment: [String: String] = ProcessInfo.processInfo.environment
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
   ) throws -> String {
-    do {
-      return try load(from: resolvedConfigurationURL(environment: environment))
-        .socketPath
-    } catch let error as POSIXError
-      where error.code == .ENOENT && (environment[environmentKey] ?? "").isEmpty
-    {
-      // Without a configuration, status may still ask the default service
-      // whether roaming is available. Explicit paths must never fall back.
-      return ControlDirectory.defaultURL.appendingPathComponent("control.sock")
-        .path
-    }
+    try load(environment: environment, home: home)?.socketPath
+      ?? defaultSocketPath
   }
 }
 #endif

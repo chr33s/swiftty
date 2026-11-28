@@ -1,11 +1,12 @@
 import Foundation
 
-/// A Ghostty/CSS feature setting. Invalid settings are ignored by callers.
-struct FontFeature {
-  let tag: String
-  let value: UInt32
+/// A Ghostty/CSS feature setting (`calt`, `-liga`, `ss01=2`). The loader
+/// rejects invalid `font.features` entries; the renderer ignores them.
+public struct FontFeature: Sendable, Equatable {
+  public let tag: String
+  public let value: UInt32
 
-  init?(_ raw: String) {
+  public init?(_ raw: String) {
     var rest = raw.trimmingCharacters(in: .whitespacesAndNewlines)[...]
     var defaultValue: UInt32 = 1
     if rest.first == "+" || rest.first == "-" {

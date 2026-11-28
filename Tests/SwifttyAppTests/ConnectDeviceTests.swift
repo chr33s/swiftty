@@ -5,6 +5,7 @@ import CryptoKit
 import SwiftUI
 import Foundation
 import HostConnection
+import SwifttyConfig
 @testable import Swiftty
 import Testing
 
@@ -195,17 +196,98 @@ struct ConnectDeviceTests {
       withIntermediateDirectories: true
     )
     defer { try? FileManager.default.removeItem(at: directory) }
-    let url = directory.appendingPathComponent("config.json")
+    let url = directory.appendingPathComponent("config.jsonc")
     #expect(LocalConnectionInfo.roamingConfiguration(at: url) == .absent)
-    try
-      #"{"bindAddress":"0.0.0.0","advertisedHost":"mac.vpn.example","port":4000}"#
+    #expect(LocalConnectionInfo.roamingConfiguration(at: nil) == .absent)
+    try #"{ "font": { "size": 14 }, }"#
       .write(to: url, atomically: true, encoding: .utf8)
+    #expect(LocalConnectionInfo.roamingConfiguration(at: url) == .absent)
+    try """
+    {
+      // The Wi-Fi address: some networks resolve .local names poorly.
+      "roaming": {
+        "bind_address": "0.0.0.0", "advertised_host": "mac.vpn.example",
+        "port": 4000,
+      },
+    }
+    """
+    .write(to: url, atomically: true, encoding: .utf8)
     #expect(
       LocalConnectionInfo.roamingConfiguration(at: url)
         == .configured(.init(advertisedHost: "mac.vpn.example", port: 4000))
     )
     try "not json".write(to: url, atomically: true, encoding: .utf8)
     #expect(LocalConnectionInfo.roamingConfiguration(at: url) == .unreadable)
+  }
+
+  @Test
+  func `the gateway configuration follows SWIFTTY_CONFIG`() {
+    #expect(
+      LocalConnectionInfo.roamingConfigurationURL(environment: [
+        "SWIFTTY_CONFIG": "/tmp/fixture.jsonc"
+      ])?
+      .path == "/tmp/fixture.jsonc"
+    )
+  }
+
+  @Test
+  func `roaming setup edits only the roaming section`() throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(
+      at: directory,
+      withIntermediateDirectories: true
+    )
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let url = directory.appendingPathComponent("config.jsonc")
+    let environment = ["SWIFTTY_CONFIG": url.path]
+    try #"{ "font": { "size": 15 }, "theme": "Swiftty Dark", }"#
+      .write(to: url, atomically: true, encoding: .utf8)
+    // A new section starts from the defaults and the local host name.
+    #expect(
+      RoamingSetupCommand.run(
+        [],
+        environment: environment,
+        defaultHost: { "mac.local" }
+      ) == 0
+    )
+    var config = try ConfigLoader.load(from: url)
+    #expect(config.font.size == 15)
+    #expect(config.theme == "Swiftty Dark")
+    #expect(
+      config.roaming
+        == RoamingConfig(bindAddress: "0.0.0.0", advertisedHost: "mac.local")
+    )
+    // Given options replace only their values.
+    #expect(
+      RoamingSetupCommand.run(
+        ["--host", "192.168.1.8", "--port", "4000"],
+        environment: environment,
+        defaultHost: { "unused.local" }
+      ) == 0
+    )
+    config = try ConfigLoader.load(from: url)
+    #expect(
+      config.roaming
+        == RoamingConfig(
+          bindAddress: "0.0.0.0",
+          port: 4000,
+          advertisedHost: "192.168.1.8"
+        )
+    )
+    #expect(config.font.size == 15)
+    // Invalid values and options write nothing.
+    let saved = try String(contentsOf: url, encoding: .utf8)
+    #expect(
+      RoamingSetupCommand.run(["--host", ""], environment: environment) != 0
+    )
+    #expect(
+      RoamingSetupCommand.run(["--port", "0"], environment: environment) == 64
+    )
+    #expect(
+      RoamingSetupCommand.run(["--bogus", "x"], environment: environment) == 64
+    )
+    #expect(try String(contentsOf: url, encoding: .utf8) == saved)
   }
 
   // MARK: Advertisement

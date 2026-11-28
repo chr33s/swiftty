@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import HostConnection
 import Network
+import SwifttyConfig
 import Synchronization
 import SystemConfiguration
 
@@ -128,49 +129,32 @@ enum LocalConnectionInfo {
     case unreadable
   }
 
-  static var roamingConfigurationURL: URL {
-    if let path = ProcessInfo.processInfo.environment[
-      "SWIFTMUX_ROAMING_CONFIG"
-    ], !path.isEmpty {
-      return URL(fileURLWithPath: path)
-    }
-    return URL(fileURLWithPath: NSHomeDirectory())
-      .appendingPathComponent(
-        "Library/Application Support/SwiftMux/roaming/config.json"
-      )
+  /// The config.jsonc the durable gateway reads its `roaming` section
+  /// from: `$SWIFTTY_CONFIG`, else the XDG default, never this app's
+  /// `--config` (the gateway has no command line of its own). Nil when the
+  /// default file is absent.
+  static func roamingConfigurationURL(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> URL? {
+    try? ConfigDiscovery.resolve(arguments: [], environment: environment)
   }
 
   static func roamingConfiguration(
-    at url: URL = roamingConfigurationURL
+    at url: URL? = roamingConfigurationURL()
   ) -> RoamingConfiguration {
-    guard FileManager.default.fileExists(atPath: url.path) else {
+    guard let url, FileManager.default.fileExists(atPath: url.path) else {
       return .absent
     }
-    struct File: Decodable {
-      var port: UInt16?
-      var advertisedHost: String
+    guard let config = try? ConfigLoader.load(from: url) else {
+      return .unreadable
     }
-    guard let text = readConfiguration(url),
-      let file = try? JSONDecoder().decode(File.self, from: Data(text.utf8)),
-      !file.advertisedHost.isEmpty, file.advertisedHost.utf8.count <= 255,
-      file.port != 0
-    else { return .unreadable }
+    guard let roaming = config.roaming else { return .absent }
     return .configured(
       RoamingEndpoint(
-        advertisedHost: file.advertisedHost,
-        port: file.port ?? 51222
+        advertisedHost: roaming.advertisedHost,
+        port: UInt16(clamping: roaming.port)
       )
     )
-  }
-
-  private static func readConfiguration(_ url: URL) -> String? {
-    guard
-      let values = try? url.resourceValues(forKeys: [
-        .isRegularFileKey, .fileSizeKey,
-      ]), values.isRegularFile == true, (values.fileSize ?? .max) <= 64 * 1024,
-      let data = try? Data(contentsOf: url)
-    else { return nil }
-    return String(data: data, encoding: .utf8)
   }
 
   // MARK: Runtime checks (verified now, locally)

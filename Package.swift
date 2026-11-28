@@ -354,7 +354,7 @@ let package = Package(
       dependencies: [
         "SessionCore", "ScreenProtocol", "AppleTransport", "SwifttyEngine",
         "SwiftMuxProtocol", "SwiftMuxService", "SwiftMuxExport",
-        "SwiftMuxClient",
+        "SwiftMuxClient", "SwifttyConfig",
       ],
       swiftSettings: core
     ),

@@ -5,12 +5,14 @@ Assembles a guardian, a gateway and a worker build from SwiftPM products,
 signs them with a Developer ID identity (the guardian and gateway admit only
 team-signed peers, so ad-hoc builds cannot run them), registers both agents
 under fixture-unique labels and serves until SIGTERM or SIGINT, then
-unregisters them. With --roaming-config the gateway also serves roaming.
+unregisters them. With --config (a config.jsonc with a roaming section, passed
+to the gateway as $SWIFTTY_CONFIG) the gateway also serves roaming; without
+it the gateway gets an empty private configuration, never the owner's.
 Nothing touches the installed SwiftMux helpers, their labels or support
 directory. Once registered it prints the gateway's control service, for
 `swiftty --gateway-service NAME` (Scripts/dev.sh).
 
-    durable-fixture.py --identity ID --bin-dir DIR --workspace DIR [--roaming-config PATH]
+    durable-fixture.py --identity ID --bin-dir DIR --workspace DIR [--config PATH]
 
 Needs the products swiftmux-guardian, swiftmux-gateway, swiftmux-worker,
 swmux-launcher and swsh in --bin-dir; a SwifttyJS resource bundle there is
@@ -145,7 +147,7 @@ def worker_build(root, identity, bin_dir, prefix):
     return versions
 
 
-def assemble(workspace, identity, bin_dir, roaming_config):
+def assemble(workspace, identity, bin_dir, config):
     root = private_directory(workspace / "durable")
     prefix = "com.chr33s.swiftty.swiftmux-fixture." + uuid.uuid4().hex
     guardian_label, gateway_label = prefix + ".guardian", prefix + ".gateway"
@@ -165,14 +167,18 @@ def assemble(workspace, identity, bin_dir, roaming_config):
     }).encode())
     # A private support directory keeps saved layouts out of the owner's store.
     support = private_directory(root / "support")
+    # The gateway never reads the owner's config.jsonc: without --config it
+    # gets an empty one, so it serves no roaming.
+    if config is None:
+        config = root / "config.jsonc"
+        write_private(config, b"{}\n")
     gateway = helper(root, identity, bin_dir, "SwiftMuxGateway", gateway_label,
                      "swiftmux-gateway", [gateway_label + ".control"],
                      ["--guardian-service", guardian_label + ".control",
                       "--guardian-identifier", guardian_label + ".swiftmux-guardian",
                       "--control-service", gateway_label + ".control"],
                      info={"SwiftMuxSupportDirectory": str(support)},
-                     environment={"SWIFTMUX_ROAMING_CONFIG": str(roaming_config)}
-                     if roaming_config else None,
+                     environment={"SWIFTTY_CONFIG": str(config)},
                      log=root / "gateway.log")
     return guardian, gateway, gateway_label + ".control"
 
@@ -203,7 +209,8 @@ def main():
                         help="Developer ID Application signing identity")
     parser.add_argument("--bin-dir", required=True, type=Path)
     parser.add_argument("--workspace", required=True, type=Path)
-    parser.add_argument("--roaming-config", type=Path)
+    parser.add_argument("--config", type=Path,
+                        help="config.jsonc whose roaming section the gateway serves")
     args = parser.parse_args()
     if args.identity.strip() in ("", "-"):
         parser.error("durable helpers need a Developer ID identity, not ad-hoc")
@@ -223,7 +230,7 @@ def main():
         # Canonical paths: the guardian refuses configuration through symlinks.
         guardian, gateway, control = assemble(
             args.workspace.resolve(), args.identity, bin_dir,
-            args.roaming_config.resolve() if args.roaming_config else None)
+            args.config.resolve() if args.config else None)
         for executable in [guardian, gateway]:
             registered.insert(0, executable)
             run(str(executable), "register")

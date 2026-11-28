@@ -398,14 +398,22 @@ remote echo. Appendix B of the spec records the design sources.
 | `swifttyd` (`Apps/swifttyd`) | No-PTY SSH helper: `bootstrap --stdio`, `status` |
 
 Host setup is defined in [spec.inbox.md §1](spec.inbox.md#1-one-service-two-transports):
-the durable gateway serves remote clients when a roaming configuration exists at
-`~/Library/Application Support/SwiftMux/roaming/config.json` (or
-`$SWIFTMUX_ROAMING_CONFIG`); without one, or when it cannot be read, roaming is
-off and native control is unaffected. `Scripts/install.sh --roaming [--host H] [--bind A] [--port N]` writes
-the file and installs the signed bootstrap helper at
-`/usr/local/libexec/swifttyd` (`swifttyd status` checks it). Enable Remote Login
-yourself. A workspace the Mac app controls is refused (`writerBusy`) unless the
-client resumes with `takeover`.
+the durable gateway serves remote clients when config.jsonc has a `roaming`
+section ([Configuration](#configuration)); without one, or when the file cannot
+be read, roaming is off and native control is unaffected. The gateway and
+`swifttyd` select the file as the app does, minus `--config`:
+`$SWIFTTY_CONFIG`, else `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`.
+launchd starts the gateway without your shell's environment, so a custom
+`XDG_CONFIG_HOME` must also be set with `launchctl setenv`. The gateway reads
+the section at launch only: restart it after a change (`launchctl kickstart -k
+gui/$(id -u)/com.chr33s.swiftty.swiftmux-gateway`; sessions survive).
+`Scripts/install.sh --roaming [--host H] [--bind A] [--port N]` writes the
+section (`swiftty --configure-roaming`, through the typed editor; given options
+replace only their values) and installs the signed bootstrap helper at
+`/usr/local/libexec/swifttyd` (`swifttyd status` checks it). The host's keys and
+control socket stay in `~/Library/Application Support/SwiftMux/roaming`, never
+in config.jsonc. Enable Remote Login yourself. A workspace the Mac app controls
+is refused (`writerBusy`) unless the client resumes with `takeover`.
 
 From any terminal, `swroam [-i KEY] [user@]host` bootstraps over SSH and then
 follows the session over QUIC through network changes and sleep, like mosh,
@@ -746,8 +754,44 @@ background, selection and ANSI colors, including the system selection accent.
 Other platforms use an Apple-colored light/dark palette. The terminal defaults
 to 95% opacity over native glass; Reduce Transparency makes it fully opaque.
 
-Programmatic embedders can still set renderer/session properties directly,
-including font features, palette overrides, shader paths and command arguments.
+The renderer's other options are file-only (Settings keeps them when it saves):
+
+```jsonc
+{
+  "font": {
+    "family": "JetBrains Mono", "cell_width": 1.05,
+    "family_bold": "JetBrains Mono ExtraBold", // and family_italic, family_bold_italic
+    "style": "Medium", "style_italic": false,  // a face by name; false: the regular face
+    "features": ["-calt", "ss01"], "variations": { "wght": 450 },
+    "synthetic_bold": true,                    // and synthetic_italic, synthetic_bold_italic
+  },
+  "colors": {                                  // over the theme, with a theme file's keys
+    "foreground": "#c0c0c0", "cursor": "#ff8800",
+    "palette": { "1": "#ff5555", "4": "#5f87ff" },
+  },
+  "minimum_contrast": 4.5,                     // WCAG ratio, 1 (off) to 21
+  "custom_shader": "~/shaders/crt.metal",      // Metal post-processing
+  "cursor_opacity": 0.8, "cursor_click_to_move": true, "link_url": true,
+  "terminal": {
+    "working_directory": "~/src",              // or home, inherit
+    "scrollback_limit_bytes": 10000000, "scrollback_compression": true,
+    "rectangle_checksum_report": false,
+  },
+}
+```
+
+SwiftMux panes take their history limits from the service, so the
+`terminal.scrollback_*` keys and `rectangle_checksum_report` affect the
+direct-client terminals only. `roaming` configures the gateway's remote-client
+listener ([Roaming SSH](#roaming-ssh-rst1)):
+
+```jsonc
+"roaming": {
+  "bind_address": "0.0.0.0",
+  "advertised_host": "192.168.1.8", // what devices connect to; an address avoids .local trouble
+  "port": 51222,
+}
+```
 
 `keybindings` is the one way to bind keys. Actions include clipboard
 operations, font sizing, selection, scrolling, prompt jumps, search,

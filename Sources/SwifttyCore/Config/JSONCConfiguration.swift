@@ -38,9 +38,24 @@ extension Configuration {
   public init(jsonc: SwifttyConfig) {
     self.init()
     source = jsonc
-    fontFamily = jsonc.font.family
-    fontSize = jsonc.font.size
-    adjustCellHeight.fraction = jsonc.font.lineHeight - 1
+    applyFont(jsonc.font)
+    if let colors = jsonc.colors { self.colors = ColorSet(colors) }
+    minimumContrast = jsonc.minimumContrast ?? minimumContrast
+    customShader = jsonc.customShader.map {
+      ($0 as NSString).expandingTildeInPath
+    }
+    cursorOpacity = jsonc.cursorOpacity ?? cursorOpacity
+    cursorClickToMove = jsonc.cursorClickToMove ?? cursorClickToMove
+    linkURL = jsonc.linkURL ?? linkURL
+    scrollbackLimit = jsonc.terminal.scrollbackLimitBytes ?? scrollbackLimit
+    scrollbackCompression =
+      jsonc.terminal.scrollbackCompression ?? scrollbackCompression
+    rectangleChecksumReport =
+      jsonc.terminal.rectangleChecksumReport ?? rectangleChecksumReport
+    workingDirectory = jsonc.terminal.workingDirectory.map {
+      ["home", "inherit"].contains($0)
+        ? $0 : ($0 as NSString).expandingTildeInPath
+    }
     backgroundOpacity = jsonc.window.opacity
     backgroundBlur = jsonc.window.blur ? 20 : 0
     windowWidth = jsonc.window.width
@@ -90,7 +105,57 @@ extension Configuration {
     }
   }
 
+  private mutating func applyFont(_ font: FontConfig) {
+    fontFamily = font.family
+    fontSize = font.size
+    adjustCellHeight.fraction = font.lineHeight - 1
+    if let width = font.cellWidth { adjustCellWidth.fraction = width - 1 }
+    fontFamilyBold = font.familyBold
+    fontFamilyItalic = font.familyItalic
+    fontFamilyBoldItalic = font.familyBoldItalic
+    fontStyle = FaceStyle(font.style)
+    fontStyleBold = FaceStyle(font.styleBold)
+    fontStyleItalic = FaceStyle(font.styleItalic)
+    fontStyleBoldItalic = FaceStyle(font.styleBoldItalic)
+    fontFeatures = font.features ?? []
+    fontVariations = font.variations ?? [:]
+    fontSyntheticBold = font.syntheticBold ?? true
+    fontSyntheticItalic = font.syntheticItalic ?? true
+    fontSyntheticBoldItalic = font.syntheticBoldItalic ?? true
+  }
+
   public static func createConfigurationTemplate(at url: URL) throws {
     try ConfigLoader.generateTemplate(at: url)
+  }
+}
+
+extension FaceStyle {
+  /// `"default"` and nil are the family's default face.
+  init(_ face: FontFaceConfig?) {
+    switch face {
+    case nil, .named("default"): self = .default
+    case .named(let name): self = .named(name)
+    case .disabled: self = .disabled
+    }
+  }
+}
+
+extension ColorSet {
+  /// The loader has validated every color and palette index.
+  init(_ config: ColorsConfig) {
+    self.init()
+    foreground = config.foreground.flatMap(ConfigColor.parse)
+    background = config.background.flatMap(ConfigColor.parse)
+    cursor = config.cursor.flatMap(ConfigColor.parse)
+    cursorText = config.cursorText.flatMap(ConfigColor.parse)
+    selectionForeground = config.selectionForeground.flatMap(ConfigColor.parse)
+    selectionBackground = config.selectionBackground.flatMap(ConfigColor.parse)
+    for (key, value) in config.palette ?? [:] {
+      if let index = ConfigColor.paletteIndex(key),
+        let rgb = ConfigColor.parse(value)
+      {
+        palette[index] = rgb
+      }
+    }
   }
 }
