@@ -148,4 +148,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    # Interpreter shutdown restores the default action for signals with a
+    # Python handler, so a repeated interrupt arriving then would kill the
+    # process instead of letting it report `status`. SIG_IGN survives it.
+    for signum in INTERRUPTS:
+        signal.signal(signum, signal.SIG_IGN)
+    sys.exit(status)
