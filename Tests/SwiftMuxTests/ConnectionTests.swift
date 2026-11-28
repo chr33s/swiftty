@@ -10,6 +10,52 @@ import TestSupport
 /// `MuxConnection` request, detach, record-size and paste rules.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct ConnectionTests {
+  /// libxpc traps (SIGTRAP) when a never-activated connection is released,
+  /// cancelled or not; an unactivated channel must retire it safely.
+  @Test(arguments: [false, true])
+  func unactivatedChannelIsReleasedSafely(cancelled: Bool) async throws {
+    let queue = DispatchQueue(label: "unactivated-channel-test")
+    let listener = SMXListener(anonymousOn: queue)
+    listener.activate(connectionQueue: queue) { $0.cancel() }
+    defer { listener.cancel() }
+    do {
+      let channel = SMXChannel.connect(
+        endpoint: listener.endpoint,
+        queue: queue
+      )
+      if cancelled { channel.cancel() }
+    }
+    let closed = SMXChannel.connect(endpoint: listener.endpoint, queue: queue)
+    closed.cancel()
+    let reason: String = await withCheckedContinuation { continuation in
+      closed.activate { event in
+        if case let .closed(reason) = event {
+          continuation.resume(returning: reason)
+        }
+      }
+    }
+    #expect(reason == "connection cancelled")
+  }
+
+  /// A worker connection refused before its handshake releases the
+  /// never-activated channel without trapping.
+  @Test
+  func rejectedWorkerRequirementFailsWithoutTrapping() async throws {
+    let queue = DispatchQueue(label: "rejected-worker-requirement-test")
+    let listener = SMXListener(anonymousOn: queue)
+    listener.activate(connectionQueue: queue) { $0.cancel() }
+    defer { listener.cancel() }
+    await #expect(throws: MuxError.self) {
+      _ = try await MuxConnection.connectWorker(
+        endpoint: listener.endpoint,
+        expectedPID: getpid(),
+        expectedServer: ServerInstanceID(),
+        peerRequirement: "not ( a requirement",
+        frontend: .native
+      )
+    }
+  }
+
   @Test(arguments: [false, true])
   func channelCannotReconnectAfterReportingPeerClosure(
     _ reentrant: Bool

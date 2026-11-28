@@ -12,11 +12,16 @@ import XPC
 /// message boundaries and ordering; this type only frames bytes.
 /// Handlers run on `queue`.
 ///
+/// libxpc traps when the last reference to a connection that was never
+/// activated is released, even after `xpc_connection_cancel`. A channel
+/// cancelled (or released) before `activate` therefore activates its
+/// connection with an inert handler first, then cancels it.
+///
 /// Sendable: `handler`, `closed`, and `recordLimit` are written once by
-/// `activate` (enforced by `activated`) before `xpc_connection_activate`
-/// and thereafter only on `queue`, the connection's target queue. The
-/// retained `xpc_connection_t` lives as long as the channel; `send` and
-/// `cancel` are thread-safe XPC calls.
+/// `activate` (under `lifecycle`) before `xpc_connection_activate` and
+/// thereafter only on `queue`, the connection's target queue. The retained
+/// `xpc_connection_t` lives as long as the channel; `send` is a thread-safe
+/// XPC call and `cancel` serializes with `activate` through `lifecycle`.
 public final class SMXChannel: @unchecked Sendable {
   public enum Event: Sendable {
     case message(Data)
@@ -26,9 +31,20 @@ public final class SMXChannel: @unchecked Sendable {
 
   public let queue: DispatchQueue
   private let connection: xpc_connection_t
+  private enum State {
+    case inactive
+    case active
+    /// Cancelled before `activate`; the connection was retired inertly.
+    case retired
+  }
+
+  private struct Lifecycle {
+    var state = State.inactive
+    var peerRequirement: (value: String, accepted: Bool)?
+  }
+
   /// `activate` runs once: its writes precede every event.
-  private let activated = Atomic(false)
-  private let peerRequirement = Mutex<(value: String, accepted: Bool)?>(nil)
+  private let lifecycle = Mutex(Lifecycle())
   private var handler: (@Sendable (Event) -> Void)?
   private var endpointHandler: (@Sendable (Data, SMXEndpoint) -> Void)?
   private var closed = false
@@ -40,6 +56,19 @@ public final class SMXChannel: @unchecked Sendable {
     self.connection = connection
     self.queue = queue
     xpc_connection_set_target_queue(connection, queue)
+  }
+
+  deinit { lifecycle.withLock { _ = retireIfInactive(&$0) } }
+
+  /// Activates a never-activated connection with an inert handler and
+  /// cancels it, leaving it safe to release. True if it was inactive.
+  private func retireIfInactive(_ lifecycle: inout Lifecycle) -> Bool {
+    guard case .inactive = lifecycle.state else { return false }
+    lifecycle.state = .retired
+    xpc_connection_set_event_handler(connection) { _ in }
+    xpc_connection_activate(connection)
+    xpc_connection_cancel(connection)
+    return true
   }
 
   public static func connect(
@@ -71,23 +100,24 @@ public final class SMXChannel: @unchecked Sendable {
   public func requirePeer(codeSigning requirement: String) -> Bool {
     // libxpc traps if a signing requirement is assigned twice. Layered routing
     // may verify the same policy; preserve that policy without reassigning it.
-    peerRequirement.withLock { installed in
-      if let installed {
+    lifecycle.withLock { lifecycle in
+      if let installed = lifecycle.peerRequirement {
         return installed.value == requirement && installed.accepted
       }
-      guard !activated.load(ordering: .acquiring) else { return false }
+      guard case .inactive = lifecycle.state else { return false }
       let accepted =
         xpc_connection_set_peer_code_signing_requirement(
           connection,
           requirement
         ) == 0
-      installed = (requirement, accepted)
+      lifecycle.peerRequirement = (requirement, accepted)
       return accepted
     }
   }
 
   /// Checks the current receive limit before copying an XPC payload into Data.
   /// The limit closure runs on `queue`, allowing negotiated limits to change.
+  /// A channel already cancelled reports `.closed` on `queue` instead.
   public func activate(
     recordLimit: @escaping @Sendable () -> Int = {
       SMXCodec.serverRecordLimit(.standard)
@@ -95,19 +125,21 @@ public final class SMXChannel: @unchecked Sendable {
     endpointHandler: (@Sendable (Data, SMXEndpoint) -> Void)? = nil,
     _ handler: @escaping @Sendable (Event) -> Void
   ) {
-    let (first, _) = activated.compareExchange(
-      expected: false,
-      desired: true,
-      ordering: .acquiringAndReleasing
-    )
-    precondition(first, "an SMXChannel is activated once")
-    self.recordLimit = recordLimit
-    self.handler = handler
-    self.endpointHandler = endpointHandler
-    xpc_connection_set_event_handler(connection) { [weak self] object in
-      self?.receive(object)
+    lifecycle.withLock { lifecycle in
+      switch lifecycle.state {
+      case .active: preconditionFailure("an SMXChannel is activated once")
+      case .retired: queue.async { handler(.closed("connection cancelled")) }
+      case .inactive:
+        lifecycle.state = .active
+        self.recordLimit = recordLimit
+        self.handler = handler
+        self.endpointHandler = endpointHandler
+        xpc_connection_set_event_handler(connection) { [weak self] object in
+          self?.receive(object)
+        }
+        xpc_connection_activate(connection)
+      }
     }
-    xpc_connection_activate(connection)
   }
 
   private func receive(_ object: xpc_object_t) {
@@ -175,7 +207,11 @@ public final class SMXChannel: @unchecked Sendable {
     xpc_connection_send_message(connection, message)
   }
 
-  public func cancel() { xpc_connection_cancel(connection) }
+  public func cancel() {
+    lifecycle.withLock { lifecycle in
+      if !retireIfInactive(&lifecycle) { xpc_connection_cancel(connection) }
+    }
+  }
 }
 
 /// An endpoint for connecting to an anonymous listener.
