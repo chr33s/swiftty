@@ -153,22 +153,4 @@ final class IdentityKeychainRuntimeTests: XCTestCase {
     } catch { XCTAssertEqual(error, .missingEntitlement) }
   }
 
-  func testLegacyItemsAreReadAndRetiredButNeverCreated() async throws {
-    let legacy = KeychainEd25519KeyStore(service: service)
-    let key = SSHEd25519Key.generate()
-    try await legacy.storeKey(key, label: "phone")
-    let source = KeychainLegacyKeySource(service: service)
-    let read = try await source.read(label: "phone")
-    XCTAssertEqual(
-      read.publicKey.rawRepresentation,
-      key.publicKey.rawRepresentation
-    )
-    do {
-      _ = try await source.read(label: "absent")
-      XCTFail("absent legacy label was readable")
-    } catch { XCTAssertEqual(error, .notFound) }
-    try await source.delete(label: "phone")
-    let gone = try await legacy.loadKey(label: "phone")
-    XCTAssertNil(gone)
-  }
 }

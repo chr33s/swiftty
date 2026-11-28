@@ -178,21 +178,20 @@ struct ConfigTests {
     defer { try? FileManager.default.removeItem(at: home) }
     let env = ["XDG_CONFIG_HOME": home.appendingPathComponent("xdg").path]
     let primary = ConfigDiscovery.defaultURL(environment: env, home: home)
-    let legacy = home.appendingPathComponent(".swiftty.jsonc")
     let fallback = home.appendingPathComponent(".config/swiftty/config.json")
     #expect(
       try ConfigDiscovery.load(arguments: [], environment: env, home: home)
         == .default
     )
+    // Only the XDG JSONC path is discovered; other locations need --config.
     try ConfigLoader.save(.default, to: fallback)
-    #expect(
-      try ConfigDiscovery.resolve(arguments: [], environment: env, home: home)
-        == fallback
+    try ConfigLoader.save(
+      .default,
+      to: home.appendingPathComponent(".swiftty.jsonc")
     )
-    try ConfigLoader.save(.default, to: legacy)
     #expect(
       try ConfigDiscovery.resolve(arguments: [], environment: env, home: home)
-        == legacy
+        == nil
     )
     try ConfigLoader.generateTemplate(at: primary)
     #expect(throws: (any Error).self) {

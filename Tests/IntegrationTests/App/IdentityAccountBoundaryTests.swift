@@ -79,8 +79,7 @@ extension MainActorIntegrationTests {
 
     func app(
       secrets: any IdentitySecretStore,
-      cloud: FakeCloud? = nil,
-      legacy: any LegacyKeySource = InMemoryLegacyKeySource()
+      cloud: FakeCloud? = nil
     ) -> RoamingAppModel {
       let model = RoamingAppModel(
         profile: .profile(for: .mobile),
@@ -88,7 +87,6 @@ extension MainActorIntegrationTests {
           fileURL: directory.appendingPathComponent("hosts.json")
         ),
         secrets: secrets,
-        legacyKeys: legacy,
         cloud: cloud ?? defaultCloud
       )
       model.load()
@@ -411,38 +409,17 @@ extension MainActorIntegrationTests {
       )
     }
 
-    @Test
-    func versionTwoIntentsAcquireTheirExistingAccountScope() throws {
-      var snapshot = ConnectionSnapshot()
-      let id = UUID()
-      snapshot.intents = [
-        IdentityIntent(
-          id: UUID(),
-          identityID: id,
-          kind: .deleteSecret,
-          policy: .deviceOnly,
-          name: "Pending",
-          publicKey: "unused",
-          reassign: [],
-          stage: .recorded,
-          createdAt: .now
-        )
-      ]
-      snapshot.boundAccount = "account-b"
-      snapshot.scopes[ConnectionSnapshot.identityRecord(id)] = "account-a"
+    @Test(arguments: [1, 2, 3])
+    func olderSnapshotVersionsAreRejected(version: Int) throws {
       var json = try #require(
-        JSONSerialization.jsonObject(with: ConnectionStore.encode(snapshot))
-          as? [String: Any]
+        JSONSerialization.jsonObject(
+          with: ConnectionStore.encode(ConnectionSnapshot())
+        ) as? [String: Any]
       )
-      json["version"] = 2
-      let migrated = try ConnectionStore.decode(
-        JSONSerialization.data(withJSONObject: json)
-      )
-      #expect(migrated.intents.first?.account == "account-a")
-      let roundTrip = try ConnectionStore.decode(
-        ConnectionStore.encode(migrated)
-      )
-      #expect(roundTrip.intents.first?.account == "account-a")
+      json["version"] = version
+      #expect(throws: ConnectionStore.StoreError.unsupportedVersion(version)) {
+        try ConnectionStore.decode(JSONSerialization.data(withJSONObject: json))
+      }
     }
 
     @Test(arguments: [false, true])

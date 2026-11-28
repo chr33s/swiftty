@@ -77,8 +77,7 @@ public final class PhoneWatchPublication: Sendable {
 }
 
 /// Only publisher identity and sequence are durable; no companion content
-/// is persisted. A legacy decimal counter receives a new publisher identity
-/// and is upgraded atomically before its first transmission.
+/// is persisted, as `1\n<publisher UUID>\n<revision>`.
 public struct CompanionPublicationSequenceFile: Sendable {
   public let url: URL
 
@@ -100,9 +99,6 @@ public struct CompanionPublicationSequenceFile: Sendable {
       throw CocoaError(.fileReadCorruptFile)
     }
     let parts = text.split(separator: "\n", omittingEmptySubsequences: false)
-    if parts.count == 1, let revision = Self.revision(parts[0]) {
-      return .init(revision: revision)
-    }
     guard parts.count == 3, parts[0] == "1", parts[1].utf8.count == 36,
       let publisher = UUID(uuidString: String(parts[1])),
       let revision = Self.revision(parts[2])

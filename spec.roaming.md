@@ -567,10 +567,9 @@ callbacks update only its captured owner. The visible resume indicators track
 the currently selected hosts. These identifiers remain nonsecret and never
 replace fresh SSH authorization.
 
-Legacy UUID-only choices lack verifiable ownership and are not automatically
-adopted. Keep them separate; users can select the existing workspace again from
-the authenticated workspace chooser. Likewise, binding a formerly local host to
-an account does not silently adopt its earlier choice. Pending create, resume
+Binding a formerly local host to an account does not silently adopt its earlier
+choice; users can select the existing workspace again from the authenticated
+workspace chooser. Pending create, resume
 and reveal intents belong to the individual terminal screen and are discarded
 when that screen closes, even if its lazy backend never started.
 
@@ -631,16 +630,17 @@ with exclusive use. Another browser's cached progress cannot replace a newer
 checkpoint or repeat a completed transfer, and removal uses the current temporary
 paths after a restart.
 
-Older checkpoints without ownership remain on disk and require explicit review
-and confirmation before assignment to a host/account. The same review is offered
-when a previously local host becomes cloud-bound. Incomplete recovered transfers
+Checkpoints saved while a host was local-only require explicit review and
+confirmation before assignment to its cloud account once the host becomes
+cloud-bound. Every checkpoint is an owned envelope; any other file is ignored.
+Incomplete recovered transfers
 restart with fresh staging/temporary paths and no inherited overwrite approval;
 old remote temporary files are left untouched. Completed downloads remain locally
 exportable after confirmation. Assignment itself never starts a connection or
 transfer. Cancelled, superseded or changed-account reviews cannot publish a late
 staged copy, and a running transfer cannot be claimed by another browser. The
 owner and reviewed checkpoint are rechecked before durable replacement; malformed
-or newer owned envelopes cannot downgrade to legacy records.
+or newer envelopes are ignored.
 Removing a download unlinks only its named local file and removes an empty
 containing directory; it never recursively removes sibling files or a directory
 which has replaced the downloaded file.

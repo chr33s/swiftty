@@ -259,8 +259,6 @@ package enum ConnectionRecords {
       guard let data = try? JSONEncoder().encode(raw) else { return nil }
       fields["authType"] = .string("other")
       fields["authRaw"] = .bytes(data)
-    // An unresolved version-1 label is never published (§9 step 5).
-    case .legacyKey: return nil
     }
     return fields
   }

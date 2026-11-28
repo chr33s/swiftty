@@ -34,7 +34,6 @@ final class CloudSyncRuntimeTests: XCTestCase {
       profile: profile,
       store: ConnectionStore(fileURL: directory.appending(path: "hosts.json")),
       secrets: KeychainIdentitySecretStore(accessGroup: nil),
-      legacyKeys: InMemoryLegacyKeySource(),
       cloud: CloudKitConnectionDatabase(containerIdentifier: Self.container)
     )
     model.load()

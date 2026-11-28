@@ -22,9 +22,9 @@ This extends the roaming clients, not the terminal renderer or the Mac host serv
 | Reviewed behavior | Change required |
 |---|---|
 | `AuthMethodReference` has `.password` and `.keychainKey(label:)`; profiles contain references rather than secrets. | Preserve that separation; introduce stable UUID identity references and an explicit versioned decoder. [W1] |
-| `HostProfileStore` writes version-1 `hosts.json`, limited to 256 hosts and 1 MiB. | Migrate without losing IDs, host settings, or credentials; add durable metadata and sync state. [W2] |
+| `HostProfileStore` writes version-1 `hosts.json`, limited to 256 hosts and 1 MiB. | Replace it with a versioned snapshot holding durable metadata and sync state. There is no installed base, so version-1 files are not migrated (§9). [W2] |
 | `SSHEd25519Key` already generates keys, formats public keys, and computes fingerprints. | Reuse these primitives instead of replacing the SSH stack. [W3] |
-| `KeychainEd25519KeyStore` stores raw Ed25519 private material as generic-password items, with synchronization disabled and `AfterFirstUnlockThisDeviceOnly`. | Add explicit storage policy, UUID addressing, typed failures, and scoped migration. [W3] |
+| `KeychainEd25519KeyStore` stores raw Ed25519 private material as generic-password items, with synchronization disabled and `AfterFirstUnlockThisDeviceOnly`. | Add explicit storage policy, UUID addressing, and typed failures. [W3] |
 | `SSHAccess` uses service `dev.chr33s.swiftty.ssh-key`; both credential resolution and public-key display call `loadOrCreateKey(label:)`. | Login and display MUST become read-only. A missing key MUST NOT create a replacement. [W4] |
 | `HostEditorView` exposes a Keychain toggle and free-text label. | Replace it with an identity picker and explicit Generate/Import actions. [W5] |
 | Shell separates CloudKit public records from Keychain secrets; its resolver preserves explicit identity selection. | Adapt those contracts, not its full feature set or singleton graph. [S1–S3] |
@@ -37,7 +37,7 @@ Shell's offline queue and sync manager are useful references, but not drop-in co
 
 Full feature support targets iPhone, iPad, Mac Catalyst, and windowed visionOS, retaining the repository's 27.0 deployment minimums and Swift 6.4 toolchain. The existing native Mac application remains the local terminal/host; Mac users manage remote identities through the Catalyst client. [W6–W8]
 
-Required capabilities are Ed25519 generation; bounded OpenSSH Ed25519 private-key import, unencrypted or passphrase-protected (§6.4); reusable identities; public-key copy/export; Keychain persistence; device-only or iCloud Keychain storage; profile/public-metadata sync; optional known-host sync; recovery UI; and migration of existing Swiftty keys. If Swiftty later exports or backs up a key with passphrase protection, it writes a standard encrypted OpenSSH key with the same `bcrypt_pbkdf` import uses (§6.3); no second password KDF is introduced.
+Required capabilities are Ed25519 generation; bounded OpenSSH Ed25519 private-key import, unencrypted or passphrase-protected (§6.4); reusable identities; public-key copy/export; Keychain persistence; device-only or iCloud Keychain storage; profile/public-metadata sync; optional known-host sync; and recovery UI. If Swiftty later exports or backs up a key with passphrase protection, it writes a standard encrypted OpenSSH key with the same `bcrypt_pbkdf` import uses (§6.3); no second password KDF is introduced.
 
 Passwords use the existing prompt/session-memory behavior unless the user saves one for a host (§13.3). Saved import passphrases are not part of this change.
 
@@ -91,13 +91,13 @@ Names in this section describe contracts; §10 maps them to source files, and sy
 
 | Type | Required contract |
 |---|---|
-| `AuthMethodReference` v2 | `password`, `key(identityID: UUID)`, preserved unsupported variants; legacy label decoding exists only for migration. |
+| `AuthMethodReference` v2 | `password`, `key(identityID: UUID)`, preserved unsupported variants. |
 | `SSHIdentityMetadata` | UUID, name, algorithm, canonical public key, fingerprint, immutable storage policy, creation time, modification revision, optional deletion tombstone. No private bytes or Keychain persistent references. |
 | `IdentityStoragePolicy` | `deviceOnly` or `iCloudKeychain`; immutable for a given UUID in v1. |
 | `IdentityAvailability` | available, unavailableOnThisDevice, awaitingKeyMaterial, protectedDataUnavailable, unsupported, deleted, integrityConflict. Computed locally, never synced as authoritative state. |
 | `SSHIdentityStore` | Explicit generate/import/read/rename/delete operations; no load-or-create operation on the login path. |
 | `IdentityResolver` | Resolve exactly the selected UUID; validate derived public material against its metadata; return a typed credential or a typed failure. |
-| `ConnectionStore` | Actor-owned, versioned, atomic non-secret snapshot covering profiles, identities, trust metadata, pending mutations, server state, tombstones, and migration journals. |
+| `ConnectionStore` | Actor-owned, versioned, atomic non-secret snapshot covering profiles, identities, trust metadata, pending mutations, server state, tombstones, and operation journals. |
 | `ConnectionSyncCoordinator` | Foreground CloudKit scheduling, account isolation, conflict handling, and durable acknowledgments; cannot read secret bytes. |
 
 Private key material belongs only to the Keychain adapter and short-lived authentication/import operations. Credential values MUST NOT conform to persistence or diagnostic protocols that expose their contents.
@@ -130,34 +130,30 @@ including after an interactive host-trust prompt and for every roaming bootstrap
 A rename alone does not invalidate it. A new account, replacement key or storage
 policy must not be resolved under the earlier endpoint. A read already in progress
 continues against the metadata it captured and verifies the returned public key.
-Waiting for legacy migration may update only the selected, unchanged host to its
-mapped identity; it cannot substitute a same-UUID host from another account.
 
 SFTP retains a non-secret host/account/key selection from the row action or
 browser-view creation through delayed presentation and fresh sign-ins. Reconnect
 must not adopt a replacement account or key. Unsaved targets retain their absence
-so an arriving same-UUID host cannot silently take their place. Verified legacy
-migration is reconciled before authentication, including when the first sign-in
-is cancelled; stale connection completions cannot overwrite a newer selection.
+so an arriving same-UUID host cannot silently take their place. Stale connection
+completions cannot overwrite a newer selection.
 Existing authenticated SFTP handles and transfers continue on their captured
 connection. Renaming a key alone does not invalidate its authentication identity.
 Saved transfer checkpoints separately retain their host/account/endpoint/user
 owner across browser recreation and process restarts. They cannot be loaded by
-a replacement target with the same host UUID. Ownership review for legacy and
-formerly local transfers follows
+a replacement target with the same host UUID. Ownership review for formerly local
+transfers follows
 [roaming spec §10](spec.roaming.md#10-sftp-independent-resumable-file-operations).
 
 Opening a terminal screen captures the same non-secret selection before its lazy
 controller is created. Both ordinary SSH and roaming sign-in retain it through
-controller creation and legacy migration. The roaming trust/authentication probe
+controller creation. The roaming trust/authentication probe
 and subsequent bootstrap must use that selection; completing a probe cannot
 recapture metadata from a replacement account. An already-authenticated ordinary
 shell continues on its existing connection when the account changes.
 
 Files, ordinary-SSH fallback and Open New SSH Shell retain the offering terminal's
 selection. A refused new-shell action leaves that screen and its connection
-intact and explains why it could not proceed. An action which finishes legacy
-migration after its screen closes or is replaced cannot replace the newer screen.
+intact and explains why it could not proceed.
 Selecting a host anew reuses an existing screen only when its host/account/key
 selection still matches; an identical UUID or workspace ID alone is insufficient.
 A key rename alone remains compatible with reuse.
@@ -208,7 +204,7 @@ This release promises unlocked-device protection, not per-use biometric protecti
 
 ### 7.2 Query, write, and error rules
 
-Normal reads and all mutations specify class, service, account, access group, and exact synchronization policy. Broad synchronization queries are reserved for controlled migration/diagnostics and must inspect duplicates; never arbitrarily take the first match. Do not use persistent Keychain references as cross-device IDs. [A1]
+Normal reads and all mutations specify class, service, account, access group, and exact synchronization policy. Broad synchronization queries are reserved for controlled diagnostics and must inspect duplicates; never arbitrarily take the first match. Do not use persistent Keychain references as cross-device IDs. [A1]
 
 Create without overwriting. On a duplicate item, load and compare the public identity; a different key is an integrity failure. Treat only `errSecItemNotFound` as absence. Locked/protected data, cancelled authentication, missing entitlements, malformed material, and other status codes remain distinct failures.
 
@@ -278,22 +274,9 @@ On sign-out/account switch, stop sync, invalidate in-flight work, quarantine the
 
 CloudKit account availability is not evidence that iCloud Keychain is enabled. The app cannot promise to control the OS's retention or propagation of already synchronizable items. UI explanations must distinguish app-level metadata controls from system Keychain behavior.
 
-## 9. Existing Swiftty migration
+## 9. Existing data
 
-Run a resumable migration before enabling new identity writes or synchronization.
-
-1. Read and validate version-1 `hosts.json`; retain the original recoverable snapshot. Preserve host UUIDs, endpoints, names, and password selection.
-2. For each distinct referenced label, persist one stable label-to-UUID mapping. Multiple hosts using the exact same label remain associated with one identity.
-3. Read only service `dev.chr33s.swiftty.ssh-key`, the exact legacy label, and `synchronizable=false`, with the legacy app access scope. Do not search unrelated services or Shell's access group. [W4]
-4. If present, derive its public key/fingerprint, create and verify the new device-only item, and commit metadata plus all affected references. Existing keys are not automatically uploaded or rotated.
-5. If absent, preserve an unresolved legacy reference with a repair action. Do not call `loadOrCreateKey`. Do not upload a misleading complete identity/profile until its legacy reference is repaired. If access is temporarily blocked, defer rather than treating the key as missing.
-6. Remove a legacy item only after verified replacement and committed references, with cleanup recorded for retry. Document the point after which older builds cannot read the new store; never silently downgrade v2 to v1.
-
-Check actual signed access groups before migration. An entitlement change that loses access to old items blocks release until a tested compatibility path exists. Re-running after any interruption must preserve the same mappings and fingerprints.
-
-Before reusing a mapped UUID, verify that its device-only identity is live, visible in the selected account, unconflicted, and still backed by the expected key. Recheck after asynchronous verification and before publication. A hidden, displaced, deleted, or conflicting mapping leaves the host's legacy reference for explicit repair; it must not silently adopt another account's identity. An existing pending intent owns its migration until recovery settles it.
-
-A missing replacement can be repaired from the matching legacy item using the same UUID, including at the identity-count limit. If the original item is already gone, keep a known replacement retryable so explicit repair can finish migration later. Cleanup must account for references in displaced account caches and must compare the current legacy item's fingerprint before deletion. A changed item under the same label remains untouched, with cleanup retained for review or retry.
+Swiftty has no installed base, so nothing is migrated. `ConnectionStore` reads only the current snapshot version; any other version, including the version-1 `{"version":1,"hosts":[…]}` list, fails as unsupported and the file is left untouched. Label-addressed Keychain items (service `dev.chr33s.swiftty.ssh-key`) are never read, and a sign-in method this build does not recognize is preserved as unsupported rather than reinterpreted.
 
 ## 10. Implementation map and delivery sequence
 
@@ -301,16 +284,16 @@ A missing replacement can be repaired from the matching legacy item using the sa
 |---|---|
 | `Sources/SSHClient/Ed25519Keys.swift` | Retain generation/public formatting and compatibility interfaces; remove app login dependence on load-or-create. |
 | New `Sources/SSHIdentity/` | Identity models, resolver, Keychain adapter, import adapter, typed errors, injectable stores. |
-| `Apps/Store/HostProfile.swift`, `HostProfileStore.swift` | Versioned auth decoding, stable references, compatibility migration. |
+| `Apps/Store/HostProfile.swift` | Versioned auth decoding and stable references. |
 | New `Apps/Store/ConnectionStore.swift`, `ConnectionSyncCoordinator.swift` | Atomic non-secret state, operation journals, private CloudKit sync. |
 | `Apps/Shared/SSHAccess.swift` | Inject resolver; preserve host/pairing checks; share behavior across all SSH callers. |
 | `Apps/Shared/HostViews.swift`, `RoamingAppModel.swift`; new key/settings views | Picker, generation/import, lifecycle handling, availability and recovery UI. |
 | `Package.swift`, `Apps/project.yml`, entitlement sources and `Scripts/configure-links.sh` | Wire client-only dependencies and configured capabilities; preserve generated Associated Domains entitlements. |
-| Tests plus `README.md`, `spec.roaming.md`, `spec.connection-setup.md` | Contract tests, migration fixtures, platform evidence, and accepted-scope cross-references. |
+| Tests plus `README.md`, `spec.roaming.md`, `spec.connection-setup.md` | Contract tests, fixtures, platform evidence, and accepted-scope cross-references. |
 
 Access group: `$(AppIdentifierPrefix)dev.chr33s.swiftty`, expanded from one build setting into both entitlements and runtime configuration. Enable CloudKit only for participating direct clients; configure development/production containers and deploy the production schema before TestFlight verification. Missing capability errors must not fall back to plaintext files. Do not add client credential access to SwifttyEngine, SwiftMux services, `swifttyd`, or Watch. [W7, A6]
 
-**P1 — Local identity foundation:** stable IDs, explicit creation/import, read-only resolution, migration, device-only Keychain tests. Ship no sync promises.
+**P1 — Local identity foundation:** stable IDs, explicit creation/import, read-only resolution, device-only Keychain tests. Ship no sync promises.
 
 **P2 — Key management UI and import:** identity picker, public export, deletion references, unencrypted and passphrase-protected OpenSSH import fixtures (§6.4), and explicit rejection of unsupported ciphers and KDFs. If passphrase-protected export is added, it writes encrypted `openssh-key-v1` files as §6.3 requires.
 
@@ -318,7 +301,7 @@ Access group: `$(AppIdentifierPrefix)dev.chr33s.swiftty`, expanded from one buil
 
 **P4 — CloudKit:** atomic outbox/checkpoints, account isolation, opt-in profile/metadata sync, conflicts, tombstones, optional trust sync.
 
-**P5 — Release gates:** real-device matrix, interrupted-operation tests, production schema/signing verification, documentation updates. A feature flag may hide unfinished UI, but must not reverse migrated data or erase credentials.
+**P5 — Release gates:** real-device matrix, interrupted-operation tests, production schema/signing verification, documentation updates. A feature flag may hide unfinished UI, but must not erase credentials.
 
 ## 11. Acceptance criteria
 
@@ -333,8 +316,8 @@ All checks are pending. No builds, device tests, cloud provisioning, or implemen
 | KEY-05 | OpenSSH import covers malformed/check-integer/padding failures, mismatched public/private material, oversized lengths, and cancellation. Encrypted import (§6.4) covers every supported cipher against `ssh-keygen` fixtures, the default aes256-ctr/16-round key, inspection without a passphrase, missing and wrong passphrases, a tampered or missing GCM tag, KDF bounds (rounds, salt, trailing options, block alignment), unsupported ciphers and KDFs, cancellation during derivation, Blowfish reference vectors, and that nothing is saved on failure. If passphrase-protected export is implemented, separately test that `ssh-keygen -y` opens its files with the passphrase, Swiftty re-imports them, every file has a fresh salt and at least the minimum rounds, an empty or unconfirmed passphrase is refused, and cancellation leaves no file. |
 | KEY-06 | Duplicate Keychain writes preserve the existing identity; same UUID with different bytes/public key fails closed. |
 | KEY-07 | Password login, ordinary SSH, SFTP, roaming bootstrap/reconnect, and attention access retain existing behavior and lifecycle limits. |
-| MIG-01 | Version-1 migration preserves host IDs and key fingerprints; shared labels remain shared; absent keys stay unresolved. |
-| MIG-02 | Inject failure after every journal, Keychain, snapshot, and cleanup step; relaunch completes safely without credential loss or identity replacement. |
+| MIG-01 | A snapshot of any version other than the current one is rejected unchanged, never migrated or overwritten. |
+| MIG-02 | Inject failure after every journal, Keychain and snapshot step; relaunch completes safely without credential loss or identity replacement. |
 | SEC-01 | Inspect serialized snapshots, queues, CloudKit fields, logs, crash diagnostics, and inactive-app snapshots for absence of private material/passphrases. |
 | SEC-02 | Verify exact Keychain accessibility, synchronization flags, service/account/group scoping, and missing-entitlement behavior on signed builds. |
 | SYN-01 | Signed devices A and B use the same opted-in key; a device-only key's public metadata never makes its private material available on B. |
@@ -353,7 +336,7 @@ All checks are pending. No builds, device tests, cloud provisioning, or implemen
 
 The design decisions are explicit: Ed25519 first; device-only default; opt-in metadata sync; per-identity secret sync; no silent fallback; no shared Shell vault; immutable key material/storage policy; foreground CloudKit; no automatic server authorization.
 
-Implementation must still verify the actual provisioned container/access groups and legacy accessibility, confirm the `_CryptoExtras` AES dependency remains the one swift-certificates already links, measure `bcrypt_pbkdf` on supported hardware (import's 1024-round bound, and the export default if export is added), and execute the acceptance matrix. These are release gates, not claims that the repository already satisfies them.
+Implementation must still verify the actual provisioned container/access groups, confirm the `_CryptoExtras` AES dependency remains the one swift-certificates already links, measure `bcrypt_pbkdf` on supported hardware (import's 1024-round bound, and the export default if export is added), and execute the acceptance matrix. These are release gates, not claims that the repository already satisfies them.
 
 ## 13. Authentication methods beyond Ed25519 (v0.3)
 

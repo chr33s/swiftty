@@ -13,7 +13,6 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
       ),
       resumeStore: SessionResumeStore(defaults: defaults),
       secrets: InMemoryIdentitySecretStore(),
-      legacyKeys: InMemoryLegacyKeySource(),
       cloud: defaultCloud
     )
     model.load()

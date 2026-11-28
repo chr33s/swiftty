@@ -286,10 +286,9 @@ Resolve configuration in this order:
 1. Explicit `--config <path>`. A missing argument or missing explicit file is
    an error, not permission to select a fallback.
 2. `${XDG_CONFIG_HOME:-~/.config}/swiftty/config.jsonc`.
-3. `~/.swiftty.jsonc`, then `~/.config/swiftty/config.json`.
 
-Ghostty-style `key = value` files and includes are not supported. Discovery
-ignores extensionless legacy files. Explicit files are always parsed as JSONC.
+No other location is discovered. Ghostty-style `key = value` files and
+includes are not supported. Explicit files are always parsed as JSONC.
 With no file, use internal JSONC defaults. Edit Configuration File can create a
 commented template on demand at the selected/default JSONC path; startup need
 not write a file. Reload and Settings edits MUST retain the selected path,

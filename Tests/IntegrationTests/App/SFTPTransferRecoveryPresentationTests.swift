@@ -26,8 +26,10 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
       stagingDirectory: root.appendingPathComponent("staging"),
       overwriteExisting: true
     )
+    // Saved before the host was bound to the account.
     let store = TransferManifestStore(
-      directory: root.appendingPathComponent("manifests")
+      directory: root.appendingPathComponent("manifests"),
+      owner: HostDataOwner(host: host, account: nil)
     )
     try store.save(manifest)
     var connections = 0

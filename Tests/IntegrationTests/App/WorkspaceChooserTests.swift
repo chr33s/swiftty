@@ -407,52 +407,6 @@ extension MainActorIntegrationTests {
     }
 
     @Test
-    func successfulLegacyMigrationKeepsTheSelectedChooserUsable() async throws {
-      let directory = FileManager.default.temporaryDirectory
-        .appendingPathComponent(UUID().uuidString)
-      defer { try? FileManager.default.removeItem(at: directory) }
-      let app = RoamingAppModel(
-        store: ConnectionStore(
-          fileURL: directory.appendingPathComponent("hosts.json")
-        ),
-        secrets: InMemoryIdentitySecretStore(),
-        legacyKeys: InMemoryLegacyKeySource(keys: [
-          "phone": Curve25519.Signing.PrivateKey()
-        ])
-      )
-      let host = HostProfile(
-        nickname: "Mac",
-        host: "mac.local",
-        username: "me",
-        auth: .legacyKey(label: "phone")
-      )
-      #expect(try app.save(host))
-      let service = ScriptedWorkspaces([
-        HostMetadata(serviceEpoch: epoch, workspaces: [summary("a")])
-      ])
-      let chooser = WorkspaceChooserModel(
-        model: app,
-        host: host,
-        connector: ScriptedConnector(
-          service: service,
-          beforeConnect: { await app.identityStore.recover() }
-        )
-      )
-      defer {
-        chooser.close();
-        app.close()
-      }
-      chooser.load()
-      try #require(try await settle { chooser.phase != .connecting })
-      #expect(chooser.phase == .loaded)
-      #expect(chooser.host.auth.identityID == app.hosts.first?.auth.identityID)
-      #expect(chooser.host.auth.identityID != nil)
-      chooser.createNew()
-      #expect(chooser.finished)
-      #expect(app.activeSession?.host == app.hosts.first)
-    }
-
-    @Test
     func browsingAnEmptyMacAndCancellingCreatesNothing() async throws {
       let (app, host, directory) = try model()
       defer { try? FileManager.default.removeItem(at: directory) }

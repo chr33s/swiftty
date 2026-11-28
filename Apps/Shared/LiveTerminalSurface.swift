@@ -270,8 +270,7 @@ final class RoamingTerminalController: TerminalSurfaceController {
   private func run(_ choice: StartChoice) async {
     guard let app else { return }
     do {
-      selection = try await app.ssh.prepare(selection)
-      model.selection = selection
+      try app.ssh.checkCurrent(selection)
     } catch {
       guard !closed else { return }
       phase = .failed(Self.problem(for: error))
@@ -947,8 +946,7 @@ final class SSHShellController: TerminalSurfaceController {
   /// Signs in, opens a shell channel and installs its backend.
   private func openShell() async throws {
     do {
-      selection = try await access.prepare(selection)
-      model.selection = selection
+      try access.checkCurrent(selection)
       let connection = try await access.connectPrepared(selection)
       guard !closed else {
         await connection.close()

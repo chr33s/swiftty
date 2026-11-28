@@ -7,6 +7,30 @@ import SSHIdentity
 import SwiftUI
 import Testing
 
+extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
+  func keyElement(_ id: String, in root: NSObject) -> NSObject? {
+    // SwiftUI nodes implement the selectors without declaring protocol conformance.
+    if (root as AnyObject).accessibilityIdentifier?() == id { return root }
+    for child in (root as AnyObject).accessibilityChildren?()
+      ?? legacyAccessibilityValue(root, .children) as? [Any] ?? []
+    {
+      if let child = child as? NSObject, let found = keyElement(id, in: child) {
+        return found
+      }
+    }
+    return nil
+  }
+
+  func waitForKeyUI(_ condition: () -> Bool) async throws -> Bool {
+    let deadline = ContinuousClock.now + .seconds(2)
+    while !condition() {
+      guard ContinuousClock.now < deadline else { return false }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    return true
+  }
+}
+
 @MainActor
 private struct TerminalActionRoot: View {
   @Bindable

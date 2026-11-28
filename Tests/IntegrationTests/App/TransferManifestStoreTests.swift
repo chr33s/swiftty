@@ -6,6 +6,13 @@ import Testing
 @testable import RoamingApp
 
 struct TransferManifestStoreTests {
+  private static let host = HostProfile(
+    nickname: "A",
+    host: "a.local",
+    username: "me"
+  )
+  private static let owner = HostDataOwner(host: host, account: nil)
+
   @Test
   func loaderBoundsRegularFileAliasesAndRejectsNonregularFiles() throws {
     let directory = FileManager.default.temporaryDirectory
@@ -22,7 +29,13 @@ struct TransferManifestStoreTests {
       sourceSize: 1,
       sourceSHA256: String(repeating: "0", count: 64)
     )
-    var data = try manifest.encoded()
+    let store = TransferManifestStore(directory: directory, owner: Self.owner)
+    try store.save(manifest)
+    let saved = directory.appendingPathComponent(
+      manifest.id.uuidString + ".json"
+    )
+    var data = try Data(contentsOf: saved)
+    try FileManager.default.removeItem(at: saved)
     data.append(
       contentsOf: repeatElement(
         UInt8(0x20),
@@ -36,7 +49,6 @@ struct TransferManifestStoreTests {
       at: alias,
       withDestinationURL: target
     )
-    let store = TransferManifestStore(directory: directory)
     #expect(store.loadAll() == [manifest])
     data.append(0x20)
     try data.write(to: target)
@@ -57,7 +69,7 @@ struct TransferManifestStoreTests {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("manifest-save-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let store = TransferManifestStore(directory: directory)
+    let store = TransferManifestStore(directory: directory, owner: Self.owner)
     var manifest = TransferManifest(
       direction: .upload,
       localPath: "/staged",
@@ -66,7 +78,7 @@ struct TransferManifestStoreTests {
       sourceSHA256: String(repeating: "0", count: 64)
     )
     manifest.acknowledgedOffset = 2
-    #expect(throws: EncodingError.self) { try store.save(manifest) }
+    #expect(throws: (any Error).self) { try store.save(manifest) }
     #expect(!FileManager.default.fileExists(atPath: directory.path))
     manifest.acknowledgedOffset = 0
     try store.save(manifest)
@@ -75,12 +87,12 @@ struct TransferManifestStoreTests {
       repeating: "x",
       count: TransferManifest.maxEncodedBytes
     )
-    #expect(throws: EncodingError.self) { try store.save(manifest) }
+    #expect(throws: (any Error).self) { try store.save(manifest) }
     #expect(store.loadAll() == [saved])
   }
   @MainActor
   @Test
-  func ownedEnvelopesBoundEncodingAndNeverDowngradeToLegacy() throws {
+  func ownedEnvelopesBoundEncodingAndRejectInvalidFields() throws {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("owned-manifest-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -123,7 +135,7 @@ struct TransferManifestStoreTests {
       #expect(store.loadAll().isEmpty)
       #expect(store.recoverable().isEmpty)
     }
-    // Extra raw manifest fields must not turn a broken envelope into legacy data.
+    // Extra raw manifest fields must not repair a broken envelope.
     object["owner"] = "invalid"
     let raw = try #require(
       JSONSerialization.jsonObject(
@@ -140,7 +152,13 @@ struct TransferManifestStoreTests {
     try JSONSerialization.data(withJSONObject: object).write(to: file)
     #expect(store.recoverable().isEmpty)
     let corrupt = try Data(contentsOf: file)
-    TransferManifestStore(directory: directory).remove(manifest.id)
+    var otherHost = host
+    otherHost.username = "other"
+    TransferManifestStore(
+      directory: directory,
+      owner: HostDataOwner(host: otherHost, account: nil)
+    )
+    .remove(manifest.id)
     #expect(try Data(contentsOf: file) == corrupt)
     var exact = saved
     exact.append(
@@ -156,50 +174,49 @@ struct TransferManifestStoreTests {
     #expect(store.loadAll().isEmpty)
   }
 
-  @MainActor
+  /// A local-only checkpoint is recovered into the host's cloud account.
   @Test
   func aClaimedCheckpointRejectsStaleOwnersAndConcurrentUses() throws {
     let directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("claimed-manifest-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let model = RoamingAppModel()
-    let host = HostProfile(nickname: "A", host: "a.local", username: "me")
+    let host = Self.host
     let first = TransferManifestStore(
       directory: directory,
-      owner: HostDataOwner(model.connectionSelection(for: host))
+      owner: HostDataOwner(host: host, account: "account-a")
     )
     var otherHost = host
     otherHost.username = "other"
     let second = TransferManifestStore(
       directory: directory,
-      owner: HostDataOwner(model.connectionSelection(for: otherHost))
+      owner: HostDataOwner(host: otherHost, account: "account-a")
     )
-    let legacy = TransferManifestStore(directory: directory)
+    let local = TransferManifestStore(directory: directory, owner: Self.owner)
     let manifest = TransferManifest(
       direction: .upload,
       localPath: "/stage",
       remotePath: "/target",
       sourceSize: 1
     )
-    try legacy.save(manifest)
+    try local.save(manifest)
     let reviewed = try #require(first.recoverable().first)
-    #expect(legacy.beginUse(manifest.id) == manifest)
-    #expect(legacy.beginUse(manifest.id) == nil)
+    #expect(local.beginUse(manifest.id) == manifest)
+    #expect(local.beginUse(manifest.id) == nil)
     #expect(throws: TransferManifestStore.StoreError.self) {
       try first.recover(reviewed, as: manifest)
     }
-    legacy.endUse(manifest.id)
+    local.endUse(manifest.id)
     try first.recover(reviewed, as: manifest)
     #expect(throws: TransferManifestStore.StoreError.self) {
       try second.recover(reviewed, as: manifest)
     }
     #expect(throws: TransferManifestStore.StoreError.self) {
-      try legacy.save(manifest)
+      try local.save(manifest)
     }
     #expect(throws: TransferManifestStore.StoreError.self) {
       try second.save(manifest)
     }
-    legacy.remove(manifest.id)
+    local.remove(manifest.id)
     second.remove(manifest.id)
     #expect(first.loadAll() == [manifest])
     #expect(second.loadAll().isEmpty)
@@ -208,6 +225,5 @@ struct TransferManifestStoreTests {
     #expect(first.beginUse(manifest.id) == manifest)
     first.endUse(manifest.id)
   }
-
 }
 #endif

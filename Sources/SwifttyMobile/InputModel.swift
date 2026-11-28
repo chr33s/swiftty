@@ -344,9 +344,6 @@ public enum AccessoryKey: Hashable, Sendable {
 
 // MARK: - Scrolling
 
-/// Shared with the macOS frontend; retained here for source compatibility.
-public typealias ScrollAccumulator = SwifttyCore.ScrollAccumulator
-
 /// Exponentially decaying fling, matching `UIScrollView`'s normal
 /// deceleration rate.
 public struct ScrollMomentum: Sendable {

@@ -86,34 +86,6 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     reopened.close()
   }
 
-  @Test(arguments: [false, true])
-  func legacyWorkspaceChoicesNeedAnExplicitSelection(cloud: Bool) async throws {
-    let suite = "resume-legacy-\(UUID().uuidString)"
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer {
-      defaults.removePersistentDomain(forName: suite)
-      try? FileManager.default.removeItem(at: directory)
-    }
-    let model = resumeApp(defaults)
-    if cloud { await select("account-a", in: model) }
-    let host = HostProfile(nickname: "A", host: "a.local", username: "me")
-    #expect(try model.save(host))
-    let legacy = SessionID.random()
-    let store = SessionResumeStore(defaults: defaults)
-    store.set(legacy, for: host.id)
-    let reopened = resumeApp(defaults)
-    #expect(reopened.resumableSessionID(for: host) == nil)
-    #expect(!reopened.resumableHosts.contains(host.id))
-    #expect(!reopened.resumeLastWorkspace(host))
-    // Choosing the listed workspace is sufficient; no data is silently adopted.
-    reopened.openWorkspace(host, intent: .resume(legacy, nil))
-    #expect(reopened.resumableSessionID(for: host) == legacy)
-    #expect(reopened.resumableHosts.contains(host.id))
-    reopened.close()
-    #expect(resumeApp(defaults).resumableSessionID(for: host) == legacy)
-    #expect(store.sessionID(for: host.id) == legacy)
-  }
-
   @Test(arguments: ["account", "endpoint"], [false, true])
   func retainedWorkspaceUpdatesStayWithTheirOwner(
     change: String,

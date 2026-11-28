@@ -30,11 +30,6 @@ package enum IdentityKeychainConfiguration {
     }
     return KeychainSavedPasswordStore(accessGroup: accessGroup)
   }
-
-  package static func legacyKeySource() -> any LegacyKeySource {
-    if UITesting.storageDirectory != nil { return InMemoryLegacyKeySource() }
-    return KeychainLegacyKeySource()
-  }
 }
 
 /// Why an identity operation did not complete. Messages carry no secrets.
@@ -119,19 +114,16 @@ public enum IdentityOperationError: Error, Hashable, Sendable {
 public final class SSHIdentityStore {
   private weak var app: (any ConnectionOwner)?
   public let secrets: any IdentitySecretStore
-  package let legacy: any LegacyKeySource
   /// Stable account identity from the configured account provider. Checking
   /// an account does not enable metadata sync or prove Keychain delivery.
   package var currentICloudAccount: (@MainActor () async -> String?)?
 
   package init(
     app: any ConnectionOwner,
-    secrets: any IdentitySecretStore,
-    legacy: any LegacyKeySource
+    secrets: any IdentitySecretStore
   ) {
     self.app = app
     self.secrets = secrets
-    self.legacy = legacy
   }
 
   private var snapshot: ConnectionSnapshot {
@@ -203,8 +195,8 @@ public final class SSHIdentityStore {
       try check(context)
       guard actual == expected else { throw .accountChanged }
     } else if intent.requiresKeychainAccount {
-      // An old unbound intent has no evidence of its originating account.
-      // Never infer that ownership from whichever account is signed in now.
+      // An intent without account evidence is never attributed to whichever
+      // account is signed in now.
       throw .accountRequired
     }
   }
@@ -405,14 +397,12 @@ public final class SSHIdentityStore {
     policy: IdentityStoragePolicy,
     kind: IdentityIntent.Kind,
     reassign: [UUID] = [],
-    id: UUID = UUID(),
     keychainAccount: String? = nil
   ) async throws(IdentityOperationError) -> SSHIdentityMetadata {
     let context = accountContext
+    let id = UUID()
     guard SSHIdentityMetadata.isValidName(name) else { throw .invalidName }
-    guard
-      snapshot.identity(id) != nil
-        || snapshot.visibleIdentities.count < ConnectionStore.maxIdentities
+    guard snapshot.visibleIdentities.count < ConnectionStore.maxIdentities
     else { throw .tooManyIdentities }
     var keychainAccount = keychainAccount
     if policy == .iCloudKeychain, keychainAccount == nil {
@@ -547,8 +537,7 @@ public final class SSHIdentityStore {
 
   /// Publishes verified metadata and completes the intent in one commit.
   private func publish(
-    _ intent: IdentityIntent,
-    completingAccountReview: Bool = false
+    _ intent: IdentityIntent
   ) throws(IdentityOperationError) {
     guard intent.account == snapshot.boundAccount else { throw .accountChanged }
     try validateDestination(
@@ -560,7 +549,6 @@ public final class SSHIdentityStore {
     else { throw .integrityConflict }
     try commit { snapshot in
       if intent.policy == .iCloudKeychain, let owner = intent.keychainAccount {
-        snapshot.unverifiedKeychainIdentities?.remove(intent.identityID)
         snapshot.selectKeychainAccount(owner)
         snapshot.scopes[ConnectionSnapshot.identityRecord(intent.identityID)] =
           owner
@@ -576,8 +564,7 @@ public final class SSHIdentityStore {
         )
       )
       Self.reassign(intent.reassign, to: intent.identityID, in: &snapshot)
-      switch intent.kind {
-      case .withdraw(let source):
+      if case .withdraw(let source) = intent.kind {
         snapshot.tombstoneIdentity(source)
         if let old = snapshot.identity(source) {
           snapshot.intents.append(
@@ -588,23 +575,8 @@ public final class SSHIdentityStore {
             )
           )
         }
-      case .migrateLegacy(let label):
-        for host in snapshot.visibleHosts
-        where host.auth == .legacyKey(label: label) {
-          var moved = host
-          moved.auth = .key(identityID: intent.identityID)
-          snapshot.upsertHost(moved)
-        }
-        if !snapshot.migration.pendingCleanup.contains(label) {
-          snapshot.migration.pendingCleanup.append(label)
-        }
-      default: break
       }
-      snapshot.intents.removeAll {
-        $0.id == intent.id
-          || (completingAccountReview && $0.identityID == intent.identityID
-            && $0.canRestoreAfterAccountReview)
-      }
+      snapshot.intents.removeAll { $0.id == intent.id }
     }
   }
 
@@ -644,62 +616,6 @@ public final class SSHIdentityStore {
   }
 
   // MARK: Changes
-
-  /// Restores an older approved description only after an explicit decision
-  /// for the current account and a fresh fingerprint check. Never writes keys.
-  package func restoreAccountReviewedIdentity(
-    _ id: UUID
-  ) async throws(IdentityOperationError) {
-    let context = accountContext
-    guard snapshot.unverifiedKeychainIdentities?.contains(id) == true,
-      let original = snapshot.identity(id), !original.isDeleted
-    else { throw .notFound }
-    let account = try await captureKeychainAccount(context)
-    let intent = IdentityIntent(
-      id: UUID(),
-      identityID: id,
-      kind: .importKey,
-      policy: .iCloudKeychain,
-      name: original.name,
-      publicKey: original.publicKey,
-      reassign: [],
-      stage: .verified,
-      createdAt: original.createdAt,
-      account: context.account,
-      keychainAccount: account
-    )
-    try await verify(intent)
-    try check(context)
-    guard !Task.isCancelled else { throw .cancelled }
-    guard snapshot.unverifiedKeychainIdentities?.contains(id) == true,
-      snapshot.identity(id) == original
-    else { throw .integrityConflict }
-    let name = ConnectionSnapshot.identityRecord(id)
-    let cached = snapshot.accounts[account]?.cachedRecords?[name]
-    if case .identity(let remote?, _)? = cached {
-      guard !remote.isDeleted else { throw .notFound }
-      guard remote.publicKey == original.publicKey,
-        remote.storage == original.storage
-      else { throw .integrityConflict }
-    }
-    try commit { snapshot in
-      snapshot.unverifiedKeychainIdentities?.remove(id)
-      snapshot.scopes[name] = account
-      snapshot.accounts[account]?.cachedRecords?.removeValue(forKey: name)
-      snapshot.selectKeychainAccount(account)
-      if case .identity(let remote?, _)? = cached {
-        ConnectionSyncCoordinator.merge(
-          remote,
-          name: name,
-          account: account,
-          into: &snapshot
-        )
-      }
-      if let identity = snapshot.identity(id) {
-        snapshot.enqueue(name, revision: identity.revision)
-      }
-    }
-  }
 
   public func rename(_ id: UUID, to name: String) throws(IdentityOperationError)
   {
@@ -758,80 +674,6 @@ public final class SSHIdentityStore {
     } catch {
       // Kept for retry on the next launch or recovery pass.
     }
-  }
-
-  /// Reads and verifies the matching key without authorizing a deletion.
-  package func prepareLegacyDeletion(
-    _ id: UUID
-  ) async throws(IdentityOperationError) -> LegacyKeyDeletionReview {
-    let context = accountContext
-    guard let original = snapshot.intents.first(where: { $0.id == id }),
-      original.requiresDeletionReview
-    else { throw .notFound }
-    guard
-      !snapshot.visibleIdentities.contains(where: {
-        $0.id == original.identityID
-      })
-    else { throw .integrityConflict }
-    let account = try await captureKeychainAccount(context)
-    var checked = original
-    checked.account = context.account
-    checked.keychainAccount = account
-    do { try await verify(checked) } catch .keychain(.notFound) {
-      throw .keyNotAvailableInCurrentAccount
-    }
-    try check(context)
-    guard !Task.isCancelled else { throw .cancelled }
-    guard snapshot.intents.contains(original),
-      let fingerprint = SSHPublicKeyFormat.fingerprint(
-        openSSHPublicKey: original.publicKey
-      )
-    else { throw .integrityConflict }
-    return LegacyKeyDeletionReview(
-      intent: original,
-      account: account,
-      generation: context.generation,
-      metadataAccount: context.account,
-      fingerprint: fingerprint
-    )
-  }
-
-  /// Explicitly authorizes removal in the reviewed account. False means the
-  /// decision is durable but the removal is still pending; recovery retries it.
-  package func confirmLegacyDeletion(
-    _ review: LegacyKeyDeletionReview
-  ) async throws(IdentityOperationError) -> Bool {
-    let context = AccountContext(
-      generation: review.generation,
-      account: review.metadataAccount
-    )
-    func checkedIntent() throws(IdentityOperationError) -> IdentityIntent {
-      try check(context)
-      guard snapshot.intents.contains(review.intent),
-        review.intent.requiresDeletionReview,
-        !snapshot.visibleIdentities.contains(where: {
-          $0.id == review.intent.identityID
-        })
-      else { throw .integrityConflict }
-      var intent = review.intent
-      intent.account = context.account
-      intent.keychainAccount = review.account
-      return intent
-    }
-    let intent = try checkedIntent()
-    do { try await verify(intent) } catch .keychain(.notFound) {
-      throw .keyNotAvailableInCurrentAccount
-    }
-    _ = try checkedIntent()
-    guard !Task.isCancelled else { throw .cancelled }
-    try commit { snapshot in
-      guard
-        let index = snapshot.intents.firstIndex(where: { $0.id == intent.id })
-      else { return }
-      snapshot.intents[index] = intent
-    }
-    await finishDeletion(intent)
-    return !snapshot.intents.contains(where: { $0.id == intent.id })
   }
 
   /// **Create an iCloud copy**: a new UUID for the same key material in
@@ -949,8 +791,7 @@ public final class SSHIdentityStore {
 
   // MARK: Orphans
 
-  /// Unrecognized items, including old interrupted creations whose account
-  /// ownership was never recorded. Restoring one requires explicit approval.
+  /// Unrecognized items. Restoring one requires explicit approval.
   public func orphans() async -> [(id: UUID, policy: IdentityStoragePolicy)] {
     let context = accountContext
     var found: [(UUID, IdentityStoragePolicy)] = []
@@ -968,10 +809,7 @@ public final class SSHIdentityStore {
 
   private var knownIdentityIDs: Set<UUID> {
     Set((snapshot.identities + snapshot.cachedIdentities).map(\.id))
-      .union(
-        snapshot.intents.filter { !$0.canRestoreAfterAccountReview }
-          .map(\.identityID)
-      )
+      .union(snapshot.intents.map(\.identityID))
       .union(snapshot.identityConflicts.keys)
   }
 
@@ -1008,12 +846,8 @@ public final class SSHIdentityStore {
     )
     try await checkKeychainAccount(intent, context: context)
     guard !Task.isCancelled else { throw .cancelled }
-    guard !knownIdentityIDs.contains(id),
-      snapshot.intents
-        .filter({ $0.identityID == id && $0.canRestoreAfterAccountReview })
-        .allSatisfy({ $0.policy == policy && $0.publicKey == intent.publicKey })
-    else { throw .integrityConflict }
-    try publish(intent, completingAccountReview: true)
+    guard !knownIdentityIDs.contains(id) else { throw .integrityConflict }
+    try publish(intent)
   }
 
   public func deleteOrphan(
@@ -1029,14 +863,9 @@ public final class SSHIdentityStore {
       throw .keychain(error)
     }
     try check(context)
-    try commit { snapshot in
-      snapshot.intents.removeAll {
-        $0.identityID == id && $0.canRestoreAfterAccountReview
-      }
-    }
   }
 
-  // MARK: Recovery and migration
+  // MARK: Recovery
 
   /// A reused UUID must still name the approved, live identity. In particular,
   /// a concurrent tombstone or same-UUID delivery cannot be ignored by insert.
@@ -1060,21 +889,13 @@ public final class SSHIdentityStore {
     }
   }
 
-  private func canReuseMigratedIdentity(_ identity: SSHIdentityMetadata) -> Bool
-  {
-    identity.storage == .deviceOnly && !identity.isDeleted
-      && snapshot.identity(identity.id) == identity
-      && snapshot.identityConflicts[identity.id] == nil
-      && snapshot.isVisible(ConnectionSnapshot.identityRecord(identity.id))
-  }
-
   private var recovery: Task<Void, Never>?
   package var isRecovering: Bool { recovery != nil }
 
-  /// Resumes interrupted intents and the version-1 label migration, joining
-  /// a pass already in flight. Safe to run repeatedly: mappings, UUIDs and
-  /// fingerprints are stable across reruns, and a temporarily locked
-  /// Keychain defers rather than counting a key as missing.
+  /// Resumes interrupted intents, joining a pass already in flight. Safe to
+  /// run repeatedly: UUIDs and fingerprints are stable across reruns, and a
+  /// temporarily locked Keychain defers rather than counting a key as
+  /// missing.
   public func recover() async { await startRecovery().value }
 
   @discardableResult
@@ -1094,9 +915,6 @@ public final class SSHIdentityStore {
       guard context == accountContext, !Task.isCancelled else { return }
       await resume(intent)
     }
-    guard context == accountContext, !Task.isCancelled else { return }
-    await migrateLegacyLabels()
-    await cleanUpLegacyItems()
   }
 
   private func resume(_ intent: IdentityIntent) async {
@@ -1108,7 +926,7 @@ public final class SSHIdentityStore {
     defer { activeIntents.remove(intent.id) }
     switch intent.kind {
     case .deleteSecret: await finishDeletion(intent)
-    case .generate, .importKey, .iCloudCopy, .withdraw, .migrateLegacy:
+    case .generate, .importKey, .iCloudCopy, .withdraw:
       guard await verified(context) else { return }
       do {
         try await verify(intent)
@@ -1125,149 +943,11 @@ public final class SSHIdentityStore {
         guard context == accountContext else { return }
         // The item was never written. Nothing was published, so the
         // intent is dropped: a generated or imported secret is gone, and a
-        // copy, withdrawal or migration can be retried from its source.
+        // copy or withdrawal can be retried from its source.
         try? commit { $0.intents.removeAll { $0.id == intent.id } }
       } catch {
         // Locked, entitlement or store failures: keep for a later pass.
       }
     }
-  }
-
-  /// §9 steps 2–5, one label at a time.
-  package func migrateLegacyLabels() async {
-    let context = accountContext
-    let labels = Set(
-      snapshot.visibleHosts.compactMap {
-        if case .legacyKey(let label) = $0.auth { return label }
-        return nil
-      }
-    )
-    .subtracting(snapshot.migration.unresolved)
-    guard !snapshot.migration.completed || !labels.isEmpty else { return }
-    var deferred = false
-    for label in labels.sorted() {
-      guard context == accountContext, !Task.isCancelled else { return }
-      // A stable mapping, persisted before any Keychain write.
-      if snapshot.migration.labelMap[label] == nil {
-        guard (try? commit({ $0.migration.labelMap[label] = UUID() })) != nil
-        else { return }
-      }
-      guard let id = snapshot.migration.labelMap[label] else { return }
-      // Recovery owns an existing intent; do not start a second operation
-      // under a different account or duplicate one whose Keychain is locked.
-      if snapshot.intents.contains(where: { $0.identityID == id }) {
-        deferred = true
-        continue
-      }
-      if let identity = snapshot.identity(id) {
-        guard canReuseMigratedIdentity(identity) else {
-          deferred = true
-          continue
-        }
-        let availability = await IdentityResolver(secrets: secrets)
-          .availability(of: identity)
-        guard context == accountContext else { return }
-        guard canReuseMigratedIdentity(identity) else {
-          deferred = true
-          continue
-        }
-        if availability == .available {
-          do {
-            try commit { snapshot in
-              for host in snapshot.visibleHosts
-              where host.auth == .legacyKey(label: label) {
-                var moved = host
-                moved.auth = .key(identityID: id)
-                snapshot.upsertHost(moved)
-              }
-            }
-          } catch { deferred = true }
-          continue
-        }
-        // The exact legacy key may repair a missing replacement. Locked or
-        // mismatched material must remain deferred, never overwritten.
-        if availability != .unavailableOnThisDevice {
-          deferred = true
-          continue
-        }
-      } else if !snapshot.isVisible(ConnectionSnapshot.identityRecord(id))
-        || snapshot.cachedIdentities.contains(where: { $0.id == id })
-      {
-        deferred = true
-        continue
-      }
-      let secret: IdentitySecret
-      do { secret = try await legacy.read(label: label) } catch .notFound {
-        guard context == accountContext else { return }
-        if snapshot.identity(id) == nil {
-          try? commit { $0.migration.unresolved.append(label) }
-        } else {
-          // A known replacement may be explicitly repaired later. Keep
-          // checking that UUID instead of permanently excluding its label.
-          deferred = true
-        }
-        continue
-      } catch {
-        deferred = true
-        continue
-      }
-      guard context == accountContext, !Task.isCancelled else { return }
-      let name = SSHIdentityMetadata.isValidName(label) ? label : "Migrated key"
-      do {
-        _ = try await create(
-          secret,
-          name: name,
-          policy: .deviceOnly,
-          kind: .migrateLegacy(label: label),
-          id: id
-        )
-      } catch { deferred = true }
-    }
-    guard context == accountContext else { return }
-    try? commit { $0.migration.completed = !deferred }
-  }
-
-  /// §9 step 6: legacy items go only after verified replacement and
-  /// committed references.
-  package func cleanUpLegacyItems() async {
-    let context = accountContext
-    for label in snapshot.migration.pendingCleanup {
-      guard context == accountContext, !Task.isCancelled else { return }
-      guard let id = snapshot.migration.labelMap[label],
-        let identity = snapshot.identity(id),
-        canCleanUpLegacy(label, identity: identity),
-        await IdentityResolver(secrets: secrets).availability(of: identity)
-          == .available, context == accountContext,
-        canCleanUpLegacy(label, identity: identity)
-      else { continue }
-      do {
-        let original: IdentitySecret?
-        do { original = try await legacy.read(label: label) } catch .notFound {
-          original = nil
-        }
-        guard context == accountContext,
-          canCleanUpLegacy(label, identity: identity)
-        else { continue }
-        if let original {
-          guard
-            original.publicKeyLine
-              == identity.publicKey
-          else { continue }
-          try await legacy.delete(label: label)
-        }
-        guard context == accountContext else { return }
-        try? commit { $0.migration.pendingCleanup.removeAll { $0 == label } }
-      } catch { continue }
-    }
-  }
-
-  private func canCleanUpLegacy(
-    _ label: String,
-    identity: SSHIdentityMetadata
-  ) -> Bool {
-    snapshot.migration.labelMap[label] == identity.id
-      && canReuseMigratedIdentity(identity)
-      && !(snapshot.hosts + snapshot.cachedHosts)
-        .contains { $0.auth == .legacyKey(label: label) }
   }
 }

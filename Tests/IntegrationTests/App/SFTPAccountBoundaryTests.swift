@@ -103,23 +103,17 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
   }
 
   @Test
-  func legacySFTPReopenKeepsMigrationAfterACancelledSignIn() async throws {
+  func sftpReopenAfterACancelledSignIn() async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
-    let key = IdentitySecret(.init())
-    let model = app(
-      secrets: InMemoryIdentitySecretStore(),
-      legacy: InMemoryLegacyKeySource(keys: ["phone": key.ed25519PrivateKey!])
-    )
+    let model = app(secrets: InMemoryIdentitySecretStore())
     let server = try await TestSSHServer.start()
     let host = HostProfile(
-      nickname: "Legacy",
+      nickname: "A",
       host: "127.0.0.1",
       port: server.port,
-      username: TestSSHServer.username,
-      auth: .legacyKey(label: "phone")
+      username: TestSSHServer.username
     )
     #expect(try model.save(host))
-    #expect(model.commitConnections { $0.migration.completed = false })
     var attempts = 0
     var release: CheckedContinuation<Void, Never>?
     let browser = SFTPBrowserModel(
@@ -157,25 +151,16 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
     await server.shutdown()
   }
 
-  @Test(arguments: [
-    "saved", "unsaved", "rename", "legacy", "backgroundMigration",
-  ])
+  @Test(arguments: ["saved", "unsaved", "rename"])
   func validSFTPSelectionsSurviveReopening(kind: String) async throws {
     defer { try? FileManager.default.removeItem(at: directory) }
-    let key = IdentitySecret(.init())
-    let model = app(
-      secrets: InMemoryIdentitySecretStore(),
-      legacy: InMemoryLegacyKeySource(keys: ["phone": key.ed25519PrivateKey!])
+    let model = app(secrets: InMemoryIdentitySecretStore())
+    let identity = try await model.identityStore.generate(
+      name: "A",
+      policy: .deviceOnly
     )
-    let legacy = kind == "legacy" || kind == "backgroundMigration"
-    let identity =
-      legacy
-      ? nil
-      : try await model.identityStore.generate(name: "A", policy: .deviceOnly)
-    let authorized =
-      if let identity {
-        try await model.identityStore.resolve(identity.id).ed25519PrivateKey!
-      } else { key.ed25519PrivateKey! }
+    let authorized = try await model.identityStore.resolve(identity.id)
+      .ed25519PrivateKey!
     let server = try await TestSSHServer.start(authorizedKeys: [
       NIOSSHPrivateKey(ed25519Key: authorized).publicKey
     ])
@@ -184,12 +169,9 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
       host: "127.0.0.1",
       port: server.port,
       username: TestSSHServer.username,
-      auth: legacy ? .legacyKey(label: "phone") : .key(identityID: identity!.id)
+      auth: .key(identityID: identity.id)
     )
     if kind != "unsaved" { #expect(try model.save(host)) }
-    if legacy {
-      #expect(model.commitConnections { $0.migration.completed = false })
-    }
     let browser = SFTPBrowserModel(
       host: host,
       app: model,
@@ -200,9 +182,8 @@ extension MainActorIntegrationTests.IdentityAccountBoundaryTests {
         server.hostKeyLine,
         for: server.identity
       )
-      if kind == "backgroundMigration" { await model.identityStore.recover() }
       if kind == "rename" {
-        try model.identityStore.rename(identity!.id, to: "Renamed")
+        try model.identityStore.rename(identity.id, to: "Renamed")
       }
       for attempt in 1 ... 2 {
         await browser.start()

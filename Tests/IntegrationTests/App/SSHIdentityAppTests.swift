@@ -18,15 +18,13 @@ extension MainActorIntegrationTests {
       .appendingPathComponent("identity-" + UUID().uuidString)
 
     func app(
-      secrets: InMemoryIdentitySecretStore = InMemoryIdentitySecretStore(),
-      legacy: InMemoryLegacyKeySource = InMemoryLegacyKeySource()
+      secrets: InMemoryIdentitySecretStore = InMemoryIdentitySecretStore()
     ) -> RoamingAppModel {
       RoamingAppModel(
         store: ConnectionStore(
           fileURL: directory.appendingPathComponent("hosts.json")
         ),
-        secrets: secrets,
-        legacyKeys: legacy
+        secrets: secrets
       )
     }
 
@@ -314,120 +312,6 @@ extension MainActorIntegrationTests {
       #expect(model.identities.map(\.id) == [identity.id])
     }
 
-    // MARK: MIG-01, MIG-02
-
-    static let legacyFile = #"""
-      {
-        "hosts" : [
-          { "auth" : { "keychainKey" : { "label" : "phone" } }, "host" : "a.local",
-            "id" : "3F8A3108-AF67-4FA6-A94D-6F175876E934", "nickname" : "A",
-            "port" : 22, "username" : "me" },
-          { "auth" : { "keychainKey" : { "label" : "phone" } }, "host" : "b.local",
-            "id" : "9C1B4E2A-0D55-4C7E-9E39-2B7C3B6A1F00", "nickname" : "B",
-            "port" : 2222, "username" : "me" },
-          { "auth" : { "keychainKey" : { "label" : "lost" } }, "host" : "c.local",
-            "id" : "0B6C4D3E-1F2A-4B5C-8D9E-0F1A2B3C4D5E", "nickname" : "C",
-            "port" : 22, "username" : "me" },
-          { "auth" : { "password" : {} }, "host" : "d.local",
-            "id" : "6A7B8C9D-0E1F-4A2B-9C3D-4E5F6A7B8C9D", "nickname" : "D",
-            "port" : 22, "username" : "me" }
-        ],
-        "version" : 1
-      }
-      """#
-
-    @Test
-    func versionOneMigrationPreservesHostsAndFingerprints() async throws {
-      defer { try? FileManager.default.removeItem(at: directory) }
-      try FileManager.default.createDirectory(
-        at: directory,
-        withIntermediateDirectories: true
-      )
-      let file = directory.appendingPathComponent("hosts.json")
-      try Data(Self.legacyFile.utf8).write(to: file)
-      let phone = Curve25519.Signing.PrivateKey()
-      let legacy = InMemoryLegacyKeySource(keys: ["phone": phone])
-      let secrets = InMemoryIdentitySecretStore()
-      let model = app(secrets: secrets, legacy: legacy)
-      model.load()
-      await model.identityStore.recover()
-
-      #expect(model.hosts.map(\.nickname) == ["A", "B", "C", "D"])
-      #expect(model.hosts.map(\.port) == [22, 2222, 22, 22])
-      let migrated = try #require(model.identities.first)
-      #expect(model.identities.count == 1)
-      #expect(migrated.name == "phone")
-      #expect(migrated.storage == .deviceOnly)
-      #expect(
-        migrated.fingerprint == SSHEd25519Key.fingerprint(of: phone.publicKey)
-      )
-      // Shared labels stay shared; an absent key stays unresolved.
-      #expect(model.hosts[0].auth == .key(identityID: migrated.id))
-      #expect(model.hosts[1].auth == .key(identityID: migrated.id))
-      #expect(model.hosts[2].auth == .legacyKey(label: "lost"))
-      #expect(model.hosts[3].auth == .password)
-      #expect(model.connections.migration.unresolved == ["lost"])
-      #expect(model.connections.migration.completed)
-      // The legacy item goes only after verified replacement; the original
-      // file is retained.
-      #expect(await legacy.deleted == ["phone"])
-      #expect(model.connections.migration.pendingCleanup.isEmpty)
-      let original = try Data(
-        contentsOf: directory.appendingPathComponent("hosts.v1.json")
-      )
-      #expect(original == Data(Self.legacyFile.utf8))
-      #expect(await model.identityStore.availability(migrated.id) == .available)
-      await #expect(throws: SSHAccessError.keyNeedsRepair) {
-        _ = try await model.ssh.connect(model.hosts[2], interactive: false)
-      }
-    }
-
-    @Test
-    func interruptedMigrationResumesWithTheSameMapping() async throws {
-      defer { try? FileManager.default.removeItem(at: directory) }
-      try FileManager.default.createDirectory(
-        at: directory,
-        withIntermediateDirectories: true
-      )
-      try Data(Self.legacyFile.utf8)
-        .write(to: directory.appendingPathComponent("hosts.json"))
-      let phone = Curve25519.Signing.PrivateKey()
-      let legacy = InMemoryLegacyKeySource(keys: ["phone": phone])
-      let secrets = InMemoryIdentitySecretStore()
-      var model = app(secrets: secrets, legacy: legacy)
-      // Locked Keychain: defer, never treat a key as missing.
-      await legacy.inject(.protectedDataUnavailable)
-      await legacy.inject(.protectedDataUnavailable)
-      model.load()
-      await model.identityStore.recover()
-      #expect(!model.connections.migration.completed)
-      #expect(model.connections.migration.unresolved.isEmpty)
-      #expect(model.hosts[0].auth == .legacyKey(label: "phone"))
-      let mapped = try #require(model.connections.migration.labelMap["phone"])
-
-      // A Keychain write failure, then a relaunch.
-      await secrets.inject(.status(-1))
-      await model.identityStore.migrateLegacyLabels()
-      #expect(model.identities.isEmpty)
-      #expect(model.connections.migration.unresolved == ["lost"])
-      #expect(!model.connections.migration.completed)
-      model = app(secrets: secrets, legacy: legacy)
-      model.load()
-      await model.identityStore.recover()
-      #expect(model.connections.migration.labelMap["phone"] == mapped)
-      #expect(model.identities.map(\.id) == [mapped])
-      #expect(
-        model.identities.first?.fingerprint
-          == SSHEd25519Key.fingerprint(of: phone.publicKey)
-      )
-      #expect(model.hosts[0].auth == .key(identityID: mapped))
-      #expect(!(await legacy.contains("phone")))
-      // Re-running after completion changes nothing.
-      let before = model.connections
-      await model.identityStore.recover()
-      #expect(model.connections == before)
-    }
-
     @Test
     func aWrittenButUnpublishedIdentityIsRecoveredOnRelaunch() async throws {
       defer { try? FileManager.default.removeItem(at: directory) }
@@ -517,37 +401,6 @@ extension MainActorIntegrationTests {
 }
 
 extension MainActorIntegrationTests.SSHIdentityAppTests {
-  /// A connection right after the upgrade waits for the migration in
-  /// flight instead of reporting the key as needing repair.
-  @Test
-  func connectingDuringMigrationUsesTheMigratedKey() async throws {
-    defer { try? FileManager.default.removeItem(at: directory) }
-    let phone = Curve25519.Signing.PrivateKey()
-    let server = try await TestSSHServer.start(authorizedKeys: [
-      NIOSSHPrivateKey(ed25519Key: phone).publicKey
-    ])
-    defer { Task { await server.shutdown() } }
-    try FileManager.default.createDirectory(
-      at: directory,
-      withIntermediateDirectories: true
-    )
-    let file = #"""
-      { "version" : 1, "hosts" : [ { "auth" : { "keychainKey" : { "label" : "phone" } },
-        "host" : "127.0.0.1", "id" : "3F8A3108-AF67-4FA6-A94D-6F175876E934",
-        "nickname" : "A", "port" : \#(server.port), "username" : "\#(TestSSHServer.username)" } ] }
-      """#
-    try Data(file.utf8)
-      .write(to: directory.appendingPathComponent("hosts.json"))
-    let model = app(legacy: InMemoryLegacyKeySource(keys: ["phone": phone]))
-    let trust = try await trusted(server)
-    model.load()
-    let legacyHost = try #require(model.hosts.first)
-    #expect(legacyHost.auth == .legacyKey(label: "phone"))
-    let access = SSHAccess(app: model, trustStore: trust)
-    let connection = try await access.connect(legacyHost, interactive: false)
-    await connection.close()
-    #expect(model.hosts.first?.auth.identityID != nil)
-  }
 
   @Test
   func unrecognizedICloudItemsCanOnlyBeRestored() async throws {

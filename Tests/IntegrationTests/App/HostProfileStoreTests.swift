@@ -57,10 +57,10 @@ extension MainActorIntegrationTests {
       #expect(try store.load() == [first])
     }
 
-    /// A file written before Connect to Mac loads unchanged: no store
-    /// version or field migration (spec.connection-setup.md T1).
+    /// Only the current snapshot version is read; a version-1 host list is
+    /// rejected rather than migrated.
     @Test
-    func existingVersionOneFileLoadsUnchanged() throws {
+    func versionOneFileIsRejected() throws {
       let text = #"""
         {
           "hosts" : [
@@ -71,38 +71,14 @@ extension MainActorIntegrationTests {
               "nickname" : "MacBook",
               "port" : 22,
               "username" : "chris"
-            },
-            {
-              "auth" : { "keychainKey" : { "label" : "phone" } },
-              "host" : "fd00::5",
-              "id" : "9C1B4E2A-0D55-4C7E-9E39-2B7C3B6A1F00",
-              "nickname" : "Studio",
-              "port" : 2222,
-              "username" : "me"
             }
           ],
           "version" : 1
         }
         """#
-      let hosts = try HostProfileStore.decode(Data(text.utf8))
-      #expect(
-        hosts == [
-          HostProfile(
-            id: UUID(uuidString: "3F8A3108-AF67-4FA6-A94D-6F175876E934")!,
-            nickname: "MacBook",
-            host: "macbook.local",
-            username: "chris"
-          ),
-          HostProfile(
-            id: UUID(uuidString: "9C1B4E2A-0D55-4C7E-9E39-2B7C3B6A1F00")!,
-            nickname: "Studio",
-            host: "fd00::5",
-            port: 2222,
-            username: "me",
-            auth: .legacyKey(label: "phone")
-          ),
-        ]
-      )
+      #expect(throws: ConnectionStore.StoreError.unsupportedVersion(1)) {
+        try ConnectionStore.decode(Data(text.utf8))
+      }
     }
 
     @Test
@@ -121,14 +97,12 @@ extension MainActorIntegrationTests {
       )
       var invalid = independent
       invalid.host = ""
-      let data = try JSONEncoder()
-        .encode(
-          HostProfileStore.File(
-            version: 1,
-            hosts: [first, duplicate, invalid, independent]
-          )
-        )
-      #expect(try HostProfileStore.decode(data) == [first, independent])
+      var snapshot = ConnectionSnapshot()
+      snapshot.hosts = [first, duplicate, invalid, independent]
+      let encoder = JSONEncoder()
+      encoder.dateEncodingStrategy = .iso8601
+      let data = try encoder.encode(snapshot)
+      #expect(try ConnectionStore.decode(data).hosts == [first, independent])
     }
 
     @MainActor

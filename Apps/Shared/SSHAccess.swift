@@ -12,9 +12,6 @@ enum SSHAccessError: Error, Equatable, Sendable {
   /// The selected SSH identity cannot authenticate on this device. Fails
   /// closed: no key is generated and no password is asked for.
   case keyUnavailable(IdentityResolutionError)
-  /// A version-1 key label that migration could not find; the host must
-  /// be assigned an identity explicitly.
-  case keyNeedsRepair
   /// A sign-in method written by a newer version of the app.
   case unsupportedAuthMethod
   /// The host presented a key different from the trusted one. Blocked
@@ -36,7 +33,6 @@ enum SSHAccessError: Error, Equatable, Sendable {
     switch self {
     case .cancelled: .localized("Sign-in cancelled")
     case .keyUnavailable: .localized("Key unavailable")
-    case .keyNeedsRepair: .localized("Choose a key")
     case .unsupportedAuthMethod: .localized("Sign-in method not supported")
     case .hostKeyChanged: .localized("Host key changed")
     case .hostKeyRejected: .localized("Host key not trusted")
@@ -102,14 +98,6 @@ enum SSHAccessError: Error, Equatable, Sendable {
       case .cancelled:
         String(localized: "No credentials were sent.", bundle: #bundle)
       }
-    case .keyNeedsRepair:
-      String(
-        localized: """
-          This host used a key that was not found during the update. Edit the host \
-          to choose or import a key. No credentials were sent.
-          """,
-        bundle: #bundle
-      )
     case .unsupportedAuthMethod:
       String(
         localized: """
@@ -212,7 +200,7 @@ final class SSHAccess {
     retry: Bool = false,
     rejectedPassword: String? = nil
   ) async throws(SSHAccessError) -> SSHCredential {
-    let host = try await migrated(host)
+    guard !Task.isCancelled else { throw .cancelled }
     return try await credential(
       for: host,
       reference: authenticationReference(for: host),
@@ -251,32 +239,8 @@ final class SSHAccess {
       } catch .cancelled { throw .cancelled } catch {
         throw .keyUnavailable(error)
       }
-    case .legacyKey: throw .keyNeedsRepair
     case .unsupported: throw .unsupportedAuthMethod
     }
-  }
-
-  /// `host` as saved after any version-1 label migration in flight. Right
-  /// after an upgrade, a connection waits for that pass rather than
-  /// reporting a key that is about to migrate as needing repair.
-  func migrated(_ host: HostProfile) async throws(SSHAccessError) -> HostProfile
-  {
-    guard !Task.isCancelled else { throw .cancelled }
-    guard case .legacyKey = host.auth, let app,
-      !app.connections.migration.completed || app.identityStore.isRecovering
-    else { return host }
-    let context = app.hostMutationContext(for: host)
-    let wasCurrent = app.hostMutationIsCurrent(context)
-    await app.identityStore.recover()
-    guard !Task.isCancelled, context.accountGeneration == app.accountGeneration
-    else { throw .cancelled }
-    // Only a saved, unchanged legacy target may acquire its mapped identity.
-    // Unsaved or stale drafts cannot adopt a record merely sharing their UUID.
-    guard wasCurrent else { return host }
-    guard let current = app.hostAfterLegacyMigration(context) else {
-      throw .cancelled
-    }
-    return current
   }
 
   /// The bootstrap endpoint for `host`'s roaming client. A key host
@@ -284,7 +248,7 @@ final class SSHAccess {
   func bootstrapEndpoint(
     for host: HostProfile
   ) async throws(SSHAccessError) -> SSHEndpoint {
-    let host = try await migrated(host)
+    guard !Task.isCancelled else { throw .cancelled }
     if let source = keySource(for: host) {
       return endpoint(for: host, source: source)
     }
@@ -329,7 +293,7 @@ final class SSHAccess {
     interactive: Bool = true,
     expectedHostKeys: Set<String>? = nil
   ) async throws(SSHAccessError) -> SSHConnection {
-    let host = try await migrated(host)
+    guard !Task.isCancelled else { throw .cancelled }
     return try await authenticate(
       host,
       reference: authenticationReference(for: host),
@@ -338,31 +302,17 @@ final class SSHAccess {
     )
   }
 
-  /// Reconcile only verified legacy migration; all other changes require a
-  /// new selection. No private key is retained by the returned value.
-  func prepare(
+  /// Throws `.cancelled` unless the reviewed selection is still current; any
+  /// change since it was made requires a new selection.
+  func checkCurrent(
     _ selection: HostConnectionSelection
-  ) async throws(SSHAccessError) -> HostConnectionSelection {
-    guard let app, selection.host.id == selection.context.id else {
-      throw .cancelled
-    }
-    var selection = selection
-    if !app.hostMutationIsCurrent(selection.context) {
-      guard let migrated = app.hostAfterLegacyMigration(selection.context),
-        migrated.auth != selection.host.auth
-      else { throw .cancelled }
-      selection = app.connectionSelection(for: migrated)
-    }
-    let host = try await migrated(selection.host)
-    if host == selection.host { return selection }
-    guard app.hostAfterLegacyMigration(selection.context) == host else {
-      throw .cancelled
-    }
-    return app.connectionSelection(for: host)
+  ) throws(SSHAccessError) {
+    guard let app, selection.host.id == selection.context.id,
+      app.hostMutationIsCurrent(selection.context), !Task.isCancelled
+    else { throw .cancelled }
   }
 
-  /// The selection is prepared separately so a browser can retain successful
-  /// migration even when authentication is subsequently cancelled.
+  /// Authenticates a reviewed selection. No private key is retained.
   func connectPrepared(
     _ selection: HostConnectionSelection
   ) async throws(SSHAccessError) -> SSHConnection {
@@ -385,7 +335,6 @@ final class SSHAccess {
   ) async throws(SSHAccessError) -> SSHConnection {
     if !interactive, case .password = host.auth { throw .cancelled }
     switch host.auth {
-    case .legacyKey: throw .keyNeedsRepair
     case .unsupported: throw .unsupportedAuthMethod
     case .password, .key: break
     }

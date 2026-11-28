@@ -50,15 +50,15 @@ package enum TransferRecovery {
     )
   }
 }
-/// A legacy checkpoint has no owner. It cannot drive any network operation until
-/// the user explicitly assigns it, restarting unfinished work without old handles
-/// or overwrite consent. Known local transfers can be reviewed after cloud binding.
+/// A local-only checkpoint can be reviewed after its host is bound to a cloud
+/// account. Recovery restarts unfinished work without old handles or overwrite
+/// consent.
 package struct SavedTransfer: Hashable, Sendable, Identifiable {
-  package let owner: HostDataOwner?
+  package let owner: HostDataOwner
   package let manifest: TransferManifest
 
   package init(
-    owner: HostDataOwner?,
+    owner: HostDataOwner,
     manifest: TransferManifest
   ) {
     self.owner = owner
@@ -67,8 +67,7 @@ package struct SavedTransfer: Hashable, Sendable, Identifiable {
   package var id: UUID { manifest.id }
 
   package func canRecover(for target: HostDataOwner) -> Bool {
-    guard let owner else { return true }
-    return owner.account == nil && target.account != nil
+    owner.account == nil && target.account != nil
       && owner.hasSameEndpoint(as: target)
   }
 }

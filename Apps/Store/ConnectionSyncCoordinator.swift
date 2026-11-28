@@ -237,8 +237,9 @@ public final class ConnectionSyncCoordinator {
     snapshot.selectAccount(account)
     for index in snapshot.intents.indices {
       let intent = snapshot.intents[index]
-      if intent.account == nil, !intent.hasUnverifiedAccount,
-        intent.keychainAccount == nil || intent.keychainAccount == account
+      if intent.account == nil,
+        intent.keychainAccount == account
+          || (intent.keychainAccount == nil && !intent.requiresKeychainAccount)
       {
         snapshot.intents[index].account = account
       }
@@ -583,8 +584,8 @@ public final class ConnectionSyncCoordinator {
   }
 
   /// The record to send for `entry`, built from current state, or `nil`
-  /// while it must not be published (conflict review, unresolved legacy
-  /// label, trust sync off).
+  /// while it must not be published (conflict review, an unencodable sign-in
+  /// method, trust sync off).
   package static func record(
     for entry: OutboxEntry,
     account: String,
@@ -819,21 +820,6 @@ public final class ConnectionSyncCoordinator {
     account: String,
     into snapshot: inout ConnectionSnapshot
   ) {
-    if snapshot.unverifiedKeychainIdentities?.contains(remote.id) == true {
-      // Keep this account's delivery without assigning ownership to the
-      // older unscoped local identity. Review will reconcile matching data.
-      if snapshot.accounts[account]?.cachedRecords == nil {
-        snapshot.accounts[account, default: AccountPartition()].cachedRecords =
-          [:]
-      }
-      snapshot.accounts[account]?.cachedRecords?[name] = .identity(
-        metadata: remote,
-        conflict: nil
-      )
-      snapshot.accounts[account]?.synced[name] = remote.revision
-      snapshot.observe(remote.revision)
-      return
-    }
     snapshot.activateRecord(name, for: account)
     snapshot.observe(remote.revision)
     snapshot.scopes[name] = account

@@ -45,7 +45,8 @@ final class ControlSocketOwnership {
     lockFD = -1
   }
 
-  /// Also protects listeners from older versions that do not take the lock.
+  /// Removes the socket only after a connect probe is refused, so a live
+  /// listener is never unlinked.
   func removeStaleSocket() throws(ControlSocketError) {
     var original = stat()
     guard lstat(path, &original) == 0 else {

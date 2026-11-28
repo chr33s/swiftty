@@ -527,10 +527,10 @@ a dropped connection opens a new shell in the same screen, in bounded bursts
 then once a minute, and says the previous shell was not resumed. Health checks,
 TCP keepalive and an IPv4-only option apply to every SSH connection. **Settings › iCloud Sync** appears only when the clients are
 generated with `SWIFTTY_CLOUDKIT_CONTAINER` set to a provisioned container
-(`Scripts/configure-links.sh`). Interrupted iCloud key operations are listed
-under **Key Removals Needing Review** and **Keys Needing Account Review**, and
-returning to the foreground retries them even when metadata sync is off.
-Migrating a version-1 `hosts.json` keeps the original as `hosts.v1.json`.
+(`Scripts/configure-links.sh`).
+Interrupted iCloud key operations are retried on returning to the foreground,
+even when metadata sync is off. Only the current `hosts.json` snapshot version
+is read; older files are rejected rather than migrated.
 
 ## API and storage contracts
 

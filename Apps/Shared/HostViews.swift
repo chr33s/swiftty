@@ -555,14 +555,6 @@ private struct HostAuthenticationSection: View {
             bundle: #bundle
           )
         }
-      case .preserved(.legacyKey):
-        Text(
-          """
-          This key was not found when Swiftty updated its key storage. Choose or \
-          import a key.
-          """,
-          bundle: #bundle
-        )
       case .preserved:
         Text("Saved by a newer version of Swiftty.", bundle: #bundle)
       }
@@ -628,8 +620,6 @@ extension HostProfile.ValidationError {
       String(localized: "Port must be between 1 and 65535.", bundle: #bundle)
     case .invalidUsername:
       String(localized: "Enter a valid username.", bundle: #bundle)
-    case .invalidKeyLabel:
-      String(localized: "Enter a valid key label.", bundle: #bundle)
     }
   }
 }

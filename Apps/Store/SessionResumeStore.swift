@@ -1,9 +1,9 @@
 import Foundation
 import SessionCore
 
-/// Non-secret workspace choices. Owned entries live separately from legacy UUID
-/// entries, whose account/endpoint cannot be inferred safely. The chooser lets
-/// users select an existing workspace again after fresh SSH authorization (§9).
+/// Non-secret workspace choices, keyed by the full host owner (account and
+/// endpoint). The chooser lets users select an existing workspace again after
+/// fresh SSH authorization (§9).
 ///
 /// Sendable: the stored `defaults` and `key` are immutable; every read/modify/
 /// write of the persisted dictionaries holds the process-wide `access` lock.
@@ -49,32 +49,5 @@ public struct SessionResumeStore: @unchecked Sendable {
     var raw = defaults.dictionary(forKey: ownedKey) ?? [:]
     raw[name] = session?.hex
     defaults.set(raw, forKey: ownedKey)
-  }
-
-  /// Legacy host UUID entries, skipping malformed values. Kept for inspection;
-  /// application resume lookups always supply the full owner.
-  public func all() -> [UUID: SessionID] {
-    Self.access.lock()
-    defer { Self.access.unlock() }
-    guard let raw = defaults.dictionary(forKey: key) else { return [:] }
-    var out: [UUID: SessionID] = [:]
-    for (host, session) in raw {
-      if let session = session as? String, let host = UUID(uuidString: host),
-        let session = SessionID(hex: session)
-      {
-        out[host] = session
-      }
-    }
-    return out
-  }
-
-  public func sessionID(for host: UUID) -> SessionID? { all()[host] }
-
-  public func set(_ session: SessionID?, for host: UUID) {
-    Self.access.lock()
-    defer { Self.access.unlock() }
-    var raw = defaults.dictionary(forKey: key) ?? [:]
-    raw[host.uuidString] = session?.hex
-    defaults.set(raw, forKey: key)
   }
 }
