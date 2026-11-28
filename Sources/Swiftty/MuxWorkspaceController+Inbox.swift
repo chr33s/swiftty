@@ -27,7 +27,7 @@ extension MuxWorkspaceController {
     guard let appInbox else { return }
     let popover = inboxPopover ?? NSPopover()
     popover.behavior = .transient
-    popover.contentViewController = appInbox.makeView()
+    appInbox.present(in: popover)
     inboxPopover = popover
     // Tabs on the left keep the inbox over the sidebar; on top, in the
     // toolbar's trailing corner.

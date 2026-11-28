@@ -294,24 +294,44 @@ package actor GatewayRuntime {
 
   // MARK: Worker control (no lease)
 
-  /// Runs `command` on `workspace`'s worker over its lease-free control
-  /// client (local transport, observer role).
+  /// Runs `command` on `workspace`'s current worker over its lease-free
+  /// control client (local transport, observer role).
   package func workerControl(
     _ command: MuxCommand,
     in workspace: WorkspaceID
   ) async -> MuxResult {
-    await workers.execute(command, in: workspace, open: openControl)
+    let authority: GuardianAuthority
+    do {
+      try checkOpen()
+      authority = try await directory.nativeAuthority(for: .id(workspace))
+    } catch {
+      return .failure(
+        (error as? MuxError) ?? MuxError(.connectionLost, "\(error)")
+      )
+    }
+    return await workers.execute(command, on: authority, open: openControl)
   }
 
   /// `inbox`, `locateAttention`, `markSeen`, `snooze` and `markReviewed`
-  /// across every known workspace's worker (spec.inbox.md §3.7).
+  /// across every available workspace's current worker (spec.inbox.md
+  /// §3.7).
   package func attentionControl(_ command: MuxCommand) async -> MuxResult {
-    let workspaces = await summaries.map(\.id)
+    let authorities = await Self.controlAuthorities(directory)
     return await workers.attention(
       command,
-      workspaces: workspaces,
+      workers: authorities,
       open: openControl
     )
+  }
+
+  /// Workers that can answer now: available workspaces' authorities.
+  private static func controlAuthorities(
+    _ directory: GatewayWorkspaceDirectory
+  ) async -> [GuardianAuthority] {
+    await directory.records.compactMap { record in
+      guard case .available = record.state else { return nil }
+      return record.inventory.authority
+    }
   }
 
   /// Native control's attention request (`GatewayControlCommand.attention`).
@@ -339,17 +359,26 @@ package actor GatewayRuntime {
   }
 
   private nonisolated var openControl: GatewayWorkerControls.Open {
-    { [weak self] workspace in
+    { [weak self] authority in
       guard let self else {
         throw MuxError(.connectionLost, "gateway runtime closed")
       }
-      return try await self.connectWorker(
-        for: workspace,
-        role: .observer,
-        frontend: .control,
-        transport: .local
-      )
+      return try await self.connectControl(authority)
     }
+  }
+
+  /// A control client for exactly `authority`'s worker; a replaced
+  /// worker's authority is refused rather than reaching its successor.
+  private func connectControl(
+    _ authority: GuardianAuthority
+  ) async throws -> MuxConnection {
+    try checkOpen()
+    return try await supervisor.connectWorker(
+      authority,
+      peerRequirement: peerRequirement,
+      frontend: .control,
+      forwardedTransport: .local
+    )
   }
 
   package func createWorkspace(
@@ -673,6 +702,7 @@ package actor GatewayRuntime {
     let supervisor = supervisor
     let creator = creator
     let saved = saved
+    let workers = workers
     monitor = Task.detached { [weak self] in
       let failure: MuxError
       do {
@@ -683,6 +713,9 @@ package actor GatewayRuntime {
             // A selection already reconciles routes. Retry this read-only work
             // at the next inventory poll rather than queueing another task.
           }
+          // Clients of workers no longer current are closed rather than
+          // kept for the gateway's lifetime.
+          await workers.retain(await Self.controlAuthorities(directory))
           if let saved {
             await Self.reconcileSaved(
               saved,

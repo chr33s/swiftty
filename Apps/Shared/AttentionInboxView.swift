@@ -107,6 +107,8 @@ private struct AttentionInboxRow: View {
         }
       }
     }
+    // Showing an item marks it seen; it never resolves it.
+    .onAppear { inbox.shown(entry) }
     .contextMenu {
       if AttentionPresentation.canSnooze(item) {
         Menu(.localized("Snooze"), systemImage: "moon.zzz") {

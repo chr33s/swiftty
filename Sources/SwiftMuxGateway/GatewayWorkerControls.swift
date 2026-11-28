@@ -1,49 +1,92 @@
 import Foundation
 import SwiftMuxClient
+import SwiftMuxGuardian
 import SwiftMuxProtocol
 
 /// One lease-free control client per worker, opened on first use, for
 /// workspace-wide requests the gateway answers itself: attention metadata
 /// for native control (`GatewayControlCommand.attention`) and the roaming
-/// host. A client never holds a lease. It is dropped when its worker is
-/// replaced or its workspace ends, and reopened on next use.
+/// host. A client never holds a lease.
+///
+/// A client is pinned to the worker authority it was opened for. It is
+/// reused only while that authority is still the workspace's current one
+/// and the connection is open; otherwise it is replaced. An open that
+/// began before its workspace was dropped (worker replaced, workspace
+/// ended or gone from the directory) never installs its client.
 package actor GatewayWorkerControls {
-  package typealias Open = @Sendable (WorkspaceID) async throws -> MuxConnection
-  private var clients: [WorkspaceID: MuxConnection] = [:]
+  package typealias Open =
+    @Sendable (GuardianAuthority) async throws -> MuxConnection
+  /// One worker's inbox page, or nil when the worker cannot answer.
+  package typealias FetchInbox =
+    @Sendable (GuardianAuthority, InboxQuery) async -> InboxPage?
+
+  private struct Client {
+    let authority: GuardianAuthority
+    let connection: MuxConnection
+  }
+
+  private var clients: [WorkspaceID: Client] = [:]
+  /// Opens in flight per workspace, with the authority each is for.
+  /// Dropping a workspace (or retiring that authority) forgets the token,
+  /// so an open that completes afterwards is discarded.
+  private var opening: [WorkspaceID: [UUID: GuardianAuthority]] = [:]
   private var closed = false
+  private var paging: GatewayInboxPaging
 
-  package init() {}
+  package init(
+    pagingCapacity: Int = 64,
+    pagingLifetime: Duration = .seconds(300)
+  ) {
+    paging = GatewayInboxPaging(
+      capacity: pagingCapacity,
+      lifetime: pagingLifetime
+    )
+  }
 
-  /// Runs `command` on `workspace`'s worker. A lost connection is dropped
-  /// so the next request reconnects (to a replacement worker, if any).
+  /// Runs `command` on the worker `authority` names. A lost connection is
+  /// dropped so the next request reconnects (to a replacement worker, if
+  /// any).
   package func execute(
     _ command: MuxCommand,
-    in workspace: WorkspaceID,
+    on authority: GuardianAuthority,
     open: @escaping Open
   ) async -> MuxResult {
     do {
-      let connection = try await connection(for: workspace, open: open)
+      let connection = try await connection(for: authority, open: open)
       do { return .success(try await connection.execute(command)) } catch {
-        if (error as? MuxError)?.code == .connectionLost { drop(workspace) }
+        if (error as? MuxError)?.code == .connectionLost {
+          drop(authority.workspace, ifCurrent: connection)
+        }
         return .failure(Self.muxError(error))
       }
     } catch { return .failure(Self.muxError(error)) }
   }
 
-  /// Attention requests: a reference goes to the worker that recorded it
-  /// (named by its service epoch); an inbox page is merged across workers.
-  /// Anything else is refused.
+  /// Attention requests across `workers`, the directory's current worker
+  /// authorities: a reference goes to the worker that recorded it (named
+  /// by its service epoch); an inbox page is merged across workers.
+  /// Anything else is refused. Clients of workers not listed are dropped.
   package func attention(
     _ command: MuxCommand,
-    workspaces: [WorkspaceID],
+    workers: [GuardianAuthority],
     open: @escaping Open
   ) async -> MuxResult {
+    retain(workers)
     switch command {
     case let .inbox(query):
-      return await inbox(query, workspaces: workspaces, open: open)
+      return await inbox(query, workers: workers) { authority, query in
+        guard
+          case let .success(.inbox(page)) = await self.execute(
+            .inbox(query),
+            on: authority,
+            open: open
+          )
+        else { return nil }
+        return page
+      }
     case let .locateAttention(reference), let .markSeen(reference),
       let .snooze(reference, _), let .markReviewed(reference):
-      return await owner(reference, command, workspaces: workspaces, open: open)
+      return await owner(reference, command, workers: workers, open: open)
     default:
       return .failure(MuxError(.invalidRequest, "not an attention request"))
     }
@@ -55,119 +98,218 @@ package actor GatewayWorkerControls {
   private func owner(
     _ reference: AttentionReference,
     _ command: MuxCommand,
-    workspaces: [WorkspaceID],
+    workers: [GuardianAuthority],
     open: @escaping Open
   ) async -> MuxResult {
     let epoch = reference.source.serviceEpoch
-    let servers = await withTaskGroup(of: (WorkspaceID, ServerInstanceID?).self)
-    { group in
-      for workspace in workspaces {
+    let owner = await withTaskGroup(
+      of: (GuardianAuthority, ServerInstanceID?).self
+    ) { group in
+      for authority in workers {
         group.addTask {
-          (workspace, await self.server(of: workspace, open: open))
+          (authority, await self.server(of: authority, open: open))
         }
       }
-      var found: [WorkspaceID: ServerInstanceID] = [:]
-      for await (workspace, server) in group { found[workspace] = server }
-      return found
+      for await (authority, server) in group where server == epoch {
+        group.cancelAll()
+        return authority as GuardianAuthority?
+      }
+      return nil
     }
-    guard let workspace = servers.first(where: { $0.value == epoch })?.key
-    else {
+    guard let owner else {
       if case .locateAttention = command {
         return .success(.attention(AttentionLocation(availability: .missing)))
       }
       return .failure(MuxError(.notFound, "attention"))
     }
-    return await execute(command, in: workspace, open: open)
+    return await execute(command, on: owner, open: open)
   }
 
-  /// One page across every worker's inbox, newest first, asked of all
-  /// workers at once. Paging across workers is not supported: the merged
-  /// page has no next cursor. A worker that cannot answer is left out.
-  private func inbox(
+  /// One page across every worker's inbox, newest first, with a cursor
+  /// for the rest (`GatewayInboxPaging`). A worker that cannot answer is
+  /// left out.
+  package func inbox(
     _ query: InboxQuery,
-    workspaces: [WorkspaceID],
-    open: @escaping Open
+    workers: [GuardianAuthority],
+    fetch: @escaping FetchInbox
   ) async -> MuxResult {
-    var single = query
-    single.cursor = nil
-    let request = single
-    let pages = await withTaskGroup(of: InboxPage?.self) { group in
-      for workspace in workspaces {
-        group.addTask {
-          guard
-            case let .success(.inbox(page)) = await self.execute(
-              .inbox(request),
-              in: workspace,
-              open: open
-            )
-          else { return nil }
-          return page
+    guard query.limit > 0 else {
+      return .failure(MuxError(.invalidRequest, "page limit"))
+    }
+    let limit = min(query.limit, MuxLimits.standard.inboxPageSize)
+    let now = ContinuousClock.now
+    let start: GatewayInboxPaging.Position
+    if let cursor = query.cursor {
+      guard
+        let position = paging.resume(cursor, section: query.section, at: now)
+      else { return .failure(MuxError(.invalidRequest, "inbox cursor")) }
+      // A replaced or ended worker's remaining items are left out: its
+      // cursor would page another instance's inbox.
+      start = position.filtered { workers.contains($0) }
+    } else {
+      let first = InboxQuery(section: query.section, limit: limit)
+      let pages = await Self.fetchAll(workers.map { ($0, first) }, fetch: fetch)
+      start = paging.begin(
+        section: query.section,
+        pages: workers.indices.compactMap { i in
+          pages[i].map { (workers[i], $0) }
         }
-      }
-      var pages: [InboxPage] = []
-      for await page in group { if let page { pages.append(page) } }
-      return pages
+      )
     }
+    var position = start
     var items: [AttentionItem] = []
-    var counts = InboxCounts()
-    var revision: UInt64 = 0
-    for page in pages {
-      items += page.items
-      counts.needsYou += page.counts.needsYou
-      counts.results += page.counts.results
-      revision = max(revision, page.revision)
+    while items.count < limit {
+      let refill = position.lanes.indices.filter {
+        position.lanes[$0].needsRefill
+      }
+      if !refill.isEmpty {
+        let pages = await Self.fetchAll(
+          refill.map { i in
+            let lane = position.lanes[i]
+            return (
+              lane.authority,
+              InboxQuery(
+                section: query.section,
+                cursor: lane.next,
+                limit: limit
+              )
+            )
+          },
+          fetch: fetch
+        )
+        for (k, i) in refill.enumerated() { position.lanes[i].refill(pages[k]) }
+      }
+      guard let item = position.takeNewest() else { break }
+      items.append(item)
     }
-    items.sort { $0.updatedAt > $1.updatedAt }
+    let next = paging.store(position, at: now)
     return .success(
       .inbox(
         InboxPage(
-          items: Array(items.prefix(max(query.limit, 1))),
-          counts: counts,
-          revision: revision,
-          nextCursor: nil
+          items: items,
+          counts: position.counts,
+          revision: position.revision,
+          nextCursor: next
         )
       )
     )
   }
 
-  private func server(
-    of workspace: WorkspaceID,
+  private static func fetchAll(
+    _ requests: [(GuardianAuthority, InboxQuery)],
+    fetch: @escaping FetchInbox
+  ) async -> [InboxPage?] {
+    await withTaskGroup(of: (Int, InboxPage?).self) { group in
+      for (i, request) in requests.enumerated() {
+        group.addTask { (i, await fetch(request.0, request.1)) }
+      }
+      var pages = [InboxPage?](repeating: nil, count: requests.count)
+      for await (i, page) in group { pages[i] = page }
+      return pages
+    }
+  }
+
+  package func server(
+    of authority: GuardianAuthority,
     open: @escaping Open
   ) async -> ServerInstanceID? {
-    guard let connection = try? await connection(for: workspace, open: open)
+    guard let connection = try? await connection(for: authority, open: open)
     else { return nil }
     return await connection.welcome?.server
   }
 
   private func connection(
-    for workspace: WorkspaceID,
+    for authority: GuardianAuthority,
     open: @escaping Open
   ) async throws -> MuxConnection {
     guard !closed else {
       throw MuxError(.connectionLost, "gateway worker controls closed")
     }
-    if let client = clients[workspace] { return client }
-    let client = try await open(workspace)
-    if closed || clients[workspace] != nil {
-      await client.close()
-      if let raced = clients[workspace] { return raced }
-      throw MuxError(.connectionLost, "gateway worker controls closed")
+    let workspace = authority.workspace
+    if let client = clients[workspace] {
+      if client.authority == authority, await client.connection.isOpen {
+        return client.connection
+      }
+      // Another worker now owns the workspace, or the connection closed.
+      drop(workspace, ifCurrent: client.connection)
     }
-    clients[workspace] = client
-    return client
+    let token = UUID()
+    opening[workspace, default: [:]][token] = authority
+    let opened: MuxConnection
+    do { opened = try await open(authority) } catch {
+      finishOpening(workspace, token)
+      throw error
+    }
+    guard !closed, finishOpening(workspace, token) else {
+      await opened.close()
+      throw MuxError(.connectionLost, "worker control client was retired")
+    }
+    if let raced = clients[workspace], raced.authority == authority,
+      await raced.connection.isOpen
+    {
+      await opened.close()
+      return raced.connection
+    }
+    if let stale = clients[workspace]?.connection {
+      Task { await stale.close() }
+    }
+    clients[workspace] = Client(authority: authority, connection: opened)
+    return opened
   }
 
-  /// Forgets `workspace`'s client (its worker was replaced or ended).
+  /// Whether `token`'s open is still wanted; forgets it either way.
+  @discardableResult
+  private func finishOpening(_ workspace: WorkspaceID, _ token: UUID) -> Bool {
+    guard opening[workspace]?.removeValue(forKey: token) != nil else {
+      return false
+    }
+    if opening[workspace]?.isEmpty == true { opening[workspace] = nil }
+    return true
+  }
+
+  /// Forgets `workspace`'s client and any open in flight for it (its
+  /// worker was replaced or ended).
   package func drop(_ workspace: WorkspaceID) {
+    opening[workspace] = nil
     guard let client = clients.removeValue(forKey: workspace) else { return }
-    Task { await client.close() }
+    Task { await client.connection.close() }
+  }
+
+  private func drop(
+    _ workspace: WorkspaceID,
+    ifCurrent connection: MuxConnection
+  ) {
+    guard clients[workspace]?.connection === connection else { return }
+    clients[workspace] = nil
+    Task { await connection.close() }
+  }
+
+  /// Drops every client (and open in flight) whose workspace is not among
+  /// `workers` or whose worker is not the one named there.
+  package func retain(_ workers: [GuardianAuthority]) {
+    let current = Dictionary(
+      workers.map { ($0.workspace, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
+    for (workspace, client) in clients
+    where current[workspace] != client.authority { drop(workspace) }
+    for (workspace, tokens) in opening {
+      let wanted = tokens.filter { current[workspace] == $0.value }
+      opening[workspace] = wanted.isEmpty ? nil : wanted
+    }
+  }
+
+  /// Cached clients by workspace (tests).
+  package var cachedAuthorities: [WorkspaceID: GuardianAuthority] {
+    clients.mapValues(\.authority)
   }
 
   package func closeAll() async {
     closed = true
+    opening = [:]
     let all = clients.values
     clients = [:]
-    for client in all { await client.close() }
+    for client in all { await client.connection.close() }
   }
 
   private static func muxError(_ error: any Error) -> MuxError {

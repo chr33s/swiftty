@@ -94,20 +94,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// A link made for this Mac's own workspaces names this install's host
-  /// ID and resolves through the durable gateway (`AppInbox.links`). Every
-  /// other link, including one that does not parse, goes to the Remote
-  /// Hosts window, which resolves it through the saved remote hosts (or
-  /// asks for one) and shows any rejection.
+  /// ID and resolves through the durable gateway (`AppInbox.links`). A
+  /// well-formed link naming another host goes to the Remote Hosts window,
+  /// which resolves it through the saved remote hosts (or asks for one).
+  /// A link that does not parse as a valid attention link is rejected by
+  /// the local router's alert, without contacting anything or creating the
+  /// saved-hosts model (Keychain, CloudKit).
   func followAttentionLink(_ url: URL) {
     switch Self.attentionLinkTarget(url) {
-    case .thisMac: appInbox.links.handle(url)
+    case .thisMac, .rejected: appInbox.links.handle(url)
     case .remote:
       showRemoteHosts(nil)
       remoteHosts?.model.openAttentionLink(url)
     }
   }
 
-  enum AttentionLinkTarget: Equatable { case thisMac, remote }
+  enum AttentionLinkTarget: Equatable { case thisMac, remote, rejected }
 
   static func attentionLinkTarget(
     _ url: URL,
@@ -120,9 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let destination = try? AttentionLink.parse(
         url,
         configuration: configuration
-      ), destination.localHostProfileID == thisMac
-    else { return .remote }
-    return .thisMac
+      ), destination.isValid
+    else { return .rejected }
+    return destination.localHostProfileID == thisMac ? .thisMac : .remote
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {

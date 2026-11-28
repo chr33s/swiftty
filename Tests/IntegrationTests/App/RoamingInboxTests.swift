@@ -101,6 +101,8 @@ private actor InboxService: RoamingAttentionMetadataService {
   var metadataRequests = 0
   var metadataReplies = 0
   var actionError: AttentionServiceError?
+  /// Every non-inbox request, in order.
+  var actions: [AttentionRequest] = []
   private let trace: InboxRefreshTrace?
   private let label: String
 
@@ -131,6 +133,7 @@ private actor InboxService: RoamingAttentionMetadataService {
     metadataRequests += 1
     guard case let .inbox(query) = request else {
       if let actionError { throw actionError }
+      actions.append(request)
       metadataReplies += 1
       trace?.record(label + ".metadataReply")
       return HostMetadata(serviceEpoch: epoch)
@@ -194,6 +197,7 @@ private actor InboxConnector: AttentionServiceConnector {
 private actor LocalInbox: AttentionInboxService, AttentionServiceConnector {
   var items: [AttentionItem]
   var reviewed: [AttentionReference] = []
+  var seen: [AttentionReference] = []
   var failing = false
   init(_ items: [AttentionItem]) { self.items = items }
   func fail() { failing = true }
@@ -245,7 +249,12 @@ private actor LocalInbox: AttentionInboxService, AttentionServiceConnector {
   ) async throws(AttentionServiceError) { throw .notFound }
   func markSeen(
     _ reference: AttentionReference
-  ) async throws(AttentionServiceError) {}
+  ) async throws(AttentionServiceError) {
+    seen.append(reference)
+    for i in items.indices where items[i].occurrence == reference.occurrence {
+      items[i].seen = true
+    }
+  }
   func close() async {}
 }
 
@@ -661,6 +670,51 @@ extension MainActorIntegrationTests {
       #expect(inbox.entries.map(\.item) == [remoteItem])
       #expect(inbox.hostProblems.map(\.name) == ["This Mac"])
       #expect(await connector.calls.count == 1)
+    }
+
+    /// Showing an entry marks it seen on its own host, once, without
+    /// rereading it (spec.inbox.md §3.5).
+    @Test
+    func shownEntriesAreMarkedSeenOnce() async throws {
+      let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let remote = InboxService()
+      let remoteItem = item(epoch: remote.epoch)
+      await remote.configure([.needsYou: [page([remoteItem], count: 1)]])
+      let connector = InboxConnector([remote, remote])
+      let model = try app(at: directory, hosts: [host("other")])
+      let localItem = item(
+        epoch: SwiftMuxProtocol.ServerInstanceID(rawValue: UUID())
+      )
+      let local = LocalInbox([localItem])
+      let thisMac = NavigationHost(id: UUID(), name: "This Mac")
+      let inbox = RoamingInboxModel(
+        model: model,
+        local: LocalAttentionSource(host: thisMac, connector: local),
+        connectorFactory: { _ in connector }
+      )
+      await inbox.refresh().value
+      #expect(inbox.entries.count == 2)
+      #expect(inbox.entries.allSatisfy { !$0.item.seen })
+      for entry in inbox.entries + inbox.entries { inbox.shown(entry) }
+      #expect(
+        try await inboxEventually {
+          inbox.entries.count == 2 && inbox.entries.allSatisfy(\.item.seen)
+        }
+      )
+      func reference(_ item: AttentionItem) -> AttentionReference {
+        AttentionReference(source: item.source, occurrence: item.occurrence)
+      }
+      #expect(await local.seen == [reference(localItem)])
+      #expect(await remote.actions == [.markSeen(reference(remoteItem))])
+      // One connection for the read, one for the batch; no reread.
+      #expect(await connector.calls.count == 2)
+      // Showing them again sends nothing.
+      for entry in inbox.entries { inbox.shown(entry) }
+      try await Task.sleep(for: RoamingInboxModel.seenDelay * 2)
+      #expect(await local.seen.count == 1)
+      #expect(await remote.actions.count == 1)
     }
 
     @Test(arguments: ["count", "cursor", "epoch", "page", "text"])
