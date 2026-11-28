@@ -268,6 +268,17 @@ extension SwifttyConfig {
       case .hollowBlock: "block_hollow"
       }
     }
+
+    /// The Settings picker's English title; each app localizes it.
+    public var title: String {
+      switch self {
+      case .terminal: "Set by Program"
+      case .block: "Block"
+      case .bar: "Bar"
+      case .underline: "Underline"
+      case .hollowBlock: "Hollow Block"
+      }
+    }
   }
 
   /// `cursor_style_blink` as the Settings pickers offer it.
@@ -290,6 +301,15 @@ extension SwifttyConfig {
       case .terminal: nil
       case .on: true
       case .off: false
+      }
+    }
+
+    /// The Settings picker's English title; each app localizes it.
+    public var title: String {
+      switch self {
+      case .terminal: "Set by Program"
+      case .on: "On"
+      case .off: "Off"
       }
     }
   }

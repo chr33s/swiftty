@@ -141,4 +141,29 @@ struct JSONCConfigurationTests {
     }
     #expect(try String(contentsOf: url, encoding: .utf8) == source)
   }
+
+  /// The documented JSONC defaults (schema.json) are the terminal's
+  /// defaults everywhere: the Mac app resolves its file and the mobile
+  /// apps their stored model through `Configuration(jsonc:)`, and code
+  /// that builds `Configuration()` directly must not differ.
+  @Test
+  func defaultModelMatchesTheDefaultConfiguration() {
+    let resolved = Configuration(jsonc: .default)
+    #expect(resolved.diagnostics.isEmpty)
+    for config in [resolved, Configuration()] {
+      #expect(config.fontFamily == "Menlo")
+      #expect(config.fontSize == 13)
+      // `font.line_height` 1.2: cells 20% taller than the font's line.
+      #expect(abs(config.adjustCellHeight.fraction - 0.2) < 0.00001)
+      #expect(config.adjustCellHeight.points == 0)
+      #expect(config.adjustCellWidth == Configuration.CellAdjustment())
+      #expect(config.windowPaddingX == 8 && config.windowPaddingY == 8)
+      #expect(config.scrollbackLimitLines == 10_000)
+      #expect(config.scrollbackLimit == 10_000_000)
+      #expect(config.backgroundOpacity == 0.95)
+      #expect(config.backgroundBlur == 20)
+      #expect(config.sessionConfiguration().scrollbackLimitRows == 10_000)
+    }
+    #expect(resolved.adjustCellHeight == Configuration().adjustCellHeight)
+  }
 }

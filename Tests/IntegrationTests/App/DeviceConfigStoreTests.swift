@@ -88,6 +88,35 @@ struct DeviceConfigStoreTests {
     #expect(DeviceConfigStore.load(from: defaults).copyOnSelect)
   }
 
+  /// Terminal › Reset to Defaults restores what that screen shows and
+  /// leaves the Connection section and other settings alone.
+  @Test
+  func terminalResetLeavesOtherSectionsAlone() {
+    var config = SwifttyConfig.default
+    config.font.family = "Courier"
+    config.font.size = 18
+    config.font.lineHeight = 1.4
+    config.theme = "Swiftty Light"
+    config.window.opacity = 0.5
+    config.cursor = .bar
+    config.blink = .on
+    config.copyOnSelect = true
+    config.connection.autoReconnect = false
+    config.connection.forceIPv4 = true
+    config.connection.probeInterval = 120
+    let defaults = SwifttyConfig.default.terminalDisplay
+    #expect(config.terminalDisplay != defaults)
+    config.terminalDisplay = defaults
+    #expect(config.terminalDisplay == defaults)
+    var expected = SwifttyConfig.default
+    expected.font.lineHeight = 1.4
+    expected.connection = config.connection
+    #expect(config == expected)
+    #expect(!config.connection.autoReconnect)
+    #expect(config.connection.forceIPv4)
+    #expect(config.connection.probeInterval == 120)
+  }
+
   @Test
   func availableFontsAndThemesArePopulated() {
     let fonts = TerminalSettingsOptions.availableMonospaceFontFamilies()

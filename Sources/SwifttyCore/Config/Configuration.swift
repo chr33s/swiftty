@@ -218,8 +218,12 @@ public struct Configuration: Sendable, Equatable {
   public var fontStyleItalic = FaceStyle.default
   public var fontStyleBoldItalic = FaceStyle.default
   /// Cell adjustments: a fraction (from `10%`) or points (from `2`).
+  /// The defaults are the JSONC model's (`font.line_height`), so
+  /// `Configuration()` and `Configuration(jsonc: .default)` agree.
   public var adjustCellWidth = CellAdjustment()
-  public var adjustCellHeight = CellAdjustment()
+  public var adjustCellHeight = CellAdjustment(
+    fraction: FontConfig.default.lineHeight - 1
+  )
 
   /// nil uses `ThemeSelection.default`.
   public var theme: ThemeSelection?
@@ -255,8 +259,8 @@ public struct Configuration: Sendable, Equatable {
   /// `scrollback-limit-bytes`); zero disables history.
   public var scrollbackLimit = 10_000_000
   /// Finite cap on history rows (`scrollback-limit-lines`); zero disables
-  /// history.
-  public var scrollbackLimitLines = 100_000
+  /// history. Defaults to the JSONC model's `terminal.scrollback_limit`.
+  public var scrollbackLimitLines = TerminalConfig.default.scrollbackLimit
   /// Compress idle history where supported (`scrollback-compression`).
   public var scrollbackCompression = true
   /// Kitty graphics bytes per screen (`image-storage-limit`); zero
@@ -273,8 +277,9 @@ public struct Configuration: Sendable, Equatable {
   public var workingDirectory: String?
   public var windowWidth: Double?
   public var windowHeight: Double?
-  public var windowPaddingX: Double = 4
-  public var windowPaddingY: Double = 4
+  /// Defaults to the JSONC model's `window.padding`.
+  public var windowPaddingX = WindowConfig.default.padding
+  public var windowPaddingY = WindowConfig.default.padding
   /// Where workspace tabs show (`window.tabs`).
   public var tabPosition = TabPosition.top
 

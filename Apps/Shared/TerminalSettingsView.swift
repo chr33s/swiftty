@@ -57,24 +57,40 @@ enum TerminalSettingsOptions {
   }
 }
 
-extension SwifttyConfig.Cursor {
-  var title: LocalizedStringResource {
-    switch self {
-    case .terminal: .localized("Set by Program")
-    case .block: .localized("Block")
-    case .bar: .localized("Bar")
-    case .underline: .localized("Underline")
-    case .hollowBlock: .localized("Hollow Block")
-    }
+extension SwifttyConfig {
+  /// The settings Settings › Terminal shows. Reset to Defaults restores
+  /// only these; the Connection section and everything the screen does not
+  /// show keep their values.
+  struct TerminalDisplay: Equatable {
+    var fontFamily: String
+    var fontSize: Double
+    var theme: String?
+    var opacity: Double
+    var cursor: Cursor
+    var blink: Blink
+    var copyOnSelect: Bool
   }
-}
 
-extension SwifttyConfig.Blink {
-  var title: LocalizedStringResource {
-    switch self {
-    case .terminal: .localized("Set by Program")
-    case .on: .localized("On")
-    case .off: .localized("Off")
+  var terminalDisplay: TerminalDisplay {
+    get {
+      TerminalDisplay(
+        fontFamily: font.family,
+        fontSize: font.size,
+        theme: theme,
+        opacity: window.opacity,
+        cursor: cursor,
+        blink: blink,
+        copyOnSelect: copyOnSelect
+      )
+    }
+    set {
+      font.family = newValue.fontFamily
+      font.size = newValue.fontSize
+      theme = newValue.theme
+      window.opacity = newValue.opacity
+      cursor = newValue.cursor
+      blink = newValue.blink
+      copyOnSelect = newValue.copyOnSelect
     }
   }
 }
@@ -198,7 +214,7 @@ struct TerminalSettingsView: View {
           selection: $model.config.cursor
         ) {
           ForEach(SwifttyConfig.Cursor.allCases) { cursor in
-            Text(cursor.title).tag(cursor)
+            Text(.localized(String.LocalizationValue(cursor.title))).tag(cursor)
           }
         }
         .accessibilityIdentifier("terminal.cursorStyle")
@@ -207,7 +223,7 @@ struct TerminalSettingsView: View {
           selection: $model.config.blink
         ) {
           ForEach(SwifttyConfig.Blink.allCases) { blink in
-            Text(blink.title).tag(blink)
+            Text(.localized(String.LocalizationValue(blink.title))).tag(blink)
           }
         }
         .accessibilityIdentifier("terminal.cursorBlink")
@@ -225,9 +241,11 @@ struct TerminalSettingsView: View {
 
       Section {
         Button(.localized("Reset to Defaults"), role: .destructive) {
-          model.config = .default
+          model.config.terminalDisplay = SwifttyConfig.default.terminalDisplay
         }
-        .disabled(model.config == .default)
+        .disabled(
+          model.config.terminalDisplay == SwifttyConfig.default.terminalDisplay
+        )
         .accessibilityIdentifier("terminal.reset")
       }
       .listRowBackground(Color.clear)

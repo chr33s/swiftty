@@ -37,7 +37,7 @@ struct ScrollbackConfigurationTests {
     #expect(config.set("scrollback-limit-lines", "") == nil)
     #expect(config.set("scrollback-compression", "") == nil)
     #expect(config.scrollbackLimit == 10_000_000)
-    #expect(config.scrollbackLimitLines == 100_000)
+    #expect(config.scrollbackLimitLines == 10_000)
     #expect(config.scrollbackCompression)
   }
 }

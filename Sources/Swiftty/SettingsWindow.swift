@@ -461,28 +461,6 @@ struct SettingsView: View {
   }
 }
 
-extension SwifttyConfig.Cursor {
-  var title: String {
-    switch self {
-    case .terminal: "Set by Program"
-    case .block: "Block"
-    case .bar: "Bar"
-    case .underline: "Underline"
-    case .hollowBlock: "Hollow Block"
-    }
-  }
-}
-
-extension SwifttyConfig.Blink {
-  var title: String {
-    switch self {
-    case .terminal: "Set by Program"
-    case .on: "On"
-    case .off: "Off"
-    }
-  }
-}
-
 extension Optional where Wrapped == UpdatesConfig {
   /// Edits the updates section, starting from its defaults when absent.
   fileprivate mutating func edit(_ change: (inout UpdatesConfig) -> Void) {
