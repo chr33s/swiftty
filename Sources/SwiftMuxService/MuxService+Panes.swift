@@ -254,7 +254,12 @@ extension MuxService {
       workspace: ws.id,
       columns: reference?.columns ?? 80,
       rows: reference?.rows ?? 24,
-      launch: launch ?? ws.launch
+      launch: launch
+        ?? ws.defaultLaunch(
+          preferred: configuration.preferredShell(),
+          directory: nil,
+          keepsCommand: true
+        )
     ) { service, result in
       switch result {
       case let .failure(error): reply(.failure(error))
@@ -299,10 +304,10 @@ extension MuxService {
       columns: columns,
       rows: rows,
       launch: launch
-        ?? LaunchSpec(
-          command: ws.launch.command == nil ? nil : nil,
-          workingDirectory: record.localDirectory ?? ws.launch.workingDirectory,
-          environment: ws.launch.environment
+        ?? ws.defaultLaunch(
+          preferred: configuration.preferredShell(),
+          directory: record.localDirectory,
+          keepsCommand: false
         )
     ) { service, result in
       switch result {

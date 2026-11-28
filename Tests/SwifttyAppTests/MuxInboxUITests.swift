@@ -708,7 +708,7 @@ extension MuxNativeTests {
         #expect(await (try? connection.nextEvent()) == nil)
         // The current window still holds its lease and works.
         let pane = try #require(c.activePane)
-        c.split(.leftRight)
+        c.perform(.splitRight)
         #expect(await until { c.workspace?.panes.count == 2 })
         #expect(c.workspace?.pane(pane) != nil)
       } cleanup: {

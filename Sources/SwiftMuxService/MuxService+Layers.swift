@@ -65,11 +65,10 @@ extension MuxService {
       columns: reference?.columns ?? 80,
       rows: reference?.rows ?? 24,
       launch: launch
-        ?? LaunchSpec(
-          command: nil,
-          workingDirectory: reference?.localDirectory
-            ?? ws.launch.workingDirectory,
-          environment: ws.launch.environment
+        ?? ws.defaultLaunch(
+          preferred: configuration.preferredShell(),
+          directory: reference?.localDirectory,
+          keepsCommand: false
         )
     ) { service, result in
       switch result {

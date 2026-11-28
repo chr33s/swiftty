@@ -26,10 +26,10 @@ extension MuxNativeTests {
     _ c: MuxWorkspaceController
   ) async throws -> (top: PaneID, bottom: PaneID, right: PaneID) {
     let top = try #require(c.activePane)
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.views.count == 2 })
     let right = try #require(c.views.keys.first { $0 != top })
-    c.split(.topBottom, pane: top)
+    c.perform(.splitDown, pane: top)
     #expect(await until { c.views.count == 3 })
     let bottom = try #require(c.views.keys.first { $0 != top && $0 != right })
     return (top, bottom, right)
@@ -76,9 +76,9 @@ extension MuxNativeTests {
       }
     }
     // Directional focus follows the geometry.
-    c.focus(.right)
+    c.perform(.focusRight)
     #expect(await until { c.activePane == right })
-    c.focus(.left)
+    c.perform(.focusLeft)
     #expect(await until { c.activePane != right })
   }
 
@@ -93,7 +93,7 @@ extension MuxNativeTests {
     let firstTab = try #require(c.activeTab?.id)
     _ = await waitPresented(try #require(c.views[first])) { _ in true }
     let pid = await f.service.panePID(first)
-    c.newTab()
+    c.perform(.newTab)
     #expect(
       await until { c.workspace?.tabs.count == 2 && c.activePane != first }
     )
@@ -139,7 +139,7 @@ extension MuxNativeTests {
     defer { f.controller.close() }
     let c = f.controller
     let first = try #require(c.activePane)
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.views.count == 2 })
     let second = try #require(c.views.keys.first { $0 != first })
     let firstPID = await f.service.panePID(first)
@@ -149,7 +149,7 @@ extension MuxNativeTests {
       asked.append(message)
       return false
     }
-    c.endPane(second)
+    c.perform(.closePane, pane: second)
     #expect(await until { asked.count == 1 })
     try await Task.sleep(for: .milliseconds(200))
     #expect(c.activeTab?.layout?.panes.count == 2)
@@ -160,7 +160,7 @@ extension MuxNativeTests {
     #expect(await f.service.panePID(second) != nil)
     // Accepted: only the target ends.
     c.confirmDestructive = { _ in true }
-    c.endPane(second)
+    c.perform(.closePane, pane: second)
     #expect(await until { c.activeTab?.layout?.panes == [first] })
     #expect(await f.service.panePID(first) == firstPID)
     // A tab whose shell already exited closes without asking.
@@ -169,7 +169,7 @@ extension MuxNativeTests {
       asked.append(message)
       return true
     }
-    c.newTab()
+    c.perform(.newTab)
     #expect(await until { c.workspace?.tabs.count == 2 })
     let tab = try #require(c.activeTab)
     c.send(.text("exit\r"), to: tab.activePane)
@@ -197,7 +197,7 @@ extension MuxNativeTests {
     // The window names the workspace, then what its active pane shows.
     let workspace = DisplayText.workspaceName(try #require(c.workspace?.name))
     #expect(c.window?.title == "\(workspace) — snake game")
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.views.count == 2 })
     // A split tab shows both panes' icons, the active (new) pane's first.
     #expect(
@@ -260,7 +260,7 @@ extension MuxNativeTests {
     )
     // Keyboard resize moves the divider beside the active pane.
     let before = try #require(c.ratio(at: []))
-    c.resizeActivePane(.left)
+    c.perform(.resizeLeft)
     #expect((c.ratio(at: []) ?? 1) < before)
   }
 
@@ -270,25 +270,26 @@ extension MuxNativeTests {
     let f = try await open()
     defer { f.controller.close() }
     let c = f.controller
-    c.split(.leftRight)
+    c.perform(.splitRight)
     #expect(await until { c.activeTab?.tiledPanes.count == 2 })
     let target = try #require(c.activePane)
     let button = try #require(
-      c.containers[target]?.header.actionButtons[.float]
+      c.containers[target]?.header.actionButtons[.floatPane]
     )
     #expect(!button.isHidden)
-    #expect(button.toolTip == "Float pane")
+    #expect(button.toolTip == "Float Pane")
     button.performClick(nil)
     #expect(await until { c.activeTab?.layer(containing: target) != nil })
     #expect(
-      c.containers[target]?.header.actionButtons[.float]?.toolTip == "Dock pane"
+      c.containers[target]?.header.actionButtons[.floatPane]?.toolTip
+        == "Dock Pane"
     )
     button.performClick(nil)
     #expect(await until { c.activeTab?.layer(containing: target) == nil })
     #expect(c.activeTab?.tiledPanes.contains(target) == true)
     #expect(
-      c.containers[target]?.header.actionButtons[.float]?.toolTip
-        == "Float pane"
+      c.containers[target]?.header.actionButtons[.floatPane]?.toolTip
+        == "Float Pane"
     )
   }
 }

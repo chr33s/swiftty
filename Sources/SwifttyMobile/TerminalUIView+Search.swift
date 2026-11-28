@@ -233,7 +233,7 @@ extension TerminalUIView {
   /// Moves between matches; "next" goes towards older output, as
   /// searching starts at the newest.
   @discardableResult
-  func navigateSearch(next: Bool) -> Bool {
+  public func navigateSearch(next: Bool) -> Bool {
     stopMomentum()
     let result = session.mutate { state in
       (state.selectSearchMatch(forward: !next), state.searchMatches.count)

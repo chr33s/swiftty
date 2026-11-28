@@ -3,6 +3,7 @@ import Dispatch
 import Foundation
 import SwiftMuxGuardian
 import SwiftMuxProtocol
+import SwifttyConfig
 
 /// The supervised worker's composition root. Gateway death cannot destroy its
 /// service, graph or terminal state. Loss of guardian authority fails closed;
@@ -22,6 +23,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
   /// `config.js` and its editor files (spec.javascript.md §1); nil runs
   /// the workspace without automation.
   private let javaScriptDirectory: URL?
+  private let preferredShell: @Sendable () -> PreferredShellLaunch?
   private let onReady: @Sendable (ServerInstanceID) -> Void
   private let onUnavailable: @Sendable (MuxError) -> Void
   private var broker: GuardianWorkspaceTransport?
@@ -48,10 +50,12 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     candidate: UUID? = nil,
     limits: MuxLimits = .standard,
     javaScriptDirectory: URL? = nil,
+    preferredShell: @escaping @Sendable () -> PreferredShellLaunch? = { nil },
     retired: @escaping @Sendable () -> Void = {}
   ) throws {
     self.limits = limits
     self.javaScriptDirectory = javaScriptDirectory
+    self.preferredShell = preferredShell
     self.candidate = candidate
     onRetired = retired
     self.workspace = workspace
@@ -138,6 +142,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
     configuration.limits = limits
     configuration.instance = instance
     configuration.javaScriptDirectory = javaScriptDirectory
+    configuration.preferredShell = preferredShell
     configuration.requiresGatewayBinding = true
     configuration.peerRequirement = peerRequirement
     let workspaceID = workspace
@@ -163,6 +168,7 @@ package final class WorkspaceWorkerHost: @unchecked Sendable {
       configuration.workerWorkspace = workspace
       configuration.limits = limits
       configuration.javaScriptDirectory = javaScriptDirectory
+      configuration.preferredShell = preferredShell
       configuration.requiresGatewayBinding = true
       configuration.peerRequirement = peerRequirement
       let workspaceID = workspace

@@ -378,7 +378,7 @@ extension MuxNativeTests {
         #expect(!c.showsTabStrip)
       }
       // Growing one workspace leaves the other alone.
-      a.newTab()
+      a.perform(.newTab)
       try #require(await until { a.workspace?.tabs.count == 2 })
       #expect(a.showsTabStrip)
       #expect(b.workspace?.tabs.count == 1)
@@ -427,15 +427,25 @@ extension MuxNativeTests {
           NSMenuItem(title: "", action: selector, keyEquivalent: "")
         )
       }
-      #expect(enabled(#selector(c.newTerminalTab(_:))))
-      #expect(enabled(#selector(c.splitRight(_:))))
+      @MainActor
+      func enabled(_ action: WorkspaceAction) -> Bool {
+        let item = NSMenuItem(
+          title: "",
+          action: #selector(c.performWorkspaceAction(_:)),
+          keyEquivalent: ""
+        )
+        item.representedObject = action.rawValue
+        return c.validateMenuItem(item)
+      }
+      #expect(enabled(.newTab))
+      #expect(enabled(.splitRight))
       #expect(enabled(#selector(c.endCurrentWorkspace(_:))))
       // One tab and one pane: nothing to cycle or focus between.
-      #expect(!enabled(#selector(c.selectNextTab(_:))))
-      #expect(!enabled(#selector(c.focusPaneInDirection(_:))))
+      #expect(!enabled(.nextTab))
+      #expect(!enabled(.focusLeft))
       await c.detach()
-      #expect(!enabled(#selector(c.newTerminalTab(_:))))
-      #expect(!enabled(#selector(c.endActivePane(_:))))
+      #expect(!enabled(.newTab))
+      #expect(!enabled(.closePane))
     }
   }
 }

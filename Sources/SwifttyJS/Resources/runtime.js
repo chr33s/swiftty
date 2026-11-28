@@ -32,38 +32,36 @@
   delete globalThis.__identifier;
   let activePane = null;
   function emit(action) { host(JSON.stringify(action)); }
+  const actions = new Set(__actions);
+  delete globalThis.__actions;
+  function bounds(value) {
+    if ([value.x, value.y, value.w, value.h].some(n => typeof n !== 'number' || !Number.isFinite(n))) {
+      throw new TypeError('Float bounds are x, y, w, h fractions of the tab');
+    }
+    return {x: value.x, y: value.y, w: value.w, h: value.h};
+  }
   function pane(id) {
     return Object.freeze({
       id,
       write(text) { emit({kind: 'write', pane: id, text: String(text)}); },
-      close() { emit({kind: 'close', pane: id}); },
-      split(direction) {
-        if (!['horizontal', 'vertical'].includes(direction)) {
-          throw new TypeError('Split direction must be horizontal or vertical');
+      action(name, options = {}) {
+        name = String(name);
+        if (!actions.has(name)) throw new TypeError(`Unknown workspace action ${name}`);
+        const action = {kind: 'action', action: name, pane: id};
+        if (name === 'split_right' || name === 'split_down') {
+          const child = identifier();
+          emit({...action, id: child});
+          return pane(child);
         }
-        const child = identifier();
-        emit({kind: 'split', pane: id, id: child, direction});
-        return pane(child);
-      },
-      float(bounds) {
-        if (bounds == null) {
-          emit({kind: 'float', pane: id});
-          return;
+        if (name === 'float_pane' && options.bounds != null) action.bounds = bounds(options.bounds);
+        if (name === 'dock_pane') {
+          if (options.direction !== undefined && !['right', 'down'].includes(options.direction)) {
+            throw new TypeError('Dock direction must be right or down');
+          }
+          if (options.beside != null) action.id = String(options.beside);
+          if (options.direction !== undefined) action.direction = options.direction;
         }
-        if ([bounds.x, bounds.y, bounds.w, bounds.h].some(value => typeof value !== 'number' || !Number.isFinite(value))) {
-          throw new TypeError('Float bounds are x, y, w, h fractions of the tab');
-        }
-        emit({kind: 'float', pane: id, text: JSON.stringify({x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h})});
-      },
-      dock(beside, direction) {
-        if (direction !== undefined && !['horizontal', 'vertical'].includes(direction)) {
-          throw new TypeError('Dock direction must be horizontal or vertical');
-        }
-        emit({
-          kind: 'dock', pane: id,
-          id: beside == null ? '' : String(beside),
-          direction: direction || 'vertical'
-        });
+        emit(action);
       }
     });
   }
@@ -114,6 +112,7 @@
       if (!activePane) throw new Error('No active terminal pane');
       return pane(activePane);
     },
+    action(name, options) { return swiftty.currentPane.action(name, options); },
     ui: {
       setBadge(text) { emit({kind: 'badge', text: String(text)}); },
       setTabIcon(text) { emit({kind: 'tabIcon', pane: activePane, text: String(text)}); },

@@ -1133,8 +1133,12 @@ final class MuxPaneContainer: NSView {
 
 @MainActor
 final class MuxPaneHeader: NSView {
-  enum Action: CaseIterable { case splitRight, splitDown, float, zoom, close }
-  var onAction: ((Action) -> Void)?
+  /// The header's buttons, in order. The float button docks a floating
+  /// pane (`dock_pane`).
+  static let actions: [WorkspaceAction] = [
+    .splitRight, .splitDown, .floatPane, .zoomPane, .closePane,
+  ]
+  var onAction: ((WorkspaceAction) -> Void)?
   /// A press on the header background (not a button) starts a layer drag.
   var onBeginDrag: ((NSEvent) -> Void)?
   /// The program's icon, chosen locally from its title (`MuxIcons`).
@@ -1142,7 +1146,7 @@ final class MuxPaneHeader: NSView {
   private let label = NSTextField(labelWithString: "")
   private let dot = MuxActivityDot()
   private let buttons = NSStackView()
-  private(set) var actionButtons: [Action: NSButton] = [:]
+  private(set) var actionButtons: [WorkspaceAction: NSButton] = [:]
   private var iconLeading: NSLayoutConstraint!
   private var accessoryConstraints: [NSLayoutConstraint] = []
   /// Shown before the icon: the sidebar controls while the sidebar is
@@ -1175,23 +1179,24 @@ final class MuxPaneHeader: NSView {
       icon.imageScaling =
         brand == nil ? .scaleProportionallyDown : .scaleProportionallyUpOrDown
       dot.isHidden = !state.hasActivity
-      let floatTitle = state.isFloating ? "Dock pane" : "Float pane"
-      actionButtons[.float]?.isHidden = !state.canFloat
-      actionButtons[.float]?.image = MuxIcons.image(
+      let floatTitle =
+        (state.isFloating ? WorkspaceAction.dockPane : .floatPane).title
+      actionButtons[.floatPane]?.isHidden = !state.canFloat
+      actionButtons[.floatPane]?.image = MuxIcons.image(
         state.isFloating
           ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle",
         floatTitle
       )
-      actionButtons[.float]?.toolTip = floatTitle
-      actionButtons[.float]?.setAccessibilityLabel(floatTitle)
-      actionButtons[.zoom]?.image = MuxIcons.image(
+      actionButtons[.floatPane]?.toolTip = floatTitle
+      actionButtons[.floatPane]?.setAccessibilityLabel(floatTitle)
+      actionButtons[.zoomPane]?.image = MuxIcons.image(
         state.isZoomed
           ? "arrow.down.right.and.arrow.up.left"
           : "arrow.up.left.and.arrow.down.right",
         "Zoom"
       )
-      actionButtons[.zoom]?
-        .setAccessibilityLabel(state.isZoomed ? "Unzoom pane" : "Zoom pane")
+      actionButtons[.zoomPane]?
+        .setAccessibilityLabel(state.isZoomed ? "Unzoom Pane" : "Zoom Pane")
     }
   }
 
@@ -1208,13 +1213,14 @@ final class MuxPaneHeader: NSView {
     buttons.orientation = .horizontal
     buttons.spacing = 6
     buttons.translatesAutoresizingMaskIntoConstraints = false
-    for (action, symbol, title) in [
-      (Action.splitRight, "square.split.2x1", "Split right"),
-      (.splitDown, "square.split.1x2", "Split down"),
-      (.float, "rectangle.on.rectangle", "Float pane"),
-      (.zoom, "arrow.up.left.and.arrow.down.right", "Zoom pane"),
-      (.close, "xmark", "End pane"),
-    ] {
+    let symbols: [WorkspaceAction: String] = [
+      .splitRight: "square.split.2x1", .splitDown: "square.split.1x2",
+      .floatPane: "rectangle.on.rectangle",
+      .zoomPane: "arrow.up.left.and.arrow.down.right", .closePane: "xmark",
+    ]
+    for (index, action) in Self.actions.enumerated() {
+      let title = action.title
+      let symbol = symbols[action] ?? "questionmark"
       let b = NSButton()
       b.image = MuxIcons.image(symbol, title)
       b.symbolConfiguration = .init(pointSize: 12, weight: .light)
@@ -1225,7 +1231,7 @@ final class MuxPaneHeader: NSView {
       b.setAccessibilityLabel(title)
       b.target = self
       b.action = #selector(clicked(_:))
-      b.tag = Action.allCases.firstIndex(of: action)!
+      b.tag = index
       actionButtons[action] = b
       buttons.addArrangedSubview(b)
     }
@@ -1321,6 +1327,7 @@ final class MuxPaneHeader: NSView {
 
   @objc
   private func clicked(_ sender: NSButton) {
-    onAction?(Action.allCases[sender.tag])
+    let action = Self.actions[sender.tag]
+    onAction?(action == .floatPane && state.isFloating ? .dockPane : action)
   }
 }

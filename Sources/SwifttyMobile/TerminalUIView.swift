@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import MetalKit
 import os
+import SwiftMuxProtocol
 import SwifttyCore
 import UIKit
 
@@ -116,6 +117,15 @@ public final class TerminalUIView: MTKView, MTKViewDelegate {
   /// scrollback, mouse reporting, paste and local terminal resets.
   public var capabilities = SurfaceCapabilities.full {
     didSet { capabilitiesChanged() }
+  }
+  /// The workspace actions this surface's host performs for key bindings
+  /// (a roaming client's layout control); nil passes those keys on.
+  public var workspaceActions: WorkspaceActionHandler? {
+    didSet {
+      guard oldValue?.actions != workspaceActions?.actions else { return }
+      keyCommandCache = nil
+      keyCommandBindings.removeAll()
+    }
   }
 
   /// `capabilities` within what the platform provides (no clipboard on

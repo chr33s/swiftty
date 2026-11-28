@@ -28,9 +28,9 @@ swiftty.events.onCommandFinished((cmd, code) => {
 });
 
 // 4. Hotkeys: Split pane shortcut
-swiftty.events.bindKey("cmd+shift+d", () => {
-  const pane = swiftty.currentPane.split("horizontal");
-  pane.write("top\n");
+swiftty.events.bindKey("cmd+shift+e", () => {
+  const pane = swiftty.action("split_down");
+  pane.write("below\n");
 });
 
 // OSC 7501 status events are also available. For example:

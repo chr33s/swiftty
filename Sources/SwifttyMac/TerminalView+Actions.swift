@@ -1,4 +1,5 @@
 import AppKit
+import SwiftMuxProtocol
 import SwifttyCore
 
 /// Key-binding actions and the menu commands that share them.
@@ -7,58 +8,13 @@ extension TerminalView {
   func perform(_ action: KeyAction) -> Bool {
     guard capabilities.allows(action, presentation: session.isPresentation)
     else { return false }
-    switch action {
-    case .newTab:
-      return NSApp.sendAction(
-        Selector(("newTerminalTab:")),
-        to: nil,
-        from: self
-      )
-    case .copyToClipboard: return copySelection()
-    case .pasteFromClipboard: return pasteClipboard()
-    case let .increaseFontSize(n): setFontSize(fontSize + CGFloat(n))
-    case let .decreaseFontSize(n): setFontSize(fontSize - CGFloat(n))
-    case .resetFontSize: setFontSize(nil)
-    case .selectAll: selectAll(nil)
-    case .scrollToTop, .scrollToBottom, .scrollPageUp, .scrollPageDown,
-      .scrollPageLines:
-      return session.mutate { state in
-        let before = state.viewportOffset
-        if let delta = ActionDispatch.viewportDelta(
-          for: action,
-          rows: state.rows,
-          history: state.scrollbackCount
-        ) {
-          state.scrollViewport(by: delta)
-        }
-        return state.viewportOffset != before
-      }
-    case let .jumpToPrompt(n): return session.mutate { $0.jumpToPrompt(n) }
-    case .startSearch: showSearch(text: nil)
-    case .searchSelection:
-      guard let text = session.withState({ $0.selectionText }), !text.isEmpty
-      else { return false }
-      showSearch(text: text)
-    // Matching starts at the newest output, so "next" walks back through history.
-    case let .navigateSearch(next):
-      return session.mutate { $0.selectSearchMatch(forward: !next) != nil }
-    case .endSearch:
-      guard searchBar != nil else { return false }
-      closeSearch()
-    case .clearScreen: session.mutate { $0.clearScreenKeepingCursorLine() }
-    case .reset: session.reset()
-    case .text, .textBytes, .csi, .esc:
-      guard let bytes = action.bytes else { return false }
-      return submitInput(.bytes(bytes))
-    case .ignore: break
-    }
-    return true
+    return KeyActionPerformer.perform(action, on: self)
   }
 
   @objc
   public func paste(_ sender: Any?) { _ = pasteClipboard() }
 
-  private func pasteClipboard() -> Bool {
+  public func pasteClipboard() -> Bool {
     guard capabilities.allows(.pasteFromClipboard) else { return false }
     if sendKittyPasteEvent() {
       clearSelection()
@@ -72,7 +28,7 @@ extension TerminalView {
   @objc
   public func copy(_ sender: Any?) { _ = copySelection() }
 
-  private func copySelection() -> Bool {
+  public func copySelection() -> Bool {
     guard capabilities.localCopy else { return false }
     guard
       session.withState({
@@ -350,4 +306,67 @@ package final class SearchBar: NSGlassEffectView, NSSearchFieldDelegate {
 
   @objc
   private func next() { onNavigate?(false) }
+}
+
+/// Key-binding primitives over the local session (`KeyActionPerformer`).
+extension TerminalView: KeyActionTarget {
+  public func adjustFontSize(by points: Double) {
+    setFontSize(fontSize + CGFloat(points))
+  }
+
+  public func resetFontSize() { setFontSize(nil) }
+
+  public func selectAllText() { selectAll(nil) }
+
+  public func scrollViewport(_ scroll: ViewportScroll) -> Bool {
+    session.mutate { state in
+      let before = state.viewportOffset
+      state.scrollViewport(
+        by: scroll.delta(rows: state.rows, history: state.scrollbackCount)
+      )
+      return state.viewportOffset != before
+    }
+  }
+
+  public func jumpToPrompt(_ offset: Int) -> Bool {
+    session.mutate { $0.jumpToPrompt(offset) }
+  }
+
+  public func startSearch(text: String?) { showSearch(text: text) }
+
+  public var selectedSearchText: String? {
+    session.withState { $0.selectionText }
+  }
+
+  // Matching starts at the newest output, so "next" walks back through history.
+  public func navigateSearch(next: Bool) -> Bool {
+    session.mutate { $0.selectSearchMatch(forward: !next) != nil }
+  }
+
+  public func endSearch() -> Bool {
+    guard searchBar != nil else { return false }
+    closeSearch()
+    return true
+  }
+
+  public func clearScreen() -> Bool {
+    session.mutate { $0.clearScreenKeepingCursorLine() }
+    return true
+  }
+
+  public func resetTerminal() -> Bool {
+    session.reset()
+    return true
+  }
+
+  public func sendBindingBytes(_ bytes: [UInt8]) -> Bool {
+    submitInput(.bytes(bytes))
+  }
+
+  public func performWorkspaceAction(_ action: WorkspaceAction) -> Bool {
+    guard let workspaceActions, workspaceActions.actions.contains(action) else {
+      return false
+    }
+    return workspaceActions.perform(action)
+  }
 }

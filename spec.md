@@ -641,15 +641,19 @@ to the workspace chooser and lifecycle commands is never hidden.
 |---|---|
 | New Workspace (⌘N) | Create one workspace with one shell, in its own window. |
 | New Tab (⌘T) | A shell in a new tab of the focused workspace. |
-| Split Right / Split Below | A sibling shell in the current tab's split tree. |
+| Split Right / Split Down | A sibling shell in the current tab's split tree. |
 | Open Workspace… (⇧⌘O) | List workspaces; reveal one this app shows, or attach it in another window. Opening never creates a shell; the chooser's New Workspace button does, as ⌘N would. |
 | Rename Tab / Workspace | Metadata only. |
 | Close Window (⌘W) | Detach this window; processes keep running. |
 | End Pane / Tab / Workspace | Terminate exactly that scope, confirming while processes run. A tab's close button says it ends its processes. |
 
-Commands travel the responder chain to the key window's controller and are
-validated against that window's actual attachment (connected, controller,
-target present). A text field (search, a tab rename) and IME composition
+Layout commands are [workspace actions](README.md#workspace-actions): the
+menu, pane header buttons, the toolbar and key bindings all perform a
+`WorkspaceAction` through one route, and their shortcuts are the
+configuration's bindings for it. A tab or split sends no launch; the service
+resolves it. Commands travel the responder chain to the key window's
+controller and are validated against that window's actual attachment
+(connected, controller, target present). A text field (search, a tab rename) and IME composition
 keep their own editing commands. Helper management (staging and installing
 updates) sits under the app menu's Terminal Service item.
 

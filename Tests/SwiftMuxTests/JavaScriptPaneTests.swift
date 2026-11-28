@@ -260,10 +260,10 @@ extension JavaScriptPaneTests {
     swiftty.ui.setBadge(settings.badge);
     swiftty.ui.registerStatusItem('left', {align: 'left', render: () => 'hello'});
     swiftty.events.bindKey('cmd+k', () => {
-      const child = swiftty.currentPane.split('horizontal');
+      const child = swiftty.action('split_down');
       child.write("printf 'JS_CHILD_OK\\n'\\n");
     });
-    swiftty.events.bindKey('cmd+w', () => swiftty.currentPane.close());
+    swiftty.events.bindKey('cmd+w', () => swiftty.action('close_pane'));
     """
     .write(to: config, atomically: true, encoding: .utf8)
     var configuration = MuxServiceConfiguration(

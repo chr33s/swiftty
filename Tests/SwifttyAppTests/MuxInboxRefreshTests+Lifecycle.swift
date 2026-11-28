@@ -466,9 +466,9 @@ extension MuxInboxRefreshTests {
       $0.holdNextTab = true
       $0.holdDetach = true
     }
-    controller.newTab()
+    controller.perform(.newTab)
     try #require(await until { service.state.withLock { $0.tabReply != nil } })
-    for _ in 0 ..< 5 { controller.newTab() }
+    for _ in 0 ..< 5 { controller.perform(.newTab) }
     var waiterStarted = false
     let waiting = Task {
       waiterStarted = true

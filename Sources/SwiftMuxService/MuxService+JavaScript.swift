@@ -97,7 +97,7 @@ extension MuxService {
       return
     }
     switch action.kind {
-    case .write, .split, .close, .float, .dock, .tabIcon, .paneIcon:
+    case .write, .action, .tabIcon, .paneIcon:
       guard let raw = action.pane, let pane = PaneID(raw) else { return }
       if automation.starting.contains(pane) {
         if automation.pending[pane, default: []].count < 64 {
@@ -129,44 +129,54 @@ extension MuxService {
         var presentation = action
         presentation.id = pane.description
         publishAutomation(presentation)
-      case .close: endPane(pane)
-      case .float:
-        // No bounds from the script means the standard rectangle.
-        let bounds: LayerRect? =
-          if let text = action.text, !text.isEmpty {
-            try? JSONDecoder().decode(LayerRect.self, from: Data(text.utf8))
-          } else { .standard }
-        guard let bounds, bounds.isValid else { return }
-        floatPane(pane, bounds: bounds, in: record.workspace) { _ in }
-      case .dock:
-        let beside = action.id.flatMap { $0.isEmpty ? nil : PaneID($0) }
-        let axis: SplitAxis =
-          action.direction == "horizontal" ? .topBottom : .leftRight
-        dockPane(pane, beside: beside, axis: axis, in: record.workspace) { _ in
-        }
-      case .split:
-        guard let raw = action.id, let child = PaneID(raw), panes[child] == nil,
-          !automation.starting.contains(child)
-        else { return }
-        split(
-          pane,
-          axis: action.direction == "horizontal" ? .topBottom : .leftRight,
-          launch: nil,
-          in: record.workspace,
-          newPaneID: child
-        ) { [weak self] result in
-          if case let .failure(error) = result {
-            self?
-              .onQueue { service in
-                service.automationPaneStarted(child, succeeded: false)
-                NSLog("Swiftty JavaScript split: %@", error.message)
-              }
-          }
-        }
+      case .action:
+        guard let name = action.action else { return }
+        performAutomation(name, pane: pane, in: record.workspace, action)
       default: break
       }
     case .error: NSLog("Swiftty JavaScript: %@", action.text ?? "Unknown error")
     default: publishAutomation(action)
+    }
+  }
+
+  /// `swiftty.action(name)`: the workspace action's commands, applied as a
+  /// frontend's would be. A split takes the identity the script reserved.
+  private func performAutomation(
+    _ name: WorkspaceAction,
+    pane: PaneID,
+    in workspace: WorkspaceID,
+    _ action: JavaScriptAction
+  ) {
+    guard let ws = snapshot(workspace) else { return }
+    var target = WorkspaceActionTarget(pane: pane)
+    if let bounds = action.bounds {
+      guard bounds.isValid else { return }
+      target.bounds = bounds
+    }
+    target.beside = action.id.flatMap { $0.isEmpty ? nil : PaneID($0) }
+    if action.direction == "down" { target.axis = .topBottom }
+    for command in name.commands(in: ws, target) {
+      guard case let .split(pane, axis, launch) = command else {
+        handleLeased(command, workspace: workspace, client: UUID()) { result in
+          if case let .failure(error) = result {
+            NSLog("Swiftty JavaScript %@: %@", name.rawValue, error.message)
+          }
+        }
+        continue
+      }
+      guard let raw = action.id, let child = PaneID(raw), panes[child] == nil,
+        !automation.starting.contains(child)
+      else { return }
+      split(pane, axis: axis, launch: launch, in: workspace, newPaneID: child) {
+        [weak self] result in
+        if case let .failure(error) = result {
+          self?
+            .onQueue { service in
+              service.automationPaneStarted(child, succeeded: false)
+              NSLog("Swiftty JavaScript split: %@", error.message)
+            }
+        }
+      }
     }
   }
 

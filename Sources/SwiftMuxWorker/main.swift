@@ -25,6 +25,7 @@ do {
     candidate: bootstrap.migration,
     limits: .userConfigured(),
     javaScriptDirectory: automationDirectory(),
+    preferredShell: MuxServiceConfiguration.userPreferredShell,
     // Retired after a planned replacement: the guardian keeps every process.
     // Keep answering frozen frontends while gateway relays move to the
     // candidate, then leave (the guardian's grace is longer).

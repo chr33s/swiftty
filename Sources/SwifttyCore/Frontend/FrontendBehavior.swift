@@ -1,4 +1,5 @@
 import Foundation
+import SwiftMuxProtocol
 
 // Shared frontend actions, pointer shapes, blinking, links, and gestures.
 
@@ -115,17 +116,7 @@ public enum ActionDispatch {
     for action: KeyAction,
     rows: Int,
     history: Int
-  ) -> Int? {
-    switch action {
-    case .scrollToTop: history
-    case .scrollToBottom: -history
-    case .scrollPageUp: rows
-    case .scrollPageDown: -rows
-    // Ghostty's `scroll_page_lines:n` scrolls down for positive n.
-    case let .scrollPageLines(n): n == .min ? .max : -n
-    default: nil
-    }
-  }
+  ) -> Int? { ViewportScroll(action)?.delta(rows: rows, history: history) }
 
   /// Menu and discoverability-HUD title.
   public static func title(for action: KeyAction) -> String {
@@ -147,7 +138,7 @@ public enum ActionDispatch {
     case .searchSelection: "Find Selection"
     case let .navigateSearch(next): next ? "Find Next" : "Find Previous"
     case .endSearch: "End Find"
-    case .newTab: "New Tab"
+    case let .workspace(action): action.title
     case .clearScreen: "Clear Screen"
     case .reset: "Reset Terminal"
     case .text, .textBytes, .csi, .esc: "Send Text"
@@ -347,7 +338,7 @@ extension SurfaceCapabilities {
     case .clearScreen, .reset: !presentation
     case .text, .textBytes, .csi, .esc: textInput && !presentation
     case .increaseFontSize, .decreaseFontSize, .resetFontSize, .selectAll,
-      .ignore, .newTab:
+      .ignore, .workspace:
       true
     }
   }

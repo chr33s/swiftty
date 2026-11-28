@@ -171,6 +171,8 @@ public final class RoamingSession: @unchecked Sendable {
   private var layoutRevision: UInt64 = 0
   /// The workspace's tabs and panes as `layoutControl` clients see them.
   private var remoteLayout: RemoteLayout?
+  /// The attached layout, for mapping a client's `LayoutAction`.
+  private var layoutSnapshot: WorkspaceSnapshot?
   private var activePane: PaneID?
   private var exitStatus: Int32?
   private var terminated = false
@@ -763,6 +765,7 @@ public final class RoamingSession: @unchecked Sendable {
       return
     }
     layoutRevision = ws.layoutRevision
+    layoutSnapshot = ws
     let layout = RemoteLayout(ws)
     let changed = Self.layoutChanged(from: remoteLayout, to: layout)
     remoteLayout = layout
@@ -844,19 +847,9 @@ public final class RoamingSession: @unchecked Sendable {
     guard let session = mux, session.isOpen, muxAttachment != nil else {
       return finish(.notAttached)
     }
-    let command: MuxCommand
-    switch action {
-    case let .split(axis):
-      guard let pane = activePane else { return finish(.notAttached) }
-      command = .split(pane: pane, axis: axis, launch: nil)
-    case let .focusPane(pane): command = .focusPane(pane)
-    case let .closePane(pane): command = .endPane(pane)
-    case .newTab: command = .newTab(name: nil, launch: nil)
-    case let .selectTab(tab): command = .selectTab(tab)
-    case let .renameTab(tab, name): command = .renameTab(tab, name: name)
-    case let .closeTab(tab): command = .endTab(tab)
-    case let .renameWorkspace(name):
-      command = .renameWorkspace(.id(workspace), name: name)
+    guard let snapshot = layoutSnapshot else { return finish(.notAttached) }
+    guard let command = action.command(in: snapshot) else {
+      return finish(.inputInvalid)
     }
     session.request(command) { [weak self, weak session] result in
       guard let self, let session, self.mux === session else { return }

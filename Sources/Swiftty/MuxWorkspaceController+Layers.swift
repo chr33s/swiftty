@@ -129,48 +129,6 @@ extension MuxWorkspaceController {
     return LayoutGeometry.inset(outer, by: MuxLayoutView.floatInset)
   }
 
-  /// Moves focus inside the focused layer, then to the layer below it.
-  func focus(_ direction: Direction) {
-    guard let tab = displayedTab(), tab.zoomedPane == nil else { return }
-    let area = contentRect(for: tab, in: layoutView.bounds)
-    let frames =
-      tab.placement(
-        in: area,
-        divider: MuxLayoutView.divider,
-        floatInset: MuxLayoutView.floatInset
-      )
-      .panes
-    guard
-      let next = LayoutGeometry.focusNeighbor(
-        of: tab.activePane,
-        direction: direction,
-        tab: tab,
-        frames: frames
-      )
-    else { return }
-    focus(next)
-    if let view = views[next] { window?.makeFirstResponder(view) }
-  }
-
-  /// Moves the nearest divider beside the active pane (keyboard resize).
-  func resizeActivePane(_ direction: Direction, step: Double = 0.05) {
-    guard let tab = displayedTab() else { return }
-    let axis: SplitAxis =
-      direction == .left || direction == .right ? .leftRight : .topBottom
-    let layer = tab.layer(containing: tab.activePane)
-    guard
-      let split = tab.tree(containing: tab.activePane)?
-        .enclosingSplit(of: tab.activePane, axis: axis),
-      let current = ratio(at: split.path, layer: layer?.id)
-    else { return }
-    let grow = direction == .right || direction == .down
-    setRatio(
-      current + (grow ? step : -step),
-      path: split.path,
-      layer: layer?.id
-    )
-  }
-
   /// Brings `layer` to the front unless it already is.
   func raise(_ layer: LayerID) {
     guard activeTab?.layers.last?.id != layer else { return }
@@ -216,30 +174,6 @@ extension MuxWorkspaceController {
     command(.minimizeLayer(layer: id, minimized: false))
     raise(id)
     command(.focusPane(layer.focusedPane))
-  }
-
-  /// Floats a tiled pane, or docks a floating pane back into the tile.
-  func toggleFloat(pane: PaneID) {
-    guard let tab = activeTab else { return }
-    if tab.layer(containing: pane) != nil {
-      command(.dockPane(pane: pane, beside: nil, axis: .leftRight))
-    } else {
-      command(.floatPane(pane: pane, bounds: .standard))
-    }
-  }
-
-  @objc
-  func floatActivePane(_ sender: Any?) {
-    guard let pane = activePane else { return }
-    command(.floatPane(pane: pane, bounds: .standard))
-  }
-
-  @objc
-  func dockActivePane(_ sender: Any?) {
-    guard let pane = activePane, let tab = activeTab,
-      tab.layer(containing: pane) != nil
-    else { return }
-    command(.dockPane(pane: pane, beside: nil, axis: .leftRight))
   }
 
   @objc

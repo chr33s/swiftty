@@ -344,9 +344,22 @@
           "action": {
             "type": "string",
             "minLength": 1,
+            "description": "A terminal action (copy_to_clipboard, increase_font_size:N, scroll_page_lines:N, jump_to_prompt:N, start_search, clear_screen, reset, text:…, csi:…, esc:…, ignore, unbind, …) or a workspace action: new_tab, close_tab, next_tab, previous_tab, split_right, split_down, close_pane, zoom_pane, float_pane, dock_pane, focus_left, focus_right, focus_up, focus_down, resize_left, resize_right, resize_up, resize_down.",
             "examples": [
               "clear_screen",
-              "new_tab"
+              "new_tab",
+              "split_right",
+              "split_down",
+              "close_pane",
+              "close_tab",
+              "next_tab",
+              "previous_tab",
+              "zoom_pane",
+              "float_pane",
+              "dock_pane",
+              "focus_left",
+              "resize_left",
+              "unbind"
             ]
           }
         },

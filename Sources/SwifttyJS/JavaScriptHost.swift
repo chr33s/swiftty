@@ -1,18 +1,25 @@
 import Foundation
+import SwiftMuxProtocol
 
 /// Values crossing the VM boundary never retain JavaScriptCore objects.
 public struct JavaScriptAction: Codable, Sendable, Equatable {
   public enum Kind: String, Codable, Sendable {
-    case write, close, split, float, dock, badge, tabIcon, paneIcon,
-      notification, status, keybinding, error
+    case write, action, badge, tabIcon, paneIcon, notification, status,
+      keybinding, error
   }
   public var kind: Kind
   public var pane: String?
+  /// A split's new pane, or `dock_pane`'s neighbour.
   public var id: String?
   public var text: String?
   public var title: String?
+  /// `dock_pane`'s split: `right` or `down`.
   public var direction: String?
   public var status: JavaScriptStatusItem?
+  /// `swiftty.action(name)`: the workspace action `pane` performs.
+  public var action: WorkspaceAction?
+  /// `float_pane`'s rectangle; nil uses the standard one.
+  public var bounds: LayerRect?
 }
 
 public struct JavaScriptStatusItem: Codable, Sendable, Equatable {

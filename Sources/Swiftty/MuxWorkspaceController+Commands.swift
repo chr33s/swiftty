@@ -6,23 +6,80 @@ import SwiftMuxProtocol
 /// another workspace; a text field or field editor that handles a
 /// selector itself keeps it.
 extension MuxWorkspaceController {
+  /// Every workspace action's menu item: the action is its represented
+  /// object (`WorkspaceAction.rawValue`).
   @objc
-  func newTerminalTab(_ sender: Any?) { newTab() }
+  func performWorkspaceAction(_ sender: NSMenuItem) {
+    guard let name = sender.representedObject as? String,
+      let action = WorkspaceAction(rawValue: name)
+    else { return }
+    perform(action)
+  }
 
-  @objc
-  func splitRight(_ sender: Any?) { split(.leftRight) }
+  /// `action`'s commands for `pane` (or the active pane) or `tab`, with the
+  /// frames and ratios this window shows.
+  func commands(
+    _ action: WorkspaceAction,
+    pane: PaneID? = nil,
+    tab: TabID? = nil
+  ) -> [MuxCommand] {
+    guard holdsLease, var ws = workspace else { return [] }
+    if action == .floatPane || action == .dockPane,
+      !features.contains(.floatingLayers)
+    {
+      return []
+    }
+    var target = WorkspaceActionTarget(pane: pane, tab: tab)
+    // Focus and resize follow the active tab as drawn (a divider drag
+    // shown before the service commits it).
+    if action.direction != nil, let shown = displayedTab(),
+      tab == nil || tab == shown.id, pane.map(shown.contains) ?? true,
+      let index = ws.tabs.firstIndex(where: { $0.id == shown.id })
+    {
+      ws.tabs[index] = shown
+      target.frames =
+        shown.placement(
+          in: contentRect(for: shown, in: layoutView.bounds),
+          divider: MuxLayoutView.divider,
+          floatInset: MuxLayoutView.floatInset
+        )
+        .panes
+    }
+    return action.commands(in: ws, target)
+  }
 
-  @objc
-  func splitDown(_ sender: Any?) { split(.topBottom) }
-
-  @objc
-  func toggleZoomPane(_ sender: Any?) { toggleZoom() }
-
-  @objc
-  func endActivePane(_ sender: Any?) { endPane() }
-
-  @objc
-  func endActiveTab(_ sender: Any?) { closeTab() }
+  /// Performs `action`: the one route for menu items, pane header buttons,
+  /// the toolbar, the tab strip and key bindings. Ending a pane or tab
+  /// asks first while a process runs. Returns whether it applied.
+  @discardableResult
+  func perform(
+    _ action: WorkspaceAction,
+    pane: PaneID? = nil,
+    tab: TabID? = nil
+  ) -> Bool {
+    let commands = commands(action, pane: pane, tab: tab)
+    guard !commands.isEmpty else { return false }
+    if action.isDestructive {
+      for command in commands { confirmEnd(command) }
+      return true
+    }
+    for command in commands {
+      switch command {
+      // A keyboard resize moves the divider as a drag does: clamped to
+      // the minimum pane size and coalesced.
+      case let .setSplitRatio(_, path, ratio): setRatio(ratio, path: path)
+      case let .setLayerRatio(layer, path, ratio):
+        setRatio(ratio, path: path, layer: layer)
+      case let .focusPane(next):
+        focus(next)
+        if action.isFocus, let view = views[next] {
+          window?.makeFirstResponder(view)
+        }
+      default: self.command(command)
+      }
+    }
+    return true
+  }
 
   @objc
   func endCurrentWorkspace(_ sender: Any?) { endWorkspace() }
@@ -68,29 +125,6 @@ extension MuxWorkspaceController {
   }
 
   @objc
-  func selectNextTab(_ sender: Any?) { cycleTab(1) }
-
-  @objc
-  func selectPreviousTab(_ sender: Any?) { cycleTab(-1) }
-
-  /// Focus and resize items carry their direction in the tag.
-  @objc
-  func focusPaneInDirection(_ sender: NSMenuItem) {
-    Self.direction(sender.tag).map { focus($0) }
-  }
-
-  @objc
-  func resizePaneInDirection(_ sender: NSMenuItem) {
-    Self.direction(sender.tag).map { resizeActivePane($0) }
-  }
-
-  static let directions: [Direction] = [.left, .right, .up, .down]
-
-  static func direction(_ tag: Int) -> Direction? {
-    directions.indices.contains(tag) ? directions[tag] : nil
-  }
-
-  @objc
   func increaseFontSize(_ sender: Any?) { adjustFontSize(by: 1) }
 
   @objc
@@ -109,23 +143,18 @@ extension MuxWorkspaceController {
       return !isClosed
     default: break
     }
-    guard holdsLease, let ws = workspace, let tab = activeTab else {
-      return false
+    if item.action == #selector(performWorkspaceAction(_:)) {
+      guard let name = item.representedObject as? String,
+        let action = WorkspaceAction(rawValue: name)
+      else { return false }
+      return !commands(action).isEmpty
     }
+    guard holdsLease, let tab = activeTab else { return false }
     switch item.action {
     case #selector(showPreviousOutput(_:)),
       #selector(discardPreviousOutput(_:)):
       return offersPreviousOutput && gateway != nil
-    case #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)):
-      return ws.tabs.count > 1
-    case #selector(focusPaneInDirection(_:)):
-      return tab.zoomedPane == nil && tab.visiblePanes.count > 1
-    case #selector(resizePaneInDirection(_:)):
-      return (tab.tree(containing: tab.activePane)?.panes.count ?? 0) > 1
-    case #selector(floatActivePane(_:)):
-      return features.contains(.floatingLayers)
-        && tab.layer(containing: tab.activePane) == nil
-    case #selector(dockActivePane(_:)), #selector(closeActiveLayer(_:)):
+    case #selector(closeActiveLayer(_:)):
       return features.contains(.floatingLayers)
         && tab.layer(containing: tab.activePane) != nil
     case #selector(minimizeActiveLayer(_:)):
@@ -133,9 +162,6 @@ extension MuxWorkspaceController {
         let layer = tab.layer(containing: tab.activePane)
       else { return false }
       return tab.canMinimize(layer)
-    case #selector(splitRight(_:)), #selector(splitDown(_:)),
-      #selector(toggleZoomPane(_:)), #selector(endActivePane(_:)):
-      return ws.pane(tab.activePane) != nil
     default: return true
     }
   }

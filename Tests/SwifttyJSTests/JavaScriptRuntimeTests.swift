@@ -1,4 +1,5 @@
 import Foundation
+import SwiftMuxProtocol
 import Testing
 import Synchronization
 @testable import SwifttyJS
@@ -88,6 +89,42 @@ private final class ActionRecorder: Sendable {
       let result = $0;
       $0.removeAll();
       return result
+    }
+  }
+}
+
+extension JavaScriptRuntimeTests {
+  /// `swiftty.action` takes exactly the workspace action names key
+  /// bindings use, with float bounds and dock options.
+  @Test
+  func workspaceActionsUseTheirBindingNames() throws {
+    let actions = ActionRecorder()
+    let runtime = JavaScriptRuntime(onAction: { actions.append($0) })
+    runtime.setActivePane("pane")
+    try runtime.evaluate(
+      """
+      swiftty.action('new_tab');
+      swiftty.action('float_pane', {bounds: {x: 0, y: 0, w: 0.5, h: 0.5}});
+      swiftty.currentPane.action('dock_pane', {beside: 'other', direction: 'down'});
+      swiftty.action('split_right').write('x');
+      """
+    )
+    let recorded = actions.take()
+    #expect(
+      recorded.map(\.action) == [
+        .newTab, .floatPane, .dockPane, .splitRight, nil,
+      ]
+    )
+    #expect(recorded[1].bounds == LayerRect(x: 0, y: 0, w: 0.5, h: 0.5))
+    #expect(recorded[2].id == "other")
+    #expect(recorded[2].direction == "down")
+    #expect(recorded[4].pane == recorded[3].id)
+    for name in WorkspaceAction.allCases.map(\.rawValue) {
+      try runtime.evaluate("swiftty.action('\(name)')")
+    }
+    #expect(actions.take().map(\.action) == WorkspaceAction.allCases)
+    #expect(throws: (any Error).self) {
+      try runtime.evaluate("swiftty.action('split')")
     }
   }
 }
@@ -243,20 +280,21 @@ extension JavaScriptRuntimeTests {
     try runtime.evaluate(
       """
       const original = swiftty.currentPane;
-      const child = original.split('horizontal');
+      const child = original.action('split_down');
       child.write('top\\n');
-      original.close();
+      original.action('close_pane');
       """
     )
     let recorded = actions.take()
     #expect(recorded.count == 3)
     let split = try #require(recorded.first)
-    #expect(split.kind == .split)
+    #expect(split.kind == .action)
+    #expect(split.action == .splitDown)
     #expect(split.pane == "original")
-    #expect(split.direction == "horizontal")
     #expect(recorded[1].pane == split.id)
     #expect(recorded[1].text == "top\n")
     #expect(recorded[2].pane == "original")
+    #expect(recorded[2].action == .closePane)
     runtime.setActivePane("other")
     try runtime.evaluate(
       "original.write('old'); swiftty.currentPane.write('new')"
@@ -307,8 +345,8 @@ extension JavaScriptRuntimeTests {
     #expect(actions.take().map(\.kind) == [.status, .keybinding])
     runtime.commandFinished(command: "false", exitCode: 1)
     #expect(actions.take().map(\.kind) == [.badge, .notification])
-    #expect(runtime.handleKey("cmd+shift+d"))
-    #expect(actions.take().map(\.kind) == [.split, .write])
+    #expect(runtime.handleKey("cmd+shift+e"))
+    #expect(actions.take().map(\.kind) == [.action, .write])
     #expect(
       runtime.filter(Data("ghp_abcdef".utf8), stream: .stdout)
         == Data("[REDACTED_GH_TOKEN]".utf8)
