@@ -118,17 +118,57 @@ final class AppInbox {
     }
   }
 
-  /// The inbox view for a window's popover. Showing it reads every host
-  /// again (never prompting for a password).
-  func makeView() -> NSViewController {
+  /// Puts the one inbox view in a window's popover. One hosting
+  /// controller serves every window (a popover that held it elsewhere is
+  /// closed first). Showing it rereads this Mac (a local gateway read,
+  /// which also covers workspaces without a window) and, only when their
+  /// last read is older than `remoteStaleAfter`, the remote hosts, never
+  /// prompting for a password. Refresh and pull-to-refresh reread every
+  /// host.
+  func present(in popover: NSPopover, now: Date = .now) {
     _ = roamingModel()
-    inbox.refresh(interactive: false)
+    refreshForDisplay(now: now)
+    let view = inboxView
+    for window in windows {
+      guard let other = window.value?.inboxPopover, other !== popover,
+        other.contentViewController === view
+      else { continue }
+      other.close()
+      other.contentViewController = nil
+    }
+    if popover.contentViewController !== view {
+      popover.contentViewController = view
+    }
+  }
+
+  /// Remote hosts are reread on display at most this often.
+  static let remoteStaleAfter: TimeInterval = 60
+  /// When showing the inbox last reread the remote hosts.
+  private(set) var remoteReadAt: Date?
+  private var hostingController: NSViewController?
+
+  /// The shared hosting controller, built on first use.
+  var inboxView: NSViewController {
+    if let hostingController { return hostingController }
     let controller = NSHostingController(
       rootView: NavigationStack { AttentionInboxView(inbox: inbox) }
         .frame(width: 380, height: 420)
     )
     controller.sizingOptions = [.preferredContentSize]
+    hostingController = controller
     return controller
+  }
+
+  private func refreshForDisplay(now: Date) {
+    let remoteStale =
+      remoteReadAt.map { now.timeIntervalSince($0) >= Self.remoteStaleAfter }
+      ?? true
+    guard remoteStale else {
+      inbox.refreshLocal()
+      return
+    }
+    remoteReadAt = now
+    inbox.refresh(interactive: false)
   }
 
   var counts: InboxCounts {

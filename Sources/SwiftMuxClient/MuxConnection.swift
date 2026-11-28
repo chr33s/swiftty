@@ -78,7 +78,11 @@ public actor MuxConnection {
   package func delayInputAcknowledgmentDeliveryForTesting() {
     inputAcknowledgmentTimer?.schedule(deadline: .distantFuture)
   }
+  /// The handshake's welcome. It is kept after the connection closes, so
+  /// a cached client checks `isOpen` before trusting it.
   public private(set) var welcome: Welcome?
+  /// False once the connection failed or was closed.
+  public var isOpen: Bool { !isClosed }
   public private(set) var attachment: AttachmentID?
   /// Installed owned frames. A stale revision never replaces a newer one.
   public private(set) var installation = FrameInstallation()

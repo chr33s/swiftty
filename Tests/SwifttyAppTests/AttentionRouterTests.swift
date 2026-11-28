@@ -241,8 +241,9 @@ struct AttentionRouterTests {
     #expect(preview.item.occurrence == second.occurrence)
   }
 
-  /// Links naming this Mac stay with the (declining) local route; every
-  /// other link, parsed or not, goes to the Remote Hosts window.
+  /// Links naming this Mac stay with the local route; well-formed links
+  /// naming another host go to the Remote Hosts window; anything else is
+  /// rejected locally, contacting nothing.
   @Test
   func externalLinksRouteByTheHostTheyName() {
     let thisMac = UUID()
@@ -272,8 +273,9 @@ struct AttentionRouterTests {
     #expect(target(link(thisMac)) == .thisMac)
     #expect(target(link(UUID())) == .remote)
     let bogus = URL(string: "swiftty://attention/open?ref=bogus")!
-    #expect(target(bogus) == .remote)
-    #expect(target(URL(string: "https://example.com/a/x")!) == .remote)
+    #expect(target(bogus) == .rejected)
+    #expect(target(URL(string: "https://example.com/a/x")!) == .rejected)
+    #expect(target(URL(string: "swiftty://elsewhere")!) == .rejected)
   }
 
   private func until(_ predicate: @MainActor () async -> Bool) async -> Bool {

@@ -470,8 +470,10 @@ remote host, keyed by `(host, service epoch, occurrence)`.
 - **Remote hosts** join once the saved-hosts model exists: it is created on
   first use (the Remote Hosts window, or showing the inbox), so a launch
   that never looks at the inbox touches neither the Keychain nor CloudKit.
-  Showing the inbox reads every host again without prompting for a
-  password.
+  Showing the inbox rereads this Mac, and the remote hosts when their
+  last read from showing it is over 60 s old, never prompting for a
+  password; Refresh and pull-to-refresh reread every host. Every window's
+  popover shows the same hosting view, built once.
 - **Where it is shown.** Every workspace window's toolbar (or sidebar)
   inbox button shows the shared needs-you badge and opens the shared view
   in a popover. The Remote Hosts window's toolbar shows the same view and
@@ -480,8 +482,11 @@ remote host, keyed by `(host, service epoch, occurrence)`.
   worker; an `inbox` update only prompts a coalesced (100 ms) reread of
   this Mac's inbox. Workspaces without a window are reread whenever the
   inbox is shown. Remote hosts have no push delivery.
-- **Rows** show untrusted text as plain text, never markup or links. The
-  context menu offers Snooze, Unsnooze and Mark Reviewed (failures and
+- **Rows** show untrusted text as plain text, never markup or links.
+  Showing an item marks it seen (never resolving it): each occurrence
+  once, batched per host over one connection that never prompts, the row
+  updated in place without a reread. A failure is not shown; a later
+  display tries again. The context menu offers Snooze, Unsnooze and Mark Reviewed (failures and
   results only), sent to the entry's own host. A host whose read fails
   shows its own reason (an older gateway: "Update required…"); the others
   still list.
@@ -567,16 +572,32 @@ lease, across every workspace's worker:
 
 | Request | Reply |
 |---|---|
-| `inbox(InboxQuery)` | `inbox(InboxPage)`: one page merged across workers, newest first, no next cursor |
+| `inbox(InboxQuery)` | `inbox(InboxPage)`: one page merged across workers, newest first, with a next cursor for the rest |
 | `locate(ref)` | `location(AttentionLocation)`; `missing` when no worker holds the reference's epoch |
 | `markSeen(ref)`, `snooze(ref, until:)`, `markReviewed(ref)` | `acknowledged`; `notFound` when no worker holds the epoch |
 
 - **Routing.** Each worker has its own service epoch (kept across a live
   migration). The gateway sends a reference only to the worker whose epoch
   it names, over that worker's lease-free control client
-  (`GatewayWorkerControls`: local transport, observer role, dropped when
-  the worker is replaced or its workspace ends). The roaming host uses the
-  same clients.
+  (`GatewayWorkerControls`: local transport, observer role). A client is
+  pinned to the worker authority it was opened for and reused only while
+  that is still the workspace's current authority and its connection is
+  open; an open that began before its workspace was dropped never
+  installs. Clients of workers no longer available are closed at each
+  directory refresh. The roaming host uses the same clients.
+- **Merged paging.** Each worker pages its own inbox with its own cursor.
+  A merged page takes the newest head (`createdAt`) across workers, so
+  each worker's order is kept; what a worker's page had left over stays
+  in a gateway-held position named by the opaque next cursor. A cursor is
+  not consumed by use, so re-reading it with a smaller limit (the
+  roaming host's envelope bound) gives the same continuation. Positions
+  are bounded (64) and expire after 5 minutes; an unknown cursor, or one
+  of another section, is `invalidRequest`. A worker replaced mid-listing
+  contributes nothing more. Counts add up across workers (each worker's
+  sources are its own). `revision` is the gateway's own counter: it
+  advances whenever the (worker authority, worker inbox revision) vector
+  read for a first page changes, and every page of one listing carries
+  its first page's revision and counts.
 - **Epoch check.** `AttentionService.serviceEpoch(for:)` is the instance
   that would answer a reference. A one-instance service answers
   `serviceEpoch()`; `GatewayAttentionService` answers the reference's own
@@ -717,10 +738,14 @@ every piece is generated from configuration and can be checked locally.
     locator names that host ID resolves through the durable gateway
     (§3.7) in `AttentionLinkRouter`; local inbox entries open the same way
     (§3.5).
-  - Every other link opens **Window › Remote Hosts** (⌘⇧R), the native
-    app's roaming client (`RemoteHostsWindow.swift`), and resolves through
-    its saved remote hosts (or asks for one) with the same shared
-    navigator and sheet as the roaming clients below.
+  - A well-formed link naming another host opens **Window › Remote
+    Hosts** (⌘⇧R), the native app's roaming client
+    (`RemoteHostsWindow.swift`), and resolves through its saved remote
+    hosts (or asks for one) with the same shared navigator and sheet as
+    the roaming clients below.
+  - A link that does not parse as a valid attention link is rejected by
+    `AttentionLinkRouter`'s alert without contacting anything or creating
+    the saved-hosts model.
 - **Roaming clients (iOS/iPadOS, visionOS, tvOS):**
   - The `swiftty` scheme comes from `Apps/Config/AttentionLinks.plist`.
   - `.onOpenURL`, web-activity and Handoff-activity routing live in
@@ -792,6 +817,16 @@ These suites all pass with `mise exec -- swift test`:
   - `RoamingInboxTests.localAndRemoteEntriesShareOneInbox`: this Mac's
     entries (several epochs) beside a remote host's, one count, actions
     sent to the entry's host, a local failure kept to this Mac;
+  - `RoamingInboxTests.shownEntriesAreMarkedSeenOnce`: showing local and
+    remote entries marks each seen once, on its own host, without a
+    reread;
+  - `GatewayWorkerControlsTests`: merged pages list every worker's items
+    once, newest first; a re-read cursor gives the same continuation; the
+    revision follows worker revisions; a replaced worker leaves a listing;
+    cached clients follow the current worker, a closed one is reopened,
+    and an open racing a drop is discarded;
+  - `AppInboxTests` (SwifttyAppTests): every popover shares one view, and
+    remote hosts are reread on display only when stale;
   - `GatewayControlTests`: a real worker's request is listed, located
     (workspace, pane, lease held elsewhere) and marked seen through native
     control; another epoch is missing;
