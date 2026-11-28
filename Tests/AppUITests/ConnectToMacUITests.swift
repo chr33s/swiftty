@@ -275,10 +275,9 @@ final class ConnectToMacUITests: XCTestCase {
   /// sheet leaves that submenu visible, so host-list assertions must navigate
   /// back to Settings and then Hosts.
   private func returnToHosts() {
-    let backToSettings = app.navigationBars["Connect to Mac"].buttons["Settings"]
-    if backToSettings.waitForExistence(timeout: 5) {
-      press(backToSettings)
-    }
+    let backToSettings = app.navigationBars["Connect to Mac"]
+      .buttons["Settings"]
+    if backToSettings.waitForExistence(timeout: 5) { press(backToSettings) }
     let back = app.navigationBars["Settings"].buttons["Hosts"]
     XCTAssertTrue(back.waitForExistence(timeout: 10))
     press(back)

@@ -322,16 +322,12 @@ struct MuxUpdateBundleTests {
   }
 
   @Test(arguments: [
-    ("dev.swiftty.app\" or anchor apple", "ABCDE12345"),
-    ("", "ABCDE12345"),
-    ("dev.swiftty.app", "abcde12345"),
-    ("dev.swiftty.app", "ABCDE1234"),
+    ("dev.swiftty.app\" or anchor apple", "ABCDE12345"), ("", "ABCDE12345"),
+    ("dev.swiftty.app", "abcde12345"), ("dev.swiftty.app", "ABCDE1234"),
     ("dev.swiftty.app", "ABCDE12345\" or true"),
   ])
-  func signatureRequirementRejectsUnsafeValues(
-    identifier: String,
-    team: String
-  ) {
+  func signatureRequirementRejectsUnsafeValues(identifier: String, team: String)
+  {
     #expect(throws: MuxUpdateBundle.Invalid.self) {
       try MuxUpdateBundle.requirement(identifier: identifier, team: team)
     }

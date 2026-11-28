@@ -5,6 +5,10 @@
 tmux = "3.7c" # integration tests; latest available tmux-builds release
 zig = "0.17.1" # builds upstream ghostty-bench for comparison
 "github:sharkdp/hyperfine" = "2.0.0" # upstream now publishes native arm64 binaries
+# Scripts/format-swift.sh requires exactly this version, locally and on CI,
+# so formatting never depends on the Xcode or PATH install. Built from
+# source (no release binaries upstream).
+"spm:swiftlang/swift-format" = "604.0.0"
 
 [env]
 # swift.org toolchains need the macOS SDK from Xcode / CLT to link.

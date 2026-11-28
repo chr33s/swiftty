@@ -49,6 +49,12 @@ jobs:
       - name: Check native shell process and PTY behavior
         if: matrix.configuration == 'release'
         run: python3 Scripts/test-swsh.py "$(swift build -c release --show-bin-path)/swsh"
+      - name: Install pinned swift-format
+        if: matrix.configuration == 'debug'
+        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          # Only the formatter; cached by mise.toml, since it builds from source.
+          install_args: spm:swiftlang/swift-format
       - name: Check formatting and documentation
         if: matrix.configuration == 'debug'
         run: Scripts/format-swift.sh check

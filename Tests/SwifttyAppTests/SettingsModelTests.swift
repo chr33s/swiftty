@@ -105,10 +105,14 @@ struct SettingsModelTests {
 
     // Reopen when a collapsed frame was previously autosaved
     UserDefaults.standard.set("100 100 78 28 0 0 1440 900 ", forKey: key)
-    let restoredController = SettingsWindowController(model: model, editFile: {})
+    let restoredController = SettingsWindowController(
+      model: model,
+      editFile: {}
+    )
     let restoredWindow = try #require(restoredController.window)
     restoredWindow.layoutIfNeeded()
-    let restoredSize = restoredWindow.contentRect(forFrameRect: restoredWindow.frame).size
+    let restoredSize =
+      restoredWindow.contentRect(forFrameRect: restoredWindow.frame).size
     #expect(restoredSize.width >= 480)
     #expect(restoredSize.height >= 560)
   }

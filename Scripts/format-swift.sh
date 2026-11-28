@@ -11,9 +11,21 @@ case "${1:-format}" in
   *) echo 'usage: format-swift.sh [format|check]' >&2; exit 2 ;;
 esac
 
-# Xcode includes swift-format even when its toolchain bin directory is not
-# on PATH (as on a fresh CI runner).
-formatter=$(command -v swift-format || xcrun --find swift-format)
+# The swift-format pinned in mise.toml, locally and on CI: other installs
+# (Xcode's, Homebrew's, another mise toolchain) can format differently.
+pinned=$(sed -n 's|^"spm:swiftlang/swift-format" = "\([^"]*\)".*|\1|p' mise.toml 2>/dev/null) ||
+  pinned=
+if [ -z "$pinned" ]; then
+  echo 'format-swift.sh: mise.toml does not pin swift-format' >&2
+  exit 2
+fi
+formatter=$(mise which swift-format 2>/dev/null) || formatter=
+version=$([ -n "$formatter" ] && "$formatter" --version 2>/dev/null) || version=
+if [ "$version" != "$pinned" ]; then
+  echo "format-swift.sh: swift-format $pinned is required (found ${version:-none});" \
+    'run `mise install`' >&2
+  exit 2
+fi
 
 file_list=$(mktemp "${TMPDIR:-/tmp}/swiftty-format.XXXXXX")
 trap 'rm -f "$file_list"' EXIT

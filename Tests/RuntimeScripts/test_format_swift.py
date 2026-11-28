@@ -19,8 +19,13 @@ args = sys.argv[1:]
 with open(os.environ['FORMAT_CALLS'], 'a') as stream:
     stream.write(json.dumps([name, args]) + '\n')
 fault = os.environ.get('FORMAT_FAULT', '')
-if name == 'xcrun':
-    print(os.environ['FORMAT_XCODE_FORMATTER'])
+if name == 'mise':
+    if args != ['which', 'swift-format'] or fault == 'mise-missing-tool':
+        sys.exit(1)
+    print(Path(sys.argv[0]).parent / 'swift-format')
+    sys.exit(0)
+if name == 'swift-format' and args == ['--version']:
+    print(os.environ.get('FORMAT_VERSION', '604.0.0'))
     sys.exit(0)
 if name == 'rg':
     if fault == 'partial-discovery':
@@ -60,9 +65,11 @@ class FormatSwiftTests(unittest.TestCase):
         self.package = self.root / "Package.swift"
         self.package.write_text("owned package\n")
         (self.root / ".swift-format").write_text("{}\n")
+        self.mise = self.root / "mise.toml"
+        self.mise.write_text('[tools]\n"spm:swiftlang/swift-format" = "604.0.0" # pinned\n')
         self.first = self.root / "Sources/first.swift"
         self.first.write_text("owned source\n")
-        for name in ["rg", "swift-format"]:
+        for name in ["rg", "swift-format", "mise"]:
             executable = self.root / "bin" / name
             executable.write_text(TOOL.replace("/PYTHON", sys.executable))
             executable.chmod(0o700)
@@ -70,12 +77,13 @@ class FormatSwiftTests(unittest.TestCase):
         self.real_rg = shutil.which("rg")
         self.assertIsNotNone(self.real_rg, "rg is required by the wrapper")
 
-    def run_script(self, *arguments, fault="", cwd=None):
+    def run_script(self, *arguments, fault="", cwd=None, version="604.0.0"):
         return subprocess.run(
             ["/bin/sh", str(self.script), *arguments], cwd=cwd or self.root,
             env={**os.environ, "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"],
                  "TMPDIR": str(self.root / "temporary"), "FORMAT_CALLS": str(self.calls),
-                 "FORMAT_FAULT": fault, "FORMAT_REAL_RG": self.real_rg},
+                 "FORMAT_FAULT": fault, "FORMAT_REAL_RG": self.real_rg,
+                 "FORMAT_VERSION": version},
             capture_output=True, text=True, timeout=10,
         )
 
@@ -85,7 +93,8 @@ class FormatSwiftTests(unittest.TestCase):
         return [json.loads(line) for line in self.calls.read_text().splitlines()]
 
     def format_commands(self):
-        return [args for name, args in self.commands() if name == "swift-format"]
+        return [args for name, args in self.commands()
+                if name == "swift-format" and args != ["--version"]]
 
     def assert_cleaned(self):
         self.assertEqual(list((self.root / "temporary").iterdir()), [])
@@ -162,25 +171,44 @@ class FormatSwiftTests(unittest.TestCase):
             ["lint", "--strict", "--configuration", ".swift-format", "Package.swift"]])
         self.assert_cleaned()
 
-    def test_xcode_formatter_is_used_when_it_is_missing_from_path(self):
-        formatter = self.root / "Xcode toolchain" / "swift-format"
-        formatter.parent.mkdir()
-        (self.root / "bin/swift-format").rename(formatter)
-        xcrun = self.root / "bin/xcrun"
-        xcrun.write_text(TOOL.replace("/PYTHON", sys.executable))
-        xcrun.chmod(0o700)
-        result = subprocess.run(
-            ["/bin/sh", str(self.script), "check"], cwd=self.root,
-            env={**os.environ, "PATH": str(self.root / "bin") + ":/usr/bin:/bin",
-                 "TMPDIR": str(self.root / "temporary"), "FORMAT_CALLS": str(self.calls),
-                 "FORMAT_REAL_RG": self.real_rg, "FORMAT_XCODE_FORMATTER": str(formatter)},
-            capture_output=True, text=True, timeout=10,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.commands()[0], ["xcrun", ["--find", "swift-format"]])
-        self.assertEqual(len(self.format_commands()), 2)
-        self.assertEqual(self.format_commands()[1][4:], ["Package.swift"])
+    def assert_refused_before_discovery(self, result, message):
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(message, result.stderr)
+        self.assertEqual([name for name, _ in self.commands() if name == "rg"], [])
+        self.assertEqual(self.format_commands(), [])
+        self.assertEqual(self.first.read_text(), "owned source\n")
         self.assert_cleaned()
+
+    def test_only_the_mise_pinned_formatter_is_used(self):
+        result = self.run_script("check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands()[:2], [
+            ["mise", ["which", "swift-format"]], ["swift-format", ["--version"]]])
+
+    def test_a_different_formatter_version_is_refused(self):
+        for action in ["format", "check"]:
+            with self.subTest(action=action):
+                self.calls.unlink(missing_ok=True)
+                result = self.run_script(action, version="6.4.4")
+                self.assert_refused_before_discovery(
+                    result, "swift-format 604.0.0 is required (found 6.4.4)")
+
+    def test_a_missing_pinned_install_is_refused(self):
+        result = self.run_script("check", fault="mise-missing-tool")
+        self.assert_refused_before_discovery(
+            result, "swift-format 604.0.0 is required (found none)")
+
+    def test_a_missing_or_unpinned_mise_toml_is_refused(self):
+        for contents in [None, "[tools]\n"]:
+            with self.subTest(contents=contents):
+                self.calls.unlink(missing_ok=True)
+                if contents is None:
+                    self.mise.unlink()
+                else:
+                    self.mise.write_text(contents)
+                result = self.run_script("check")
+                self.assert_refused_before_discovery(
+                    result, "mise.toml does not pin swift-format")
 
     def test_native_discovery_with_a_missing_root_never_formats_its_partial_results(self):
         (self.root / "Tests").rmdir()
@@ -231,7 +259,8 @@ class FormatSwiftTests(unittest.TestCase):
         (self.root / "temporary").rmdir()
         result = self.run_script("format")
         self.assertNotEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.commands(), [])
+        self.assertEqual([name for name, _ in self.commands() if name == "rg"], [])
+        self.assertEqual(self.format_commands(), [])
         self.assertEqual(self.first.read_text(), "owned source\n")
         self.assertEqual(self.package.read_text(), "owned package\n")
 
