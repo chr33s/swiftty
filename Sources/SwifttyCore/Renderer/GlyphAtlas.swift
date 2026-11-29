@@ -28,6 +28,14 @@ final class GlyphAtlas {
   /// Conservative cache cost: dictionary overhead plus variable key storage.
   private(set) var cachedMetadataCost = 0
   private var entries: [UInt64: Entry] = [:]
+  /// `entries` for ASCII in the four font styles, indexed directly: the
+  /// hashed lookup was a fifth of a full redraw's CPU time.
+  private static let asciiSlots = 128 * 4
+  private let asciiEntries: UnsafeMutablePointer<Entry?> = {
+    let p = UnsafeMutablePointer<Entry?>.allocate(capacity: asciiSlots)
+    p.initialize(repeating: nil, count: asciiSlots)
+    return p
+  }()
   private var clusters = GlyphClusterCache()
   private var glyphs: [GlyphKey: Entry] = [:]
   private var shapedCells: [[PositionedGlyphKey]: Entry] = [:]
@@ -91,11 +99,17 @@ final class GlyphAtlas {
     self.texture = texture
   }
 
+  deinit {
+    asciiEntries.deinitialize(count: Self.asciiSlots)
+    asciiEntries.deallocate()
+  }
+
   func reset() {
     needsReset = false
     needsMetadataReset = false
     cachedMetadataCost = 0
     entries.removeAll(keepingCapacity: true)
+    asciiEntries.update(repeating: nil, count: Self.asciiSlots)
     clusters.removeAll(keepingCapacity: true)
     glyphs.removeAll(keepingCapacity: true)
     shapedCells.removeAll(keepingCapacity: true)
@@ -193,6 +207,10 @@ final class GlyphAtlas {
     font: ResolvedFont,
     manager: CoreTextFontManager
   ) -> Entry {
+    let slot =
+      scalar.value < 0x80 && style.rawValue < 4
+      ? Int(style.rawValue) << 7 | Int(scalar.value) : nil
+    if let slot, let entry = asciiEntries[slot] { return entry }
     let key = UInt64(scalar.value) | UInt64(style.rawValue) << 32
     if let entry = entries[key] { return entry }
     var entry = Entry.empty
@@ -221,7 +239,10 @@ final class GlyphAtlas {
         CTFontDrawGlyphs(lookup.font, &glyph, &position, 1, context)
       }
     }
-    if reserveMetadata() { entries[key] = entry }
+    if reserveMetadata() {
+      entries[key] = entry
+      if let slot { asciiEntries[slot] = entry }
+    }
     return entry
   }
 

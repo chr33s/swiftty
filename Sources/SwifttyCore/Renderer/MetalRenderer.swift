@@ -150,7 +150,14 @@ public final class MetalRenderer {
   let inFlight = DispatchSemaphore(value: 1)
   /// Rows whose cells include SGR 5 text, as last built.
   private var blinkingRows: [Bool] = []
+  /// The frame palette's 256 indexed colours. Subscripting the palette's
+  /// InlineArray per cell copied all of it to the stack each time.
+  private let paletteColors = UnsafeMutablePointer<UInt32>
+    .allocate(capacity: 256)
   private var postProcess: PostProcess?
+
+  deinit { paletteColors.deallocate() }
+
   private let startTime = CACurrentMediaTime()
 
   /// Whether the last frame had blinking text, so the host knows to keep
@@ -650,6 +657,13 @@ public final class MetalRenderer {
       return
     }
 
+    withUnsafeBytes(of: palette.colors) {
+      UnsafeMutableRawPointer(paletteColors)
+        .copyMemory(
+          from: $0.baseAddress!,
+          byteCount: 256 * MemoryLayout<UInt32>.stride
+        )
+    }
     let base = instances!.contents()
       .bindMemory(to: CellInstance.self, capacity: columns * rows)
     let previous = lastCursor
@@ -729,10 +743,26 @@ public final class MetalRenderer {
     }
   }
 
+  /// `Palette.resolve` over the frame's copied indexed colours.
+  private struct ColorTable {
+    let colors: UnsafePointer<UInt32>
+    let foreground: UInt32
+    let background: UInt32
+
+    @inline(__always)
+    func resolve(_ color: TerminalColor, isForeground: Bool) -> UInt32 {
+      switch color.rawValue >> 24 {
+      case 1: colors[Int(color.rawValue & 0xFF)]
+      case 2: color.rawValue & 0xFFFFFF
+      default: isForeground ? foreground : background
+      }
+    }
+  }
+
   private static func underlineColor(
     _ attributes: CellAttributes,
     snapshot: borrowing RenderSnapshot,
-    palette: Palette
+    palette: ColorTable
   ) -> UInt32 {
     var underline: UInt32 = 0
     if attributes.underlineColor != 0,
@@ -756,6 +786,11 @@ public final class MetalRenderer {
     into out: UnsafeMutablePointer<CellInstance>,
   ) {
     let cells = snapshot.cells(row: y)
+    let colors = ColorTable(
+      colors: paletteColors,
+      foreground: palette.foreground,
+      background: palette.background
+    )
     let backgroundAlpha = Self.backgroundAlpha(options.backgroundOpacity)
     let selection = snapshot.selection
     let matches = snapshot.searchMatches
@@ -799,8 +834,8 @@ public final class MetalRenderer {
         cell = TerminalState.narrowed(originalCell)
       }
       let attrs = cell.attributes
-      var fg = palette.resolve(attrs.foreground, isForeground: true)
-      var bg = palette.resolve(attrs.background, isForeground: false)
+      var fg = colors.resolve(attrs.foreground, isForeground: true)
+      var bg = colors.resolve(attrs.background, isForeground: false)
       // Default backgrounds take the window opacity; explicit ones stay solid.
       var bgAlpha = attrs.background == .default ? backgroundAlpha : 0xFF
       if attrs.flags.contains(.inverse) {
@@ -839,7 +874,7 @@ public final class MetalRenderer {
       let underline = Self.underlineColor(
         attrs,
         snapshot: snapshot,
-        palette: palette
+        palette: colors
       )
       blinks = blinks || attrs.flags.contains(.blink)
 
@@ -1092,11 +1127,13 @@ extension MetalRenderer {
       case (false, false): break
       }
     }
-    let simple: [(CellFlags, UInt32)] = [
-      (.doubleUnderline, Flag.doubleUnderline), (.strikethrough, Flag.strike),
-      (.overline, Flag.overline), (.faint, Flag.faint), (.blink, Flag.blink),
-    ]
-    for (cell, flag) in simple where cellFlags.contains(cell) { flags |= flag }
+    // Called for every drawn cell: no array literal, which allocated each
+    // call.
+    if cellFlags.contains(.doubleUnderline) { flags |= Flag.doubleUnderline }
+    if cellFlags.contains(.strikethrough) { flags |= Flag.strike }
+    if cellFlags.contains(.overline) { flags |= Flag.overline }
+    if cellFlags.contains(.faint) { flags |= Flag.faint }
+    if cellFlags.contains(.blink) { flags |= Flag.blink }
     return flags
   }
 
