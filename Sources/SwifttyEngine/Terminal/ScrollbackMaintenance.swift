@@ -556,6 +556,26 @@ public final class ScrollbackMaintenanceCoordinator: Sendable {
     var eligibleAt: UInt64 = 0
     var generation: UInt64 = 0
     var activity: UInt64 = 0
+
+    /// Records activity in place and returns when the entry becomes
+    /// eligible. Mutating through the dictionary avoids copying the weak
+    /// owner, which costs a side-table load and release per copy.
+    mutating func note(
+      generation: UInt64,
+      now: UInt64,
+      idleDelay: UInt64,
+      postpone: Bool
+    ) -> UInt64 {
+      activity &+= 1
+      self.generation = generation
+      if postpone {
+        eligibleAt = now + idleDelay
+      } else if !pending {
+        eligibleAt = max(eligibleAt, now + idleDelay)
+      }
+      pending = true
+      return eligibleAt
+    }
   }
 
   private struct State {
@@ -633,19 +653,25 @@ public final class ScrollbackMaintenanceCoordinator: Sendable {
 
   func noteActivity(_ id: UInt64, generation: UInt64, postpone: Bool) {
     let now = clock.now
-    state.withLock { s in
-      guard var entry = s.entries[id] else { return }
-      entry.activity &+= 1
-      entry.generation = generation
-      if postpone {
-        entry.eligibleAt = now + idleDelay
-      } else if !entry.pending {
-        entry.eligibleAt = max(entry.eligibleAt, now + idleDelay)
-      }
-      entry.pending = true
-      s.entries[id] = entry
+    // Output notes activity on every batch of every pane, so the common
+    // case must not scan all owners under this process-wide lock. A step
+    // in flight pumps when it completes, and an armed deadline no later
+    // than this entry's pumps when it fires; either will see this entry.
+    let needsPump = state.withLock { s -> Bool in
+      guard
+        let eligibleAt = s.entries[id]?
+          .note(
+            generation: generation,
+            now: now,
+            idleDelay: idleDelay,
+            postpone: postpone
+          )
+      else { return false }
+      guard s.inFlight == nil else { return false }
+      if let armed = s.armedAt, armed <= eligibleAt { return false }
+      return true
     }
-    pump()
+    if needsPump { pump() }
   }
 
   private func fire() {

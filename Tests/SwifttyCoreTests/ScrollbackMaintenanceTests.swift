@@ -100,6 +100,29 @@ final class SharedLogOwner: ScrollbackMaintenanceOwner, Sendable {
 
 final class SharedLog: Sendable { let entries = Mutex<[String]>([]) }
 
+/// Holds each step's completion until the test finishes it.
+final class DeferredMaintenanceOwner: ScrollbackMaintenanceOwner, Sendable {
+  let generations = Mutex<[UInt64]>([])
+  private let completion = Mutex<
+    (@Sendable (ScrollbackMaintenanceReport) -> Void)?
+  >(nil)
+
+  func performScrollbackMaintenance(
+    generation: UInt64,
+    completion: @escaping @Sendable (ScrollbackMaintenanceReport) -> Void
+  ) {
+    generations.withLock { $0.append(generation) }
+    self.completion.withLock { $0 = completion }
+  }
+
+  func finish(_ result: ScrollbackMaintenanceResult) {
+    let completion = self.completion.withLock { $0.take() }
+    completion?(ScrollbackMaintenanceReport(result: result))
+  }
+
+  func releaseScrollbackWorkspace() {}
+}
+
 /// A fake clock whose first `disarm` pauses after it is called, so a
 /// test can run another thread's activity in that window.
 final class PausingDisarmClock: ScrollbackMaintenanceClock, Sendable {
@@ -258,6 +281,40 @@ struct ScrollbackMaintenanceTests {
       clock.advance(by: 10_000_000)
     }
     #expect(owner.generations.withLock { $0.count } == 1)
+  }
+
+  /// Activity skips the scheduling pass while a step is in flight or an
+  /// earlier deadline is armed; the completion or the deadline must still
+  /// pick it up.
+  @Test
+  func `activity during a step or before an armed deadline is served`() {
+    let clock = FakeMaintenanceClock()
+    let coordinator = coordinator(clock)
+    let busy = DeferredMaintenanceOwner()
+    let other = FakeMaintenanceOwner("b")
+    let late = FakeMaintenanceOwner("c")
+    let rb = coordinator.register(busy)
+    let ro = coordinator.register(other)
+    let rl = coordinator.register(late)
+    rb.noteActivity(generation: 1)
+    clock.advance(by: 250_000_000)
+    #expect(busy.generations.withLock { $0 } == [1])
+    // A step is in flight: this activity only updates its entry.
+    ro.noteActivity(generation: 2)
+    #expect(!coordinator.isTimerArmed)
+    busy.finish(.idle)
+    #expect(clock.deadline == clock.now + 250_000_000)
+    clock.advance(by: 100_000_000)
+    // The armed deadline is earlier than this entry's eligibility.
+    rl.noteActivity(generation: 3)
+    #expect(clock.arms == 2)
+    clock.advance(by: 150_000_000)
+    #expect(other.generations.withLock { $0 } == [2])
+    #expect(late.generations.withLock { $0 }.isEmpty)
+    clock.advance(by: 100_000_000)
+    #expect(late.generations.withLock { $0 } == [3])
+    #expect(!coordinator.isTimerArmed)
+    _ = (rb, ro, rl)
   }
 
   @Test
