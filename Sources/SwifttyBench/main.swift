@@ -21,9 +21,10 @@ struct Options: Sendable {
   static let names: Set<String> = [
     "ascii", "utf8", "utf8-cjk", "utf8-latin", "unicode-joins", "combining",
     "compiler-log", "cat-source", "csi-heavy", "osc-heavy", "scroll", "redraw",
-    "scroll-frames", "resize", "latency", "storage", "scrollback-memory",
-    "scrollback-compression", "scrollback-resume", "kitty-transmit",
-    "kitty-png", "kitty-placeholders", "kitty-render", "kitty-file",
+    "scroll-frames", "resize", "search", "latency", "storage",
+    "scrollback-memory", "scrollback-compression", "scrollback-resume",
+    "kitty-transmit", "kitty-png", "kitty-placeholders", "kitty-render",
+    "kitty-file",
   ]
 
   static func parse(
@@ -564,6 +565,47 @@ func runResize() {
   )
 }
 
+/// Literal search over 10,000 history rows of 120 columns: a lowercase
+/// (case-insensitive) query and a mixed-case (case-sensitive) one, each
+/// matching one line.
+func runSearch() {
+  guard selected("search") else { return }
+  var state = TerminalState(
+    columns: 120,
+    rows: 40,
+    scrollbackLimitBytes: 64 << 20,
+    scrollbackLimitRows: 10_000
+  )
+  var parser = Parser()
+  var text = ""
+  for i in 0 ..< 10_100 {
+    text +=
+      "history-row-\(i) compiling Sources/Module\(i % 97)/File.swift ok\r\n"
+  }
+  parser.consume(Array(text.utf8).span, into: &state)
+  var results: [(String, String)] = [
+    ("rows", "\(state.scrollbackCount)"), ("columns", "120"),
+  ]
+  for (name, query) in [
+    ("insensitive", "history-row-1999 "),
+    ("sensitive", "Module5/File.swift ok"),
+  ] {
+    var times: [Double] = []
+    var matches = 0
+    for _ in 0 ..< 20 {
+      let t0 = DispatchTime.now().uptimeNanoseconds
+      state.search(query)
+      times.append(Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+      matches = state.searchMatches.count
+    }
+    results += [
+      ("\(name)_matches", "\(matches)"),
+      ("\(name)_p50_ms", fmt(percentile(times, 0.5), 2)),
+    ]
+  }
+  row("search", results)
+}
+
 /// Keystroke → PTY → echo → parse → snapshot shows it.
 func runLatency() {
   guard selected("latency") else { return }
@@ -785,6 +827,7 @@ runStream(
 runRedraw()
 runScrollFrames()
 runResize()
+runSearch()
 runLatency()
 runStorageBenchmarks()
 runScrollbackMemoryBenchmarks()

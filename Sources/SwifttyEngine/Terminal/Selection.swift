@@ -582,80 +582,7 @@ extension TerminalState {
   }
 
   private func findSearchMatches(_ needle: String) -> [TerminalRange] {
-    var matches: [TerminalRange] = []
-    let target = Array(needle.unicodeScalars)
-    guard !target.isEmpty else { return [] }
-    let caseSensitive = needle.contains { $0.isUppercase }
-    let locale = Locale(identifier: "en_US_POSIX")
-    let folded =
-      caseSensitive
-      ? target
-      : Array(
-        needle.folding(options: .caseInsensitive, locale: locale).unicodeScalars
-      )
-    // Reuse matching prefixes so repeated text stays linear in line length.
-    var prefixes = [Int](repeating: 0, count: folded.count)
-    var matched = 0
-    for i in folded.indices.dropFirst() {
-      while matched > 0, folded[i] != folded[matched] {
-        matched = prefixes[matched - 1]
-      }
-      if folded[i] == folded[matched] { matched += 1 }
-      prefixes[i] = matched
-    }
-
-    // Stream logical lines through KMP. Only the last query-length
-    // positions are needed to locate a match, even for a huge wrapped line.
-    var points = [TerminalPoint](
-      repeating: TerminalPoint(row: 0, column: 0),
-      count: folded.count
-    )
-    var nextPoint = 0
-    var lastMatch: TerminalRange?
-    matched = 0
-    func consume(
-      _ scalar: Unicode.Scalar,
-      at point: TerminalPoint,
-      width: UInt8
-    ) {
-      points[nextPoint] = point
-      nextPoint += 1
-      if nextPoint == points.count { nextPoint = 0 }
-      while matched > 0, scalar != folded[matched] {
-        matched = prefixes[matched - 1]
-      }
-      if scalar == folded[matched] { matched += 1 }
-      if matched == folded.count {
-        let end = TerminalPoint(
-          row: point.row,
-          column: point.column + (width == 2 ? 1 : 0)
-        )
-        let range = TerminalRange(start: points[nextPoint], end: end)
-        // Folding can produce several matches in the same cell,
-        // such as searching for "s" in a single sharp S.
-        if lastMatch != range {
-          matches.append(range)
-          lastMatch = range
-        }
-        matched = prefixes[matched - 1]
-      }
-    }
-    func append(_ scalar: Unicode.Scalar, at point: TerminalPoint, width: UInt8)
-    {
-      if caseSensitive {
-        consume(scalar, at: point, width: width)
-      } else if scalar.value < 0x80 {
-        // ASCII lowercasing needs no intermediate String or array.
-        let value =
-          (0x41 ... 0x5A).contains(scalar.value)
-          ? scalar.value + 0x20 : scalar.value
-        consume(Unicode.Scalar(value)!, at: point, width: width)
-      } else {
-        for folded in String(scalar)
-          .folding(options: .caseInsensitive, locale: locale).unicodeScalars
-        { consume(folded, at: point, width: width) }
-      }
-    }
+    guard var matcher = SearchMatcher(needle) else { return [] }
     var row = firstAbsoluteRow
     let last = firstAbsoluteRow + addressableRows
     // Rows stream through scan scratch: searched history stays cold.
@@ -665,21 +592,22 @@ extension TerminalState {
         { cells, wrapped in
           for x in 0 ..< cells.count where !cells[x].isSpacer {
             let cell = cells[x]
-            let point = TerminalPoint(row: row, column: x)
             if cell.isGrapheme {
               var hasContent = false
               let scalars = graphemeScalars(cell.glyph)
               for value in scalars {
                 if let scalar = Unicode.Scalar(value) {
-                  append(scalar, at: point, width: cell.width)
+                  matcher.append(scalar, row: row, column: x, width: cell.width)
                   hasContent = true
                 }
               }
-              if !hasContent { append(" ", at: point, width: cell.width) }
+              if !hasContent {
+                matcher.append(" ", row: row, column: x, width: cell.width)
+              }
             } else if cell.glyph != 0, let scalar = Unicode.Scalar(cell.glyph) {
-              append(scalar, at: point, width: cell.width)
+              matcher.append(scalar, row: row, column: x, width: cell.width)
             } else {
-              append(" ", at: point, width: cell.width)
+              matcher.append(" ", row: row, column: x, width: cell.width)
             }
           }
           return wrapped
@@ -687,9 +615,9 @@ extension TerminalState {
       )
     {
       row += 1
-      if !wrapped { matched = 0 }
+      if !wrapped { matcher.endLine() }
     }
-    return matches
+    return matcher.matches
   }
 
   /// Moves the selected match (wrapping) and scrolls it into view.
@@ -746,5 +674,107 @@ extension TerminalState {
     guard !isAlternateScreen else { return }
     let target = grid.historyCount - min(max(top, 0), grid.historyCount)
     scrollViewport(by: target - viewportOffset)
+  }
+}
+
+/// Streams logical lines through KMP. Only the last query-length positions
+/// are kept to locate a match, even for a huge wrapped line. A struct
+/// mutated through one capture keeps the per-cell loop free of the dynamic
+/// exclusivity checks that variables captured by nested functions need.
+private struct SearchMatcher {
+  private let folded: [Unicode.Scalar]
+  /// Reused matching prefixes keep repeated text linear in line length.
+  private let prefixes: [Int]
+  private let caseSensitive: Bool
+  private let locale: Locale
+  private var points: [TerminalPoint]
+  private var nextPoint = 0
+  private var matched = 0
+  private var lastMatch: TerminalRange?
+  private(set) var matches: [TerminalRange] = []
+
+  /// Case-insensitive unless the needle has an uppercase letter; nil when
+  /// the needle is empty.
+  init?(_ needle: String) {
+    let target = Array(needle.unicodeScalars)
+    guard !target.isEmpty else { return nil }
+    caseSensitive = needle.contains { $0.isUppercase }
+    locale = Locale(identifier: "en_US_POSIX")
+    let folded =
+      caseSensitive
+      ? target
+      : Array(
+        needle.folding(options: .caseInsensitive, locale: locale).unicodeScalars
+      )
+    guard !folded.isEmpty else { return nil }
+    var prefixes = [Int](repeating: 0, count: folded.count)
+    var matched = 0
+    for i in folded.indices.dropFirst() {
+      while matched > 0, folded[i] != folded[matched] {
+        matched = prefixes[matched - 1]
+      }
+      if folded[i] == folded[matched] { matched += 1 }
+      prefixes[i] = matched
+    }
+    self.folded = folded
+    self.prefixes = prefixes
+    points = [TerminalPoint](
+      repeating: TerminalPoint(row: 0, column: 0),
+      count: folded.count
+    )
+  }
+
+  /// A hard line end: matches never span it.
+  mutating func endLine() { matched = 0 }
+
+  mutating func append(
+    _ scalar: Unicode.Scalar,
+    row: Int,
+    column: Int,
+    width: UInt8
+  ) {
+    if caseSensitive {
+      consume(scalar, row: row, column: column, width: width)
+    } else if scalar.value < 0x80 {
+      // ASCII lowercasing needs no intermediate String or array.
+      let value =
+        (0x41 ... 0x5A).contains(scalar.value)
+        ? scalar.value + 0x20 : scalar.value
+      consume(
+        Unicode.Scalar(UInt8(truncatingIfNeeded: value)),
+        row: row,
+        column: column,
+        width: width
+      )
+    } else {
+      for folded in String(scalar)
+        .folding(options: .caseInsensitive, locale: locale).unicodeScalars
+      { consume(folded, row: row, column: column, width: width) }
+    }
+  }
+
+  private mutating func consume(
+    _ scalar: Unicode.Scalar,
+    row: Int,
+    column: Int,
+    width: UInt8
+  ) {
+    points[nextPoint] = TerminalPoint(row: row, column: column)
+    nextPoint += 1
+    if nextPoint == points.count { nextPoint = 0 }
+    while matched > 0, scalar != folded[matched] {
+      matched = prefixes[matched - 1]
+    }
+    if scalar == folded[matched] { matched += 1 }
+    guard matched == folded.count else { return }
+    let end = TerminalPoint(row: row, column: column + (width == 2 ? 1 : 0))
+    let range = TerminalRange(start: points[nextPoint], end: end)
+    // Folding can produce several matches in the same cell, such as
+    // searching for "s" in a single sharp S.
+    if lastMatch != range {
+      matches.append(range)
+      lastMatch = range
+    }
+    matched = prefixes[matched - 1]
   }
 }
