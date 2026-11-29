@@ -232,11 +232,22 @@ char *swsh_controlling_terminal(void) {
     count = proc_pidinfo(getpid(), PROC_PIDTBSDINFO, 0, &info, sizeof(info));
     if (count != sizeof(info)) { errno = ENXIO; return 0; }
   }
+  char *path = 0;
+  struct stat device;
+  // devname_r scans /dev with lstat (about 1.5 ms, growing with the PTYs
+  // in use). PTY slaves are named after their minor number, so try that
+  // name first and keep it only if it is this terminal.
+  if (asprintf(&path, "/dev/ttys%03d", minor((dev_t)info.e_tdev)) >= 0) {
+    if (stat(path, &device) == 0 && S_ISCHR(device.st_mode)
+        && device.st_rdev == (dev_t)info.e_tdev) {
+      return path;
+    }
+    free(path);
+    path = 0;
+  }
   char name[128];
   if (!devname_r((dev_t)info.e_tdev, S_IFCHR, name, sizeof(name))) return 0;
-  char *path = 0;
   if (asprintf(&path, "/dev/%s", name) < 0) return 0;
-  struct stat device;
   if (stat(path, &device) != 0 || device.st_rdev != (dev_t)info.e_tdev) {
     free(path);
     errno = ENXIO;

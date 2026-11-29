@@ -15,6 +15,7 @@ from pathlib import Path
 import platform
 import signal
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,25 @@ def build(*args):
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def build_identity(path):
+    """Mirrors LauncherPayload.buildIdentity: a thin 64-bit Mach-O's LC_UUID, else SHA-256."""
+    data = Path(path).read_bytes()
+    if len(data) >= 32 and struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF:
+        commands, size = struct.unpack_from("<II", data, 16)
+        offset, end = 32, 32 + size
+        if end <= min(len(data), 64 * 1024):
+            for _ in range(commands):
+                if offset + 8 > end:
+                    break
+                command, length = struct.unpack_from("<II", data, offset)
+                if length < 8 or offset + length > end:
+                    break
+                if command == 0x1B and length >= 24:
+                    return "macho-uuid:" + data[offset + 8:offset + 24].hex()
+                offset += length
+    return digest(path)
 
 
 def summarize(values):
@@ -187,7 +207,7 @@ def main():
         result["timing"][name]["amortized_incremental_ns_per_operation"] = (
             result["timing"][name]["summary_ns"]["median"] - startup) / count
     worker_payload = json.dumps({
-        "kind": "builtin", "build": digest(binary), "executable": list(os.fsencode(binary)),
+        "kind": "builtin", "build": build_identity(binary), "executable": list(os.fsencode(binary)),
         "arguments": [[58]], "environment": [], "redirects": [],
         "builtinContext": {"builtin": ":", "variables": {}, "exported": [],
                            "status": 0, "opaqueEnvironment": []}

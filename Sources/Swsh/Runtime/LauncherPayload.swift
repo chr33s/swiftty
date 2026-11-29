@@ -182,8 +182,16 @@ struct LauncherPayload: Codable, Equatable {
     return payload
   }
 
+  /// Names the build of the executable at `executable`. Every shell and
+  /// worker process computes it at startup, so a thin 64-bit Mach-O file
+  /// is named by its linker UUID (a hash of the linked contents), read
+  /// from the load commands; other files fall back to a SHA-256 of the
+  /// whole file, which costs about 0.7 ms for a 1 MB shell.
   static func buildIdentity(executable: [UInt8]) throws -> String {
     let file = try OwnedFD.open(executable, flags: O_RDONLY)
+    if let uuid = try file.withDescriptor(machOUUID) {
+      return "macho-uuid:" + uuid.map { String(format: "%02x", $0) }.joined()
+    }
     var digest = SHA256()
     try file.withDescriptor { fd in
       var buffer = [UInt8](repeating: 0, count: 64 * 1024)
@@ -198,6 +206,45 @@ struct LauncherPayload: Codable, Equatable {
       }
     }
     return digest.finalize().map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// The `LC_UUID` of a thin little-endian 64-bit Mach-O file, or nil
+  /// for any other file (fat, 32-bit, ELF, scripts, or no UUID).
+  static func machOUUID(_ fd: Int32) throws -> [UInt8]? {
+    let headerBytes = 32
+    let limit = 64 * 1024
+    var bytes = [UInt8](repeating: 0, count: limit)
+    var count = 0
+    while count < limit {
+      let n = bytes.withUnsafeMutableBytes {
+        pread(fd, $0.baseAddress! + count, limit - count, off_t(count))
+      }
+      if n < 0 && errno == EINTR { continue }
+      guard n >= 0 else { throw SystemFailure("read executable identity") }
+      if n == 0 { break }
+      count += n
+    }
+    func word(_ offset: Int) -> UInt32 {
+      UInt32(bytes[offset]) | UInt32(bytes[offset + 1]) << 8 | UInt32(
+        bytes[offset + 2]
+      ) << 16 | UInt32(bytes[offset + 3]) << 24
+    }
+    guard count >= headerBytes, word(0) == 0xFEED_FACF else { return nil }
+    let commands = Int(word(16))
+    let end = headerBytes + Int(word(20))
+    guard end <= count else { return nil }
+    var offset = headerBytes
+    for _ in 0 ..< commands {
+      guard offset + 8 <= end else { return nil }
+      let size = Int(word(offset + 4))
+      guard size >= 8, offset + size <= end else { return nil }
+      // LC_UUID: cmd, cmdsize, then 16 bytes.
+      if word(offset) == 0x1B, size >= 24 {
+        return Array(bytes[offset + 8 ..< offset + 24])
+      }
+      offset += size
+    }
+    return nil
   }
 
   private static func readExactly(
