@@ -45,7 +45,7 @@ project="$repository_root/Apps/Swiftty.xcodeproj"
 
 # Resolve package dependencies once so per-target builds share the result.
 xcodebuild -resolvePackageDependencies -project "$project" \
-  -scheme MobileClient -derivedDataPath "$derived" \
+  -scheme swiftty -derivedDataPath "$derived" \
   >"$logs/resolve.log" 2>&1 || echo "package resolution failed; see $logs/resolve.log" >&2
 
 failures=0
@@ -114,7 +114,7 @@ else
 fi
 record_evidence echo
 record_evidence echo "## Universal Links (SWIFTTY_LINK_DOMAINS=${SWIFTTY_LINK_DOMAINS:-})"
-for target in MobileClient VisionClient; do
+for target in swiftty VisionClient; do
   entitlements="$repository_root/Apps/Config/Generated/$target.entitlements"
   if domains=$(/usr/bin/python3 -I - "$entitlements" <<'PY'
 import plistlib, sys
@@ -171,7 +171,7 @@ build() {
     "$scheme" "$destination" "$result" "$warnings"
 }
 
-build MobileClient "generic/platform=iOS Simulator"
+build swiftty "generic/platform=iOS Simulator"
 build VisionClient "generic/platform=visionOS Simulator"
 build TVClient "generic/platform=tvOS Simulator"
 build WatchCompanion "generic/platform=watchOS Simulator"

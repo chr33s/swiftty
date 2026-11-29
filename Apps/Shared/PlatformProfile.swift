@@ -62,7 +62,7 @@ public struct PlatformProfile: Hashable, Sendable {
   /// Browses for Macs advertising `_swiftty._tcp` (Nearby Macs): iPhone,
   /// iPad and the native Mac app (docs/specs/roaming.md §15.1).
   public var nearbyDiscovery: Bool { kind == .mobile || kind == .mac }
-  /// Scans a Mac's connection code with the camera (MobileClient only,
+  /// Scans a Mac's connection code with the camera (swiftty only,
   /// the one target declaring camera use). A Mac pastes the code instead.
   public var codeScanning: Bool { kind == .mobile }
   /// Accepts a pasted connection code; needs no camera or network.

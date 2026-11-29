@@ -5,7 +5,7 @@ import SwiftUI
 /// iOS/iPadOS full client: SSH shell/exec, roaming terminal, SFTP, and the
 /// iPhone side of the Apple Watch companion bridge.
 @main
-struct MobileClientApp: App {
+struct SwifttyApp: App {
   @State private var model = RoamingAppModel(profile: .profile(for: .mobile))
   @State private var watchBridge = PhoneWatchBridge()
   @Environment(\.scenePhase) private var scenePhase

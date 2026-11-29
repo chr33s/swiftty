@@ -12,6 +12,11 @@
 # *PackagesShouldBuildARM64e key exists in its frameworks). It covers the
 # iOS, visionOS and watchOS device builds; tvOS packages stay arm64, so
 # that target sets ENABLE_POINTER_AUTHENTICATION = NO in Apps/project.yml.
+#
+# It also turns off Xcode's autocreated schemes, so only the app schemes
+# from Apps/project.yml are listed: the iOS app's `swiftty` scheme would
+# otherwise collide with the package's `swiftty` executable (the Mac app),
+# leaving Xcode Cloud and `xcodebuild -scheme swiftty` ambiguous.
 set -eu
 
 project=${1:-Swiftty.xcodeproj}
@@ -26,4 +31,5 @@ settings="$dir/WorkspaceSettings.xcsettings"
 mkdir -p "$dir"
 [ -f "$settings" ] || plutil -create xml1 "$settings"
 plutil -replace iOSPackagesShouldBuildARM64e -bool YES "$settings"
+plutil -replace IDEWorkspaceSharedSettings_AutocreateContextsIfNeeded -bool NO "$settings"
 plutil -lint -s "$settings"

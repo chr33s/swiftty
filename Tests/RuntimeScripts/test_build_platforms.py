@@ -13,7 +13,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SCHEMES = ["MobileClient", "VisionClient", "TVClient", "WatchCompanion"]
+SCHEMES = ["swiftty", "VisionClient", "TVClient", "WatchCompanion"]
 TOOL = r'''#!/PYTHON
 import json, os, plistlib, resource, sys, tempfile
 from pathlib import Path
@@ -28,12 +28,12 @@ with (directory / "calls.jsonl").open("a") as stream:
 def break_report(stage):
     mode = os.environ.get("FIXTURE_BREAK_REPORT")
     evidence = Path(os.environ["FIXTURE_EVIDENCE"])
-    if mode == "recover-initial" and stage == "MobileClient":
+    if mode == "recover-initial" and stage == "swiftty":
         if evidence.is_dir(): evidence.rmdir()
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.touch()
     if mode == "recover-append":
-        if stage == "MobileClient":
+        if stage == "swiftty":
             (directory / "saved-report").write_bytes(evidence.read_bytes())
             evidence.unlink()
             evidence.mkdir()
@@ -56,7 +56,7 @@ elif name == "xcodegen":
     root = Path(args[args.index("--project") + 1])
     generated = root / "Config/Generated"
     generated.mkdir(parents=True, exist_ok=True)
-    for target in ["MobileClient", "VisionClient"]:
+    for target in ["swiftty", "VisionClient"]:
         (generated / (target + ".entitlements")).write_bytes(plistlib.dumps({
             "com.apple.developer.associated-domains": ["applinks:links.example.test"]}))
     bad = os.environ.get("FIXTURE_BAD_ENTITLEMENT")
@@ -179,7 +179,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
                 scheme = call["args"][call["args"].index("-scheme") + 1]
                 destination = call["args"][call["args"].index("-destination") + 1]
                 self.assertEqual(destination, {
-                    "MobileClient": "generic/platform=iOS Simulator",
+                    "swiftty": "generic/platform=iOS Simulator",
                     "VisionClient": "generic/platform=visionOS Simulator",
                     "TVClient": "generic/platform=tvOS Simulator",
                     "WatchCompanion": "generic/platform=watchOS Simulator",
@@ -198,7 +198,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
         self.assert_all_builds_collected()
 
     def test_failed_builds_and_watch_dependency_still_collect_every_target(self):
-        for settings in [{"FIXTURE_FAILED_SCHEMES": '["MobileClient","TVClient"]'},
+        for settings in [{"FIXTURE_FAILED_SCHEMES": '["swiftty","TVClient"]'},
                          {"FIXTURE_SWIFT_CODE": "74"},
                          {"FIXTURE_WATCH_FORBIDDEN": "1"}]:
             with self.subTest(settings=settings):
@@ -215,7 +215,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
                 self.assert_all_builds_collected()
 
     def test_failed_append_after_a_build_never_reports_success(self):
-        for stage in ["MobileClient", "WatchCompanion", "swifttyd"]:
+        for stage in ["swiftty", "WatchCompanion", "swifttyd"]:
             with self.subTest(stage=stage):
                 if self.evidence.is_dir(): self.evidence.rmdir()
                 result = self.invoke(FIXTURE_BREAK_REPORT=stage)
@@ -247,7 +247,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
         report = self.evidence.read_text()
         rows = [line for line in report.splitlines() if "app-source warnings:" in line]
         self.assertEqual(len(rows), 3)
-        self.assertFalse(any(row.startswith("MobileClient") for row in rows))
+        self.assertFalse(any(row.startswith("swiftty ") for row in rows))
         self.assertIn("Scope of this evidence", report)
         self.assertIn(report, result.stdout)
 
@@ -298,7 +298,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
                 self.assert_all_builds_collected()
 
     def test_unreadable_build_logs_cannot_produce_success_evidence(self):
-        for scheme in ["MobileClient", "WatchCompanion"]:
+        for scheme in ["swiftty", "WatchCompanion"]:
             with self.subTest(scheme=scheme):
                 result = self.invoke(FIXTURE_MISSING_LOG=scheme)
                 self.assertNotEqual(result.returncode, 0, result.stderr)
@@ -308,7 +308,7 @@ class PlatformBuildEvidenceTests(unittest.TestCase):
                     self.assertIn("dependency check: FAIL", self.evidence.read_text())
 
     def test_warning_output_write_failure_cannot_produce_success_evidence(self):
-        result = self.invoke(FIXTURE_BAD_WARNING_FILE="MobileClient")
+        result = self.invoke(FIXTURE_BAD_WARNING_FILE="swiftty")
         self.assertNotEqual(result.returncode, 0, result.stderr)
         self.assert_all_builds_collected()
         self.assertIn("app-source warnings: unavailable", self.evidence.read_text())

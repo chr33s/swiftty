@@ -30,7 +30,7 @@ Developer ID build; `swift run swiftty` and ad-hoc builds have no session
 service (see [development.md](development.md#running-a-development-build)).
 
 `Scripts/install.sh` documents its signing identity and device options in its
-header. It also installs the iOS/iPadOS app (`MobileClient`) on every paired,
+header. It also installs the iOS/iPadOS app (`swiftty`) on every paired,
 unlocked iPhone and iPad in Developer Mode, connected by USB first and then
 over Wi-Fi (`--no-devices` skips this).
 
@@ -136,7 +136,7 @@ SWIFTTY_LINK_DOMAINS=links.example.com \
 
 # 3. Roaming clients: XcodeGen's preGenCommand (Scripts/configure-links.sh)
 #    writes Apps/Config/Generated/ with the domain list and per-target
-#    entitlements for MobileClient and VisionClient. tvOS stays
+#    entitlements for swiftty and VisionClient. tvOS stays
 #    swiftty:// only.
 SWIFTTY_LINK_DOMAINS=links.example.com Scripts/build-platforms.sh
 ```

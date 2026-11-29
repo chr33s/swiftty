@@ -4,7 +4,7 @@ import Foundation
 /// observed and answers watch requests from it.
 ///
 /// This is a pure value type; the WatchConnectivity adapter in
-/// `Apps/MobileClient` owns one behind a lock. Its contract
+/// `Apps/swiftty` owns one behind a lock. Its contract
 /// (docs/specs/roaming.md §2.3, §A.3.D):
 ///
 /// - Replies carry the latest *observed* state with its original capture

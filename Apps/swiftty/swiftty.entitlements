@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<!--
-	MobileClient (iOS/iPadOS) base entitlements. Scripts/configure-links.sh merges
-	these into Config/Generated/MobileClient.entitlements and adds the Keychain
+	swiftty (iOS/iPadOS) base entitlements. Scripts/configure-links.sh merges
+	these into Config/Generated/swiftty.entitlements and adds the Keychain
 	access group, associated domains and iCloud keys.
 	-->
 	<!--

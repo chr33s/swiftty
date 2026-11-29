@@ -10,7 +10,7 @@
 # Writes:
 #   AttentionLinks.plist   Apps/Config/AttentionLinks.plist with
 #                          SwifttyAssociatedDomains set to the domains.
-#   <Target>.entitlements  for MobileClient and VisionClient: the
+#   <Target>.entitlements  for swiftty and VisionClient: the
 #                          target's own entitlements
 #                          (Apps/<Target>/<Target>.entitlements, or an
 #                          empty dictionary) plus, only when domains are
@@ -87,7 +87,7 @@ fi
 plutil -lint -s "$info.tmp"
 mv "$info.tmp" "$info"
 
-for target in MobileClient VisionClient; do
+for target in swiftty VisionClient; do
   file="$out/$target.entitlements"
   base="$repository_root/Apps/$target/$target.entitlements"
   if [ -f "$base" ]; then

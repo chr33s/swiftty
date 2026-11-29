@@ -157,7 +157,7 @@ platform, each with a TestFlight post-action:
 
 | Scheme | Archive platform |
 |---|---|
-| `MobileClient` | iOS |
+| `swiftty` | iOS |
 | `VisionClient` | visionOS |
 | `TVClient` | tvOS |
 

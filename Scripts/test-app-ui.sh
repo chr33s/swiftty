@@ -5,8 +5,8 @@
 #   Scripts/test-app-ui.sh <destination> [extra xcodebuild args...]
 #
 # destination selects the app:
-#   'platform=iOS Simulator,id=<udid>'       MobileClient
-#   'platform=iOS,id=<device-udid>'          MobileClient on a physical device
+#   'platform=iOS Simulator,id=<udid>'       swiftty
+#   'platform=iOS,id=<device-udid>'          swiftty on a physical device
 #                                            (set RST_PUBLIC_HOST)
 # On the Mac the roaming client is the native app's Window > Remote Hosts,
 # not a separate app, so there is no macOS destination here.
@@ -29,10 +29,10 @@ team=${RST_UI_TEAM:-72KB9YQR7B}
 
 device=NO
 case $destination in
-  *"iOS Simulator"*) platform=iOS; app=MobileClient ;;
+  *"iOS Simulator"*) platform=iOS; app=swiftty ;;
   # A physical iPhone or iPad: needs RST_PUBLIC_HOST=<this Mac's LAN IP>
   # so the device reaches swifttyd and the SSH relay over the network.
-  *"platform=iOS,"*) platform=iOS; app=MobileClient; device=YES ;;
+  *"platform=iOS,"*) platform=iOS; app=swiftty; device=YES ;;
   *) echo "unsupported destination: $destination" >&2; exit 2 ;;
 esac
 
@@ -73,8 +73,8 @@ else
 fi
 
 case $app in
-  MobileClient)
-    sources="[{ path: \"$apps/MobileClient\" }]"
+  swiftty)
+    sources="[{ path: \"$apps/swiftty\" }]"
     deps="- { package: Swiftty, product: RoamingApp }
       - { package: Swiftty, product: CompanionModel }"
     # RST_UI_BUNDLE_SUFFIX installs a separate app identity with fresh

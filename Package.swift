@@ -542,7 +542,7 @@ let package = Package(
 // deployment targets, where class_ro_t signing is off, even though our apps
 // require OS 27. Match that ABI for iOS until the dependencies adopt
 // it. This leaves return-address and other arm64e pointer authentication on.
-// MobileClient uses the same flag in Apps/project.yml. visionOS dependencies
+// swiftty uses the same flag in Apps/project.yml. visionOS dependencies
 // already use signed metadata; watchOS has no third-party dependencies.
 // Both keep their default class_ro_t signing.
 for target in package.targets

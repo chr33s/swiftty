@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the iOS/iPadOS app (MobileClient, with its embedded watch
+# Builds the iOS/iPadOS app (swiftty, with its embedded watch
 # companion) for devices and installs it on every paired iPhone and iPad:
 # those connected by USB first, then those reachable over Wi-Fi.
 # Scripts/install.sh runs it after the Mac app.
@@ -99,7 +99,7 @@ derived=.build/ios
 log=.build/ios-build.log
 mkdir -p .build
 echo "building the iOS app for team $team ($configuration)..."
-if ! xcodebuild build -project "$project" -scheme MobileClient \
+if ! xcodebuild build -project "$project" -scheme swiftty \
   -configuration "$configuration" -destination generic/platform=iOS \
   -derivedDataPath "$derived" -allowProvisioningUpdates \
   -skipPackagePluginValidation \
@@ -109,7 +109,7 @@ if ! xcodebuild build -project "$project" -scheme MobileClient \
   echo "install-ios.sh: build failed; see $log" >&2
   exit 1
 fi
-app="$derived/Build/Products/$configuration-iphoneos/MobileClient.app"
+app="$derived/Build/Products/$configuration-iphoneos/swiftty.app"
 [ -d "$app" ] || { echo "install-ios.sh: built app not found at $app" >&2; exit 1; }
 
 status=0

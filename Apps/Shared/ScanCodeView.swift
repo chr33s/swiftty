@@ -4,7 +4,7 @@ import HostConnection
 import SwiftUI
 import UIKit
 
-/// Scan Mac Code (MobileClient only). The camera starts only here, after
+/// Scan Mac Code (swiftty only). The camera starts only here, after
 /// the user chose to scan, and stops on a valid code, dismissal or
 /// backgrounding. Frames are inspected for QR metadata only; no image is
 /// captured or stored. Camera refusal leaves pasting available.

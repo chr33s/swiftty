@@ -263,8 +263,8 @@ class AppUICleanupTests(unittest.TestCase):
 
     def test_destination_and_xcodebuild_arguments_are_preserved(self):
         destinations = [
-            ("platform=iOS Simulator,id=fixture", "MobileClient"),
-            ("platform=iOS,id=fixture", "MobileClient"),
+            ("platform=iOS Simulator,id=fixture", "swiftty"),
+            ("platform=iOS,id=fixture", "swiftty"),
         ]
         arguments = ["-only-testing:AppUITests/Fixture/testMethod", "-quiet"]
         for destination, app in destinations:

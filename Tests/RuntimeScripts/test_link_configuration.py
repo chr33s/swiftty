@@ -14,7 +14,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGETS = ["MobileClient", "VisionClient"]
+TARGETS = ["swiftty", "VisionClient"]
 ENTITLEMENT = "com.apple.developer.associated-domains"
 TEAM = "TEAMID1234"
 BUNDLES = ["dev.swiftty.fixture.mobile", "dev.swiftty.fixture.catalyst"]
@@ -122,7 +122,7 @@ class LinkConfigurationTests(unittest.TestCase):
                 result = self.run_script("configure-links.sh", rejected,
                                          SWIFTTY_CLOUDKIT_CONTAINER=value)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertFalse((rejected / "MobileClient.entitlements").exists())
+                self.assertFalse((rejected / "swiftty.entitlements").exists())
 
     def test_generated_client_plist_carries_the_bonjour_declaration(self):
         output = self.root / "generated"
@@ -147,7 +147,7 @@ class LinkConfigurationTests(unittest.TestCase):
                 blocks[current].append(line)
         camera = [name for name, lines in blocks.items()
                   if any("NSCameraUsageDescription" in line for line in lines)]
-        self.assertEqual(camera, ["MobileClient"])
+        self.assertEqual(camera, ["swiftty"])
         watch = "\n".join(blocks["WatchCompanion"])
         for key in ["NSCameraUsageDescription", "NSLocalNetworkUsageDescription",
                     "AttentionLinks.plist", "RoamingApp", "HostConnection"]:

@@ -208,7 +208,7 @@ in 24 suites (drawable presentation, recovery from idle, hidden and background
 states, render suppression) on a physical iPad Pro 12.9-inch (5th generation),
 in 76.335 s and 75.937 s. Frame-time p95 against a 16.7 ms budget: full redraw
 2.684 → 3.551 ms, dense search highlights 3.515 → 2.667 ms. The shipping
-MobileClient Release build passed for physical iOS arm64 and arm64e. Desktop
+swiftty Release build passed for physical iOS arm64 and arm64e. Desktop
 results: [terminal.md](terminal.md) (shared-surface validation),
 [swiftmux.md §11](swiftmux.md).
 

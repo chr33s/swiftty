@@ -5,7 +5,7 @@
 # Generate with Scripts/build-platforms.sh (the .xcodeproj is not
 # committed). `swifttyd` is a SwiftPM executable and is not built here.
 #
-# Universal purchase: MobileClient, VisionClient and TVClient share one
+# Universal purchase: swiftty, VisionClient and TVClient share one
 # bundle ID, so they are the iOS, visionOS and tvOS platforms of a single
 # App Store Connect app and a single TestFlight entry; the watch app's ID
 # extends it. The Mac has no target here: the native macOS terminal
@@ -109,13 +109,13 @@ directClientSettings: &directClientSettings
 
 targets:
   # iOS/iPadOS full client and iPhone side of the watch companion bridge.
-  MobileClient:
+  swiftty:
     type: application
     platform: iOS
     sources:
       # Entitlements are merged into Config/Generated/ by the
       # preGenCommand, not bundled as a resource.
-      - path: MobileClient
+      - path: swiftty
         excludes: ["*.entitlements"]
       - ../Resources/Assets.xcassets
     scheme: {}
@@ -142,7 +142,7 @@ targets:
         # Scan Mac Code; the only target that uses the camera.
         INFOPLIST_KEY_NSCameraUsageDescription: >-
           Scan the connection code displayed by your Mac.
-        CODE_SIGN_ENTITLEMENTS: Config/Generated/MobileClient.entitlements
+        CODE_SIGN_ENTITLEMENTS: Config/Generated/swiftty.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO

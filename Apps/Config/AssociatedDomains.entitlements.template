@@ -4,7 +4,7 @@
 <dict>
 	<!--
 	REFERENCE ONLY: the entitlement Scripts/configure-links.sh adds to
-	Config/Generated/<Target>.entitlements (MobileClient and
+	Config/Generated/<Target>.entitlements (swiftty and
 	VisionClient) when SWIFTTY_LINK_DOMAINS is set, one
 	applinks:<domain> entry per domain (docs/specs/attention.md §4.4). No target
 	references this file, and nothing is added when the variable is unset.

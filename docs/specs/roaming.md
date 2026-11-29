@@ -151,14 +151,14 @@ builds, other profiles and physical devices remain open.
 - `ENABLE_ENHANCED_SECURITY` is set for all targets, and app packages build
   arm64e (`iOSPackagesShouldBuildARM64e`) for iOS, visionOS and watchOS.
   Simulator builds exclude `x86_64`.
-- MobileClient and VisionClient carry the `com.apple.security.hardened-process`
+- swiftty and VisionClient carry the `com.apple.security.hardened-process`
   entitlements, with `checked-allocations` in soft mode until reports are clean
   on A19 / M5 or later hardware.
 - TVClient disables pointer authentication and the checked-pointer-arithmetic
-  slice until Xcode builds arm64e package slices for tvOS. MobileClient passes
+  slice until Xcode builds arm64e package slices for tvOS. swiftty passes
   `-Xfrontend -no-sign-class-ro` until all linked dependencies use the signed
   class-metadata ABI.
-- Deferred: checked pointer arithmetic on MobileClient (A20 Pro or later, no
+- Deferred: checked pointer arithmetic on swiftty (A20 Pro or later, no
   soft mode); TVClient and WatchCompanion have no Enhanced Security
   entitlements.
 
