@@ -334,21 +334,36 @@ public struct MultiplexerConfig: Codable, Equatable, Sendable {
   public var escapeDelayMilliseconds: Int
   /// Keep a pane's final screen after its process exits.
   public var remainOnExit: Bool
+  /// History rows a guest host (VS Code, Zed) gets per catch-up or
+  /// reattach (docs/specs/swiftmux.md §14.4), 0...100,000.
+  public var guestScrollbackRows: Int
+  /// Hours before `swmux open` workspaces nothing is attached to end
+  /// (§14.3), 1...8760; nil never ends them.
+  public var guestDetachedTTLHours: Int?
+  public static let guestDetachedTTLRange = 1 ... 8760
   public static let defaultEscapeDelayMilliseconds = 30
+  public static let defaultGuestScrollbackRows = 1000
+  public static let guestScrollbackRange = 0 ... 100_000
   public static let `default` = Self()
   public init(
     prefix: String = "C-b",
     escapeDelayMilliseconds: Int = Self.defaultEscapeDelayMilliseconds,
-    remainOnExit: Bool = false
+    remainOnExit: Bool = false,
+    guestScrollbackRows: Int = Self.defaultGuestScrollbackRows,
+    guestDetachedTTLHours: Int? = nil
   ) {
+    self.guestDetachedTTLHours = guestDetachedTTLHours
     self.prefix = prefix
     self.escapeDelayMilliseconds = escapeDelayMilliseconds
     self.remainOnExit = remainOnExit
+    self.guestScrollbackRows = guestScrollbackRows
   }
   enum CodingKeys: String, CodingKey, CaseIterable {
     case prefix
     case escapeDelayMilliseconds = "escape_delay_ms"
     case remainOnExit = "remain_on_exit"
+    case guestScrollbackRows = "guest_scrollback_rows"
+    case guestDetachedTTLHours = "guest_detached_ttl_hours"
   }
   public init(from decoder: any Decoder) throws {
     let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -358,6 +373,13 @@ public struct MultiplexerConfig: Codable, Equatable, Sendable {
       ?? Self.defaultEscapeDelayMilliseconds
     remainOnExit =
       try values.decodeIfPresent(Bool.self, forKey: .remainOnExit) ?? false
+    guestScrollbackRows =
+      try values.decodeIfPresent(Int.self, forKey: .guestScrollbackRows)
+      ?? Self.defaultGuestScrollbackRows
+    guestDetachedTTLHours = try values.decodeIfPresent(
+      Int.self,
+      forKey: .guestDetachedTTLHours
+    )
   }
 
   /// The control byte for `prefix` (`C-b` is 0x02); nil when it is not

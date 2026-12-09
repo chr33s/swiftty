@@ -94,6 +94,17 @@ public final class RoamingScreenBackend: TerminalSurfaceBackend {
   private let mailbox: FrameMailbox
   private let inputPump: OrderedInputPump
   private let state = Mutex(State())
+  private final class Refusals: Sendable {
+    let handler = Mutex<(@Sendable (InputRefusal) -> Void)?>(nil)
+  }
+  private let refusals = Refusals()
+
+  /// Input the client refused, in order (for example while it only
+  /// observes, docs/specs/roaming.md §7.7). Called off the main actor.
+  public var onInputRefusal: (@Sendable (InputRefusal) -> Void)? {
+    get { refusals.handler.withLock { $0 } }
+    set { refusals.handler.withLock { $0 = newValue } }
+  }
 
   /// `sink` also receives every installed frame, for example a
   /// presentation-mode `TerminalSession` the view renders.
@@ -113,9 +124,14 @@ public final class RoamingScreenBackend: TerminalSurfaceBackend {
       timing: timing
     )
     self.client = client
+    let refusals = refusals
     inputPump = OrderedInputPump { [weak client] input in
       guard let client else { return .refused(.closed) }
-      return await client.submit(input)
+      let result = await client.submit(input)
+      if case let .refused(reason) = result {
+        refusals.handler.withLock { $0 }?(reason)
+      }
+      return result
     }
   }
 

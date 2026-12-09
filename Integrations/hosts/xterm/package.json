@@ -1,0 +1,7 @@
+{
+  "name": "swiftty-guest-xterm-replay",
+  "private": true,
+  "description": "Replays recorded guest-view output into xterm.js as VS Code ships it (docs/specs/swiftmux.md §14.8).",
+  "devDependencies": { "@xterm/headless": "6.1.0-beta.337" },
+  "scripts": { "replay": "node replay.js" }
+}

@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 
-ROLES = {"host", "bridge", "relay", "advertiser", "xcodebuild"}
+ROLES = {"host", "bridge", "relay", "advertiser", "holder", "xcodebuild"}
 TIMEOUT = 10
 # Proxies have a five-second worker/descendant cleanup budget of their own.
 TERMINATION_GRACE = 6

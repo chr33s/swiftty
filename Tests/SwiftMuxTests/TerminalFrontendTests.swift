@@ -9,6 +9,7 @@ import SwiftMuxProtocol
 import SwifttyCore
 import SwifttyEngine
 import TestSupport
+import Synchronization
 import Testing
 
 @Suite
@@ -1151,4 +1152,300 @@ struct TerminalClientTests {
 
 private func statusText(_ screen: ScreenBuffer) -> String {
   (0 ..< screen.columns).map { screen[$0, screen.rows - 1].text }.joined()
+}
+
+/// The guest view (docs/specs/swiftmux.md §14.4) against an outer PTY whose
+/// output the Swiftty engine parses as the host: everything the pane
+/// printed ends up once, in order, in the host's own scrollback.
+@Suite(.serialized, .processSignals, .timeLimit(.minutes(1)))
+@MainActor
+struct GuestClientTests {
+  final class Outer: @unchecked Sendable {
+    let master: Int32
+    let slave: Int32
+    let host: TerminalSession
+    let columns: Int
+    let rows: Int
+    /// Every byte the guest wrote, for replay into other host engines.
+    let recorded = Mutex<[UInt8]>([])
+    private let source: DispatchSourceRead
+
+    init(columns: Int, rows: Int) throws {
+      host = TerminalSession(columns: columns, rows: rows)
+      self.columns = columns
+      self.rows = rows
+      var m: Int32 = -1
+      var s: Int32 = -1
+      var size = winsize(
+        ws_row: UInt16(rows),
+        ws_col: UInt16(columns),
+        ws_xpixel: 0,
+        ws_ypixel: 0
+      )
+      try PTYAllocation.open(master: &m, slave: &s, size: &size)
+      master = m
+      slave = s
+      _ = fcntl(m, F_SETFL, fcntl(m, F_GETFL) | O_NONBLOCK)
+      source = DispatchSource.makeReadSource(
+        fileDescriptor: m,
+        queue: .global()
+      )
+      let host = self.host
+      source.setEventHandler { [weak self] in
+        guard let self else { return }
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        let n = read(m, &buffer, buffer.count)
+        if n > 0 {
+          self.recorded.withLock { $0 += buffer[0 ..< n] }
+          host.feed(Array(buffer[0 ..< n]))
+        }
+      }
+      source.resume()
+    }
+
+    func type(_ s: String) {
+      _ = s.utf8CString.withUnsafeBufferPointer {
+        write(master, $0.baseAddress, $0.count - 1)
+      }
+    }
+
+    var screen: [String] { host.withState { $0.screenLines } }
+
+    /// Scrollback and screen, oldest first.
+    var allLines: [String] {
+      host.mutate { st in
+        let history = st.retainedHistoryRows
+        let rows = st.rows
+        var out: [String] = []
+        var top = 0
+        while top < history + rows {
+          st.scrollViewportToBottom()
+          let offset = max(0, history - top)
+          st.scrollViewport(by: offset)
+          let shownTop = history - st.viewportOffset
+          let lines = st.screenLines
+          out += lines[(top - shownTop)...]
+          top = shownTop + rows
+        }
+        st.scrollViewportToBottom()
+        return out
+      }
+    }
+
+    /// With `SWIFTTY_GUEST_TRANSCRIPTS=DIR`, writes the guest's bytes and the
+    /// Swiftty host's resulting lines (scrollback, then screen), so other
+    /// host engines can replay them (`Integrations/hosts`).
+    func saveTranscript(_ name: String) {
+      guard
+        let dir = ProcessInfo.processInfo.environment[
+          "SWIFTTY_GUEST_TRANSCRIPTS"
+        ]
+      else { return }
+      let base = URL(fileURLWithPath: dir).appendingPathComponent(name)
+      try? Data(recorded.withLock { $0 })
+        .write(to: base.appendingPathExtension("bin"))
+      let header = "\(columns)x\(rows)\n"
+      try? Data((header + allLines.joined(separator: "\n")).utf8)
+        .write(to: base.appendingPathExtension("lines"))
+    }
+
+    func wait(_ predicate: @Sendable ([String]) -> Bool) async -> Bool {
+      for _ in 0 ..< 300 {
+        if predicate(screen) { return true }
+        try? await Task.sleep(for: .milliseconds(25))
+      }
+      return false
+    }
+
+    deinit {
+      source.cancel()
+      close(master)
+      close(slave)
+    }
+  }
+
+  private func start(
+    columns: Int = 60,
+    rows: Int = 10,
+    host: GuestHost = .vscode,
+    before command: String? = nil
+  ) async throws -> (
+    Outer, Harness, Task<TerminalClient.Outcome, Never>, MuxConnection
+  ) {
+    let h = try Harness()
+    let connection = try await h.connect(
+      .terminal,
+      capabilities: ClientCapabilities.supported.union(.semanticMarks)
+    )
+    guard
+      case let .created(ws) = try await connection.execute(
+        .newWorkspace(
+          NewWorkspaceRequest(
+            columns: columns,
+            rows: rows,
+            launch: shellLaunch()
+          )
+        )
+      ),
+      case let .attached(attachment, workspace) = try await connection.execute(
+        .attach(AttachRequest(.id(ws.id)))
+      ), let welcome = await connection.welcome
+    else { throw MuxError(.invalidRequest, "setup") }
+    let outer = try Outer(columns: columns, rows: rows)
+    if let command {
+      // Output from before this terminal attached, and a host buffer the
+      // editor restored from an earlier session.
+      let pane = workspace.tabs[0].activePane
+      try await connection.send(.text(command), to: pane)
+      try await Task.sleep(for: .milliseconds(500))
+      outer.host.feed(Array("stale-line\r\nstale-line\r\n".utf8))
+    }
+    let client = GuestClient(
+      connection: connection,
+      attachment: attachment,
+      workspace: workspace,
+      limits: welcome.limits,
+      features: welcome.features,
+      options: GuestClient.Options(host: host, prefill: command != nil),
+      tty: RawTTY(input: outer.slave, output: outer.slave)
+    )
+    let run = Task { await client.run() }
+    #expect(await outer.wait { $0.contains { $0.hasPrefix("$") } })
+    return (outer, h, run, connection)
+  }
+
+  private func rowsPrinted(_ lines: [String]) -> [String] {
+    lines.filter { $0.hasPrefix("row-") }
+  }
+
+  @Test
+  func slowOutputScrollsIntoTheHostScrollbackOnce() async throws {
+    let (outer, harness, run, _) = try await start()
+    _ = harness
+    defer { run.cancel() }
+    outer.type(
+      "i=0; while [ $i -lt 40 ]; do printf 'row-%02d\\n' $i; i=$((i+1)); sleep 0.01; done; echo end-marker\r"
+    )
+    #expect(await outer.wait { $0.contains("end-marker") })
+    let rows = rowsPrinted(outer.allLines)
+    #expect(rows == (0 ..< 40).map { String(format: "row-%02d", $0) })
+    outer.saveTranscript("slow-output")
+    // The host's normal screen is used: no alternate screen.
+    #expect(outer.host.withState { !$0.isAlternateScreen })
+  }
+
+  @Test
+  func fastOutputCatchesUpThroughHistoryRows() async throws {
+    let (outer, harness, run, _) = try await start()
+    _ = harness
+    defer { run.cancel() }
+    outer.type(
+      "i=0; while [ $i -lt 600 ]; do printf 'row-%03d\\n' $i; i=$((i+1)); done; echo end-marker\r"
+    )
+    #expect(await outer.wait { $0.contains("end-marker") })
+    try await Task.sleep(for: .milliseconds(200))
+    let rows = rowsPrinted(outer.allLines)
+    #expect(rows == (0 ..< 600).map { String(format: "row-%03d", $0) })
+    outer.saveTranscript("fast-output")
+  }
+
+  @Test
+  func reattachReplacesTheHostBufferWithHistory() async throws {
+    let (outer, harness, run, _) = try await start(
+      before:
+        "i=0; while [ $i -lt 100 ]; do printf 'row-%03d\\n' $i; i=$((i+1)); done\r"
+    )
+    _ = harness
+    defer { run.cancel() }
+    outer.type("echo after\r")
+    #expect(await outer.wait { $0.contains("after") })
+    let lines = outer.allLines
+    #expect(
+      rowsPrinted(lines) == (0 ..< 100).map { String(format: "row-%03d", $0) }
+    )
+    #expect(!lines.contains("stale-line"))
+    outer.saveTranscript("reattach-prefill")
+  }
+
+  /// A shell that marks its prompt, command line and output the way
+  /// VS Code's integration script does (OSC 633 with E) or the FinalTerm
+  /// way (OSC 133).
+  private static func markingShell(vscode: Bool) -> String {
+    let osc = vscode ? "633" : "133"
+    let report = vscode ? "printf '\\033]633;E;%s\\007' \"$cmd\"; " : ""
+    return
+      "run() { cmd=\"$*\"; \(report)printf '\\033]\(osc);C\\007'; eval \"$cmd\"; "
+      + "printf '\\033]\(osc);D;%d\\007' $?; }; "
+      + "PS1=\"$(printf '\\033]\(osc);A\\007')$ $(printf '\\033]\(osc);B\\007')\"\r"
+  }
+
+  @Test(arguments: [GuestHost.vscode, .zed])
+  func shellMarksReachTheHostOncePerCommand(host: GuestHost) async throws {
+    let (outer, harness, run, _) = try await start(host: host)
+    _ = harness
+    defer { run.cancel() }
+    outer.type(Self.markingShell(vscode: host == .vscode))
+    try await Task.sleep(for: .milliseconds(300))
+    outer.type("run echo first\r")
+    #expect(await outer.wait { $0.contains("first") })
+    outer.type("run false\r")
+    // Enough output to scroll the earlier commands into the scrollback.
+    outer.type("run seq -f fill-%g 0 29\r")
+    #expect(await outer.wait { $0.contains("fill-29") })
+    try await Task.sleep(for: .milliseconds(300))
+    let records = outer.host.withState { $0.commandRecords }
+    let lines = outer.allLines
+    let last = Array(records.filter(\.finished).suffix(3))
+    // Each command once, in order, with its exit status.
+    #expect(last.map(\.exitCode) == [0, 1, 0], "\(records)")
+    #expect(Set(records.map(\.promptRow)).count == records.count)
+    if host == .vscode {
+      // VS Code gets the command line the shell reported (633 ; E).
+      #expect(
+        last.map(\.commandLine) == [
+          "echo first", "false", "seq -f fill-%g 0 29",
+        ],
+        "\(records)"
+      )
+    }
+    // The first command's output row holds its output in the host, even
+    // though it scrolled into the scrollback since.
+    let base = outer.host.withState { $0.firstAbsoluteRow }
+    let row = try #require(last.first?.outputRow) - base
+    #expect(lines.indices.contains(row) && lines[row] == "first", "\(lines)")
+    #expect(row < outer.host.withState { $0.retainedHistoryRows })
+    outer.saveTranscript("marks-\(host.rawValue)")
+    // Hosts read a command's output from the bytes between its C and D
+    // marks (VS Code's `execution.read()`).
+    let stream = String(decoding: outer.recorded.withLock { $0 }, as: UTF8.self)
+    let family = host == .vscode ? "633" : "133"
+    let c = try #require(stream.range(of: "\u{1B}]\(family);C\u{07}"))
+    let d = try #require(
+      stream.range(of: "\u{1B}]\(family);D;0\u{07}", range: c.upperBound ..< stream.endIndex)
+    )
+    let start = stream.index(
+      c.lowerBound,
+      offsetBy: -400,
+      limitedBy: stream.startIndex
+    ) ?? stream.startIndex
+    let context = String(stream[start ..< d.upperBound])
+    #expect(
+      stream[c.upperBound ..< d.lowerBound].contains("first"),
+      "\(context.debugDescription)"
+    )
+  }
+
+  @Test
+  func fullScreenProgramsUseTheHostAlternateScreen() async throws {
+    let (outer, harness, run, _) = try await start()
+    _ = harness
+    defer { run.cancel() }
+    outer.type(
+      "printf '\\033[?1049hinside'; sleep 1; printf '\\033[?1049l'; echo back\r"
+    )
+    #expect(await outer.wait { $0.contains { $0.hasPrefix("inside") } })
+    #expect(outer.host.withState { $0.isAlternateScreen })
+    #expect(await outer.wait { $0.contains("back") })
+    #expect(outer.host.withState { !$0.isAlternateScreen })
+  }
 }

@@ -56,6 +56,16 @@ trap 'exit 143' TERM
 # The fixture generates this private environment file at runtime.
 # shellcheck source=/dev/null
 . "$env_file"
+# Optional (RST_UI_HOLD_LEASE=1): a Mac-side terminal takes the first
+# workspace the app detaches, so the app can open it as an observer
+# (docs/specs/roaming.md §7.7). Stopped with the fixture.
+if [ "${RST_UI_HOLD_LEASE:-}" = 1 ]; then
+  hold_identity=${RST_REAL_SSH_SIGN_IDENTITY:-$(security find-identity -v -p codesigning \
+    | awk '/"Developer ID Application/ { print $2; exit }')}
+  python3 -I "$repository_root/Scripts/real-ssh-process.py" start "$workspace" holder \
+    python3 -I "$repository_root/Scripts/ui-lease-holder.py" "$workspace" "$hold_identity" \
+    >/dev/null
+fi
 # A file for the SFTP browser to list.
 container exec "$(cat "$workspace/container.name")" \
   sh -c 'echo note > /home/rst/files/ui-note.txt && chown rst:rst /home/rst/files/ui-note.txt'
@@ -111,7 +121,9 @@ settings:
 packages:
   Swiftty: { path: "$repository_root" }
 targets:
-  $app:
+  # Not named `swiftty`: that also names the package's macOS executable,
+  # and the UI-test runner would resolve TEST_TARGET_NAME to it.
+  RoamingUIHost:
     type: application
     platform: $platform
     sources: $sources
@@ -129,17 +141,17 @@ targets:
     type: bundle.ui-testing
     platform: $platform
     sources: [{ path: "$repository_root/Tests/AppUITests" }]
-    dependencies: [{ target: $app }]
+    dependencies: [{ target: RoamingUIHost }]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.swiftty.roaming.uitests
-        TEST_TARGET_NAME: $app
+        TEST_TARGET_NAME: RoamingUIHost
         SUPPORTS_MACCATALYST: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         $signing
 schemes:
   RoamingUITests:
-    build: { targets: { $app: all, AppUITests: [test] } }
+    build: { targets: { RoamingUIHost: all, AppUITests: [test] } }
     test: { targets: [AppUITests] }
 YML
 (cd "$project" && xcodegen generate --quiet --spec project.yml)
@@ -158,6 +170,7 @@ echo "Testing $app on $destination (result bundle: $workspace/result.xcresult)"
 TEST_RUNNER_RST_UI_SCAN=${RST_UI_SCAN:-} \
 TEST_RUNNER_RST_UI_NEARBY=${RST_UI_ADVERTISE:-} \
 TEST_RUNNER_RST_UI_LOCAL_NETWORK=${RST_UI_LOCAL_NETWORK:-allow} \
+TEST_RUNNER_RST_UI_HOLD_LEASE=${RST_UI_HOLD_LEASE:-} \
 TEST_RUNNER_RST_UI_HOST=$RST_REAL_SSH_HOST \
 TEST_RUNNER_RST_UI_PORT=$RST_REAL_SSH_PORT \
 TEST_RUNNER_RST_UI_USER=$RST_REAL_SSH_USER \

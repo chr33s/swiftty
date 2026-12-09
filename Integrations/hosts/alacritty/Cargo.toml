@@ -1,0 +1,9 @@
+[package]
+name = "swiftty-guest-alacritty-replay"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Replays recorded guest-view output into alacritty_terminal, Zed's terminal engine (docs/specs/swiftmux.md §14.8)."
+
+[dependencies]
+alacritty_terminal = "=0.26.0"

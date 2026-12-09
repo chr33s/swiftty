@@ -72,6 +72,10 @@ struct WorkspaceMigrationCheckpoint: Codable {
   var launch: LaunchSpec
   /// Nil from an older worker: the candidate uses its own discovery.
   var configPath: String?
+  /// Nil from an older worker or a workspace without one.
+  var origin: WorkspaceOrigin?
+  var endWhenDetached: Bool?
+  var detachedTimeout: Double?
   var layoutRevision: UInt64
   var outputOptOut: Bool
   var panes: [PaneCheckpoint]
@@ -264,6 +268,9 @@ extension MuxService {
       wasAttachedLocally: ws.wasAttachedLocally,
       launch: ws.launch,
       configPath: ws.configPath,
+      origin: ws.origin,
+      endWhenDetached: ws.endWhenDetached,
+      detachedTimeout: ws.detachedTimeout,
       layoutRevision: ws.layoutRevision,
       outputOptOut: ws.outputOptOut,
       panes: panesOut,
@@ -440,6 +447,9 @@ extension MuxService {
     ws.wasAttachedLocally = checkpoint.wasAttachedLocally
     ws.layoutRevision = checkpoint.layoutRevision
     ws.outputOptOut = checkpoint.outputOptOut
+    ws.origin = checkpoint.origin
+    ws.endWhenDetached = checkpoint.endWhenDetached ?? false
+    ws.detachedTimeout = checkpoint.detachedTimeout
     workspaces = [ws]
     workerWorkspaceClaimed = true
     attention = InboxHub(

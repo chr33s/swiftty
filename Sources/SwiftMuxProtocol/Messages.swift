@@ -104,6 +104,9 @@ public struct ClientCapabilities: OptionSet, Codable, Sendable, Equatable {
   /// empty. Without it, attaching to a workspace that has a layer is
   /// refused.
   public static let floatingLayers = ClientCapabilities(rawValue: 1 << 9)
+  /// `semantics` events: shell-integration marks for guest hosts
+  /// (docs/specs/swiftmux.md §14.5).
+  public static let semanticMarks = ClientCapabilities(rawValue: 1 << 10)
 
   public static let supported: ClientCapabilities = [
     .attachReadiness, .observers, .viewerViewport, .binaryFrames, .frameDeltas,
@@ -236,13 +239,100 @@ public struct ServiceFeatures: OptionSet, Codable, Sendable, Equatable {
   /// `automationAction`: a `js:NAME` key binding runs a registered
   /// `config.js` handler. Older workers only know `automationKey`.
   public static let javaScriptKeyActions = ServiceFeatures(rawValue: 1 << 17)
+  /// `historyRows` (docs/specs/swiftmux.md §14.4).
+  public static let historyRows = ServiceFeatures(rawValue: 1 << 18)
+  /// `semantics` events to clients with `ClientCapabilities.semanticMarks`
+  /// (§14.5).
+  public static let semanticMarks = ServiceFeatures(rawValue: 1 << 19)
 
   public static let supported: ServiceFeatures = [
     .mouseReporting, .historyJumps, .terminalControl, .shellIntegration,
     .keypadKeys, .kittyClipboard, .dropTargets, .javaScript, .binaryFrames,
     .frameDeltas, .liveSelection, .inboxAcknowledgementTokens, .roamingControl,
-    .kittyGraphics, .floatingLayers, .javaScriptKeyActions,
+    .kittyGraphics, .floatingLayers, .javaScriptKeyActions, .historyRows,
+    .semanticMarks,
   ]
+}
+
+/// One shell command's marks (OSC 133 / OSC 633) as absolute rows of the
+/// pane's history generation (docs/specs/swiftmux.md §14.5).
+public struct CommandMarks: Codable, Sendable, Equatable {
+  public static let maxCommandLineBytes = 4096
+  /// A: the prompt starts on this row.
+  public var promptRow: Int
+  /// B: the command line starts here.
+  public var inputRow: Int?
+  public var inputColumn: Int?
+  /// C: output starts on this row.
+  public var outputRow: Int?
+  /// The command line, as the shell reported it or as typed. Untrusted.
+  public var commandLine: String?
+  /// D: the command finished.
+  public var finished: Bool
+  public var exitCode: Int?
+
+  public init(
+    promptRow: Int,
+    inputRow: Int? = nil,
+    inputColumn: Int? = nil,
+    outputRow: Int? = nil,
+    commandLine: String? = nil,
+    finished: Bool = false,
+    exitCode: Int? = nil
+  ) {
+    self.promptRow = promptRow
+    self.inputRow = inputRow
+    self.inputColumn = inputColumn
+    self.outputRow = outputRow
+    self.commandLine = commandLine
+    self.finished = finished
+    self.exitCode = exitCode
+  }
+}
+
+/// A pane's recent shell commands, working directory and whether its shell
+/// reports command lines (OSC 633 ; E), sent when any changes.
+public struct PaneSemantics: Codable, Sendable, Equatable {
+  public static let maxCommands = 128
+  public var pane: PaneID
+  public var generation: UInt64
+  /// Oldest first.
+  public var commands: [CommandMarks]
+  public var workingDirectory: String?
+  public var richCommands: Bool
+
+  public init(
+    pane: PaneID,
+    generation: UInt64,
+    commands: [CommandMarks],
+    workingDirectory: String?,
+    richCommands: Bool
+  ) {
+    self.pane = pane
+    self.generation = generation
+    self.commands = commands
+    self.workingDirectory = workingDirectory
+    self.richCommands = richCommands
+  }
+}
+
+/// Main-screen rows of one pane by absolute address
+/// (docs/specs/swiftmux.md §14.4), for guest hosts that keep their own
+/// scrollback. Moves no viewport.
+public struct HistoryRows: Codable, Sendable, Equatable {
+  /// Rows per request.
+  public static let maxRows = 256
+  public var generation: UInt64
+  /// Absolute row of `output`'s first row (after clamping to what exists).
+  public var first: Int
+  /// `SavedOutput` encoding of the rows.
+  public var output: Data
+
+  public init(generation: UInt64, first: Int, output: Data) {
+    self.generation = generation
+    self.first = first
+    self.output = output
+  }
 }
 
 public struct Welcome: Codable, Sendable {
@@ -467,6 +557,49 @@ public struct WorkspaceSnapshot: Codable, Sendable, Equatable {
   }
 }
 
+/// Where a workspace was opened from (docs/specs/swiftmux.md §14.2): a guest
+/// host such as VS Code or Zed, its project directory and an optional client
+/// key. A selection label for `swmux open`, never authority.
+public struct WorkspaceOrigin: Codable, Sendable, Hashable {
+  public static let maxHostBytes = 64
+  public static let maxProjectBytes = 1024
+  public static let maxKeyBytes = 256
+  /// The origin key of workspaces started for agent terminals; `open`
+  /// never resumes one.
+  public static let agentKey = "agent"
+
+  /// VS Code's agent tools mark the hidden terminals they start
+  /// (`COPILOT_AGENT=1`, `AI_AGENT=github_copilot_…`). Other tools export
+  /// `AI_AGENT` to everything they run, and an editor started from one
+  /// would inherit it, so only VS Code's own value counts.
+  public static func isAgentTerminal(_ env: [String: String]) -> Bool {
+    !(env["COPILOT_AGENT"] ?? "").isEmpty
+      || (env["AI_AGENT"] ?? "").hasPrefix("github_copilot")
+  }
+
+  public var host: String
+  public var project: String
+  public var key: String?
+
+  public init(host: String, project: String, key: String? = nil) {
+    self.host = host
+    self.project = project
+    self.key = key
+  }
+
+  /// Nonempty, bounded and free of control characters.
+  public var isValid: Bool {
+    func ok(_ text: String, _ limit: Int) -> Bool {
+      !text.isEmpty && text.utf8.count <= limit
+        && !text.unicodeScalars.contains {
+          $0.value < 0x20 || (0x7F ... 0x9F).contains($0.value)
+        }
+    }
+    return ok(host, Self.maxHostBytes) && ok(project, Self.maxProjectBytes)
+      && project.hasPrefix("/") && key.map { ok($0, Self.maxKeyBytes) } ?? true
+  }
+}
+
 public struct WorkspaceSummary: Codable, Sendable, Hashable {
   public var id: WorkspaceID
   public var name: String
@@ -480,6 +613,10 @@ public struct WorkspaceSummary: Codable, Sendable, Hashable {
   public var leaseHolder: LeaseHolder?
   /// Panes whose process has not exited (nil from older services).
   public var livePaneCount: Int?
+  /// Where the workspace was opened from (nil for none, or older services).
+  public var origin: WorkspaceOrigin?
+  /// Number of observer attachments (nil from older services).
+  public var observerCount: Int?
 
   public init(
     id: WorkspaceID,
@@ -490,8 +627,12 @@ public struct WorkspaceSummary: Codable, Sendable, Hashable {
     isAttached: Bool,
     leaseGeneration: UInt64 = 0,
     leaseHolder: LeaseHolder? = nil,
-    livePaneCount: Int? = nil
+    livePaneCount: Int? = nil,
+    origin: WorkspaceOrigin? = nil,
+    observerCount: Int? = nil
   ) {
+    self.origin = origin
+    self.observerCount = observerCount
     self.id = id
     self.name = name
     self.tabCount = tabCount
@@ -683,6 +824,14 @@ public struct NewWorkspaceRequest: Codable, Sendable, Equatable {
   /// `terminal.preferred_shell` from it for new tabs and splits. Nil uses
   /// the service's own discovery.
   public var configPath: String?
+  /// Where the workspace is opened from (docs/specs/swiftmux.md §14.2).
+  public var origin: WorkspaceOrigin?
+  /// End the workspace when its last attachment detaches (agent terminals,
+  /// §14.5). Nil or false keeps it, as every other workspace.
+  public var endWhenDetached: Bool?
+  /// End the workspace once nothing has been attached to it for this many
+  /// seconds (`multiplexer.guest_detached_ttl_hours`, §14.3). Nil never.
+  public var detachedTimeout: Double?
 
   public init(
     name: String? = nil,
@@ -691,8 +840,14 @@ public struct NewWorkspaceRequest: Codable, Sendable, Equatable {
     launch: LaunchSpec = LaunchSpec(),
     remainOnExit: Bool = false,
     baseLaunch: LaunchSpec? = nil,
-    configPath: String? = nil
+    configPath: String? = nil,
+    origin: WorkspaceOrigin? = nil,
+    endWhenDetached: Bool? = nil,
+    detachedTimeout: Double? = nil
   ) {
+    self.origin = origin
+    self.endWhenDetached = endWhenDetached
+    self.detachedTimeout = detachedTimeout
     self.name = name
     self.columns = columns
     self.rows = rows
@@ -887,6 +1042,10 @@ public enum MuxCommand: Codable, Sendable, Equatable {
   /// Moves this attachment's viewport. Does not resize the PTY.
   /// Observers may call it; it never changes another viewer's anchor.
   case setViewport(ViewportRequest)
+  /// Main-screen rows `first ..< first + count` (at most
+  /// `HistoryRows.maxRows`) of `generation`, clamped to what is retained.
+  /// A stale generation fails `historyUnavailable`.
+  case historyRows(pane: PaneID, generation: UInt64, first: Int, count: Int)
 
   // History: each attachment's viewport. Observers may scroll and search.
   case scroll(pane: PaneID, ScrollRequest)
@@ -1059,6 +1218,7 @@ public enum MuxReply: Codable, Sendable, Equatable {
   case createdFromTemplate(WorkspaceSnapshot, WorkspaceTemplateOutcome)
   case savedLayoutState(SavedLayoutState)
   case savedOutputPage(SavedOutputPage)
+  case historyRows(HistoryRows)
   case attached(attachment: AttachmentID, workspace: WorkspaceSnapshot)
   case layout(WorkspaceSnapshot)
   case pane(PaneID)
@@ -1286,6 +1446,9 @@ public enum MuxEvent: Codable, Sendable {
   /// The controller only, with `ClientCapabilities.clipboardRequests`.
   case clipboardRead(MuxClipboardRead)
   case clipboardWrite(MuxClipboardWrite)
+  /// Shell-integration marks of a subscribed pane, to clients with
+  /// `ClientCapabilities.semanticMarks` (docs/specs/swiftmux.md §14.5).
+  case semantics(PaneSemantics)
 }
 
 public enum PasteState: String, Codable, Sendable {

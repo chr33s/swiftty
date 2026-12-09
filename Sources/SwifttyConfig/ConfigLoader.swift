@@ -307,6 +307,20 @@ public enum ConfigLoader {
         "Escape delay must be between 0 and 1000 milliseconds"
       ),
       (
+        ["multiplexer", "guest_scrollback_rows"],
+        MultiplexerConfig.guestScrollbackRange.contains(
+          config.multiplexer.guestScrollbackRows
+        ),
+        "Guest scrollback rows must be between 0 and 100000"
+      ),
+      (
+        ["multiplexer", "guest_detached_ttl_hours"],
+        config.multiplexer.guestDetachedTTLHours.map {
+          MultiplexerConfig.guestDetachedTTLRange.contains($0)
+        } ?? true,
+        "Guest detached TTL must be between 1 and 8760 hours"
+      ),
+      (
         ["connection", "attempts_per_burst"],
         ConnectionConfig.attemptRange.contains(
           config.connection.attemptsPerBurst

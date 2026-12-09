@@ -774,7 +774,7 @@ file; the iOS, iPadOS, visionOS and tvOS clients store it as canonical JSON
 | `terminal` | `shell: null` (default login shell; an executable path, not a command), `scrollback_limit: 10000` history rows, `scrollback_limit_bytes: 10000000`, `scrollback_compression: true`, `working_directory` (absolute or `~/` path, `home` or `inherit`; default home for the app), `rectangle_checksum_report: false` (DECRQCRA replies). SwiftMux panes apply the service's history limits, so the byte limit, compression and checksum keys affect direct-client terminals only |
 | `roaming` | Optional; present enables the durable gateway's remote-client listener ([attention.md §1](attention.md)): `bind_address` and `advertised_host` (required), `port: 51222`, `state_directory` (default `~/Library/Application Support/SwiftMux/roaming`; relative to the file's directory). Read at gateway launch; holds no keys or certificates |
 | `keybindings` | Empty array; each entry requires `trigger` and `action` strings |
-| `multiplexer` | `prefix: "C-b"` (`C-<letter>`), `escape_delay_ms: 30` (0–1000), `remain_on_exit: false`; read by `swmux` |
+| `multiplexer` | `prefix: "C-b"` (`C-<letter>`), `escape_delay_ms: 30` (0–1000), `remain_on_exit: false`, `guest_scrollback_rows: 1000` (0–100,000, [swiftmux.md §14.4](swiftmux.md)), `guest_detached_ttl_hours` (unset, 1–8,760, §14.3); read by `swmux` |
 | `connection` | `auto_reconnect: true`, `attempts_per_burst: 3` (1–10), `health_checks: true`, `probe_interval: 30` (15–300 s), `keep_alive: true`, `force_ipv4: false`; ordinary SSH in the direct client ([roaming.md §9.1](roaming.md)) |
 
 - Optional `theme`, `copy_on_select`, `mouse_hide_while_typing`, `cursor_style`

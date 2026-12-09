@@ -55,13 +55,14 @@ after the command exits within its budget.
 
 - `swmux` is the terminal client. With no command it attaches to the newest
   workspace or creates one. Commands: `new [-s NAME] [-c DIR] [-d] [-- CMD]`,
-  `attach [-t NAME|ID]`, `list` (`ls`), `end -t NAME|ID`, `status`,
+  `attach [-t NAME|ID]`, `open [--key KEY] [-c DIR] [-s NAME] [-- CMD]`,
+  `list` (`ls`, `--json`), `end -t NAME|ID`, `status`,
   `restore [-t NAME|ID] [-d] [--run-saved-commands]` and `saved`
   (`list`, `policy`, `delete`). `--gateway-service NAME` selects another
   gateway than the installed one. Listings include retained unavailable
   workspaces and their IDs; use an ID with `end -t ID` when name metadata is
-  unavailable. Attaching runs only inside Swiftty (`TERM_PROGRAM=swiftty`, or
-  pass `--allow-host`). The prefix is `C-b`; press `C-b ?` for the bindings
+  unavailable. Attaching runs only inside Swiftty, VS Code or Zed
+  (`TERM_PROGRAM`), or with `--allow-host`. The prefix is `C-b`; press `C-b ?` for the bindings
   (the [workspace actions](configuration.md#workspace-actions) use their
   table's prefix keys), and prefix then `d` detaches. An attached terminal
   reconnects after gateway transport loss when its retained worker is
@@ -69,6 +70,38 @@ after the command exits within its budget.
   Its settings are the `multiplexer` section of the
   [configuration](configuration.md) file: `prefix` (`C-<letter>`),
   `escape_delay_ms` and `remain_on_exit`.
+- **Editor terminals.** VS Code's and Zed's terminals can run `swmux open`
+  instead of a shell, so their shells survive the editor quitting and show up
+  in Open Workspace… and on your other devices
+  ([specs/swiftmux.md §14](specs/swiftmux.md)):
+
+  ```jsonc
+  // VS Code settings.json
+  "terminal.integrated.profiles.osx": {
+    "Swiftty": { "path": "/Applications/Swiftty.app/Contents/MacOS/swmux",
+                 "args": ["open"] }
+  },
+  "terminal.integrated.defaultProfile.osx": "Swiftty"
+
+  // Zed settings.json
+  "terminal": { "shell": { "with_arguments": {
+    "program": "/Applications/Swiftty.app/Contents/MacOS/swmux",
+    "args": ["open"] } } }
+  ```
+
+  `open` resumes the oldest free workspace opened from the same editor and
+  directory, or creates one; closing an editor terminal detaches it and
+  `exit` ends it. The editor keeps its own tabs, scrollback, find and links:
+  `swmux` shows one pane with no prefix key, writes output into the editor's
+  scrollback, and sends shell-integration marks (OSC 633 to VS Code, OSC 133
+  to Zed) for command decorations and agent tools. VS Code's agent terminals
+  get a fresh workspace that ends when they close. Typing in a terminal whose
+  workspace another client controls takes control; losing control leaves it
+  showing the shell as an observer. `multiplexer.guest_scrollback_rows` and
+  `multiplexer.guest_detached_ttl_hours` tune it. The VS Code extension in
+  `Integrations/vscode` adds exact reattachment per terminal, ending a
+  workspace when you close its terminal, a SwiftMux Workspaces view and inbox
+  notifications.
 - Every Swiftty app window is a SwiftMux workspace routed through the gateway;
   its commands, shortcuts and startup are in
   [specs/swiftmux.md §13](specs/swiftmux.md). Quit detaches windows without

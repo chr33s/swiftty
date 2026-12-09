@@ -154,6 +154,10 @@ public struct RoamingStatus: Hashable, Sendable {
   public var roamingEndpoint: BootstrapEndpoint?
   /// The workspace's tabs and panes, from a host with `layoutControl`.
   public var layout: RemoteLayout?
+  /// True while this device only observes (docs/specs/roaming.md §7.7).
+  public var observing: Bool = false
+  /// Who controls the workspace, from a host with `observe`.
+  public var lease: ControlMessage.LeaseState?
 
   public init(
     state: ClientConnectionState = .idle,

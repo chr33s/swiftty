@@ -131,6 +131,48 @@ final class RoamingAppUITests: XCTestCase {
     XCTAssertTrue(element("hosts.add").waitForExistence(timeout: 10))
   }
 
+  /// A workspace the Mac controls opens as an observer (docs/specs/roaming.md
+  /// §7.7): the screen shows it, a banner names the controller, typing asks
+  /// to take control, and Take Control makes this device the writer of the
+  /// same shell. Needs RST_UI_HOLD_LEASE=1: the script's holder attaches a
+  /// terminal on the Mac to the workspace this test detaches.
+  func testHeldWorkspaceOpensAsObserverAndTakesControl() throws {
+    guard ProcessInfo.processInfo.environment["RST_UI_HOLD_LEASE"] == "1" else {
+      throw XCTSkip("Run with RST_UI_HOLD_LEASE=1 Scripts/test-app-ui.sh")
+    }
+    addHost(nickname: "UI Box")
+    openHost("UI Box")
+    let fingerprint = element("trust.fingerprint")
+    XCTAssertTrue(fingerprint.waitForExistence(timeout: 30), "no trust prompt")
+    press(element("trust.accept"))
+    signIn()
+    chooseNewWorkspace()
+    waitForConnected()
+    waitForPrompt()
+    typeLine("export OBS_MARK=held-$((5*5)); echo set-$OBS_MARK")
+    waitForScreen(containing: "set-held-25")
+    closeTerminal()
+    // The Mac takes the workspace once it is detached.
+    sleep(4)
+
+    openHost("UI Box")
+    chooseExistingWorkspace()
+    let take = element("session.takeControl")
+    XCTAssertTrue(take.waitForExistence(timeout: 60), "no observer banner")
+    XCTAssertTrue(anyText("Viewing").exists || take.exists)
+    waitForScreen(containing: "set-held-25")
+    // Typing while observing asks first and sends nothing.
+    terminalInputTarget().typeText("x")
+    let ask = element("session.takeControl.confirm")
+    XCTAssertTrue(ask.waitForExistence(timeout: 10), "no take-control prompt")
+    press(ask)
+    XCTAssertTrue(take.waitForNonExistence(timeout: 30), "still observing")
+    waitForConnected()
+    typeLine("echo taken-$OBS_MARK")
+    waitForScreen(containing: "taken-held-25")
+    closeTerminal()
+  }
+
   /// Rejecting an unknown host key sends no credentials: no password
   /// prompt, never connected.
   func testRejectUnknownHostKey() throws {

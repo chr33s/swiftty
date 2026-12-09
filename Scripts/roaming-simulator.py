@@ -143,7 +143,7 @@ def require_test_result(bundle, output):
     ], timeout=10)
     output.write_bytes(report)
     summary = json.loads(report)
-    expected = {"totalTestCount": 2, "passedTests": 2, "failedTests": 0,
+    expected = {"totalTestCount": 3, "passedTests": 3, "failedTests": 0,
                 "skippedTests": 0, "expectedFailures": 0}
     if (not isinstance(summary, dict) or summary.get("result") != "Passed"
             or any(type(summary.get(key)) is not int or summary[key] != value

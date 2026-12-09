@@ -540,6 +540,19 @@
           "type": "boolean",
           "default": false,
           "description": "Keep a pane's final screen after its process exits."
+        },
+        "guest_scrollback_rows": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "default": 1000,
+          "description": "History rows swmux writes into a guest host's own scrollback (VS Code, Zed) when output outruns the screen or a terminal reattaches."
+        },
+        "guest_detached_ttl_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8760,
+          "description": "End a workspace swmux open created once nothing has been attached to it for this many hours. Unset never ends one."
         }
       }
     },

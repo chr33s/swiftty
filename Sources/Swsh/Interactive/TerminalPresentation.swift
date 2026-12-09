@@ -37,8 +37,24 @@ struct TerminalPresentation {
     try terminal.write(Array("\u{1B}]133;A\u{7}".utf8))
   }
 
-  func command() throws {
-    if enabled { try terminal.write(Array("\u{1B}]133;C\u{7}".utf8)) }
+  /// Reports the command line (OSC 633 ; E, in VS Code's escaping) before
+  /// output starts, so a host need not read it back from the screen.
+  func command(_ line: [UInt8] = []) throws {
+    guard enabled else { return }
+    var bytes = Array("\u{1B}]633;E;".utf8)
+    var text = line
+    while text.last == 10 || text.last == 13 { text.removeLast() }
+    let digits = Array("0123456789abcdef".utf8)
+    for byte in text.prefix(4096) {
+      switch byte {
+      case 92: bytes += [92, 92]
+      case 59, 0 ... 32, 127:
+        bytes += [92, 120, digits[Int(byte >> 4)], digits[Int(byte & 15)]]
+      default: bytes.append(byte)
+      }
+    }
+    bytes += Array("\u{7}\u{1B}]133;C\u{7}".utf8)
+    try terminal.write(bytes)
   }
 
   func finished(_ status: Int32) throws {

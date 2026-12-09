@@ -135,6 +135,38 @@ struct RoamingSurfaceView: View {
     )
     .uiTestingScreenProbe(controller.model).terminalBacking()
     .overlay { overlay }
+    .safeAreaInset(edge: .top) {
+      if controller.observing {
+        HStack {
+          let holder = controller.controlHolder ?? "the Mac"
+          Label(
+            .localized("Viewing — controlled by \(holder)"),
+            systemImage: "eye"
+          )
+          Spacer()
+          Button(.localized("Take Control")) { controller.takeControl() }
+            .accessibilityIdentifier("session.takeControl")
+        }
+        .font(.caption).padding(8).glassPanel(cornerRadius: 0)
+      }
+    }
+    .confirmationDialog(
+      Text("Take control of this workspace?", bundle: #bundle),
+      isPresented: Binding(
+        get: { controller.takeControlPrompt },
+        set: { if !$0 { controller.takeControlPrompt = false } }
+      ),
+      titleVisibility: .visible
+    ) {
+      Button(.localized("Take Control")) { controller.takeControl() }
+        .accessibilityIdentifier("session.takeControl.confirm")
+      Button(.localized("Cancel"), role: .cancel) {}
+    } message: {
+      Text(
+        "\(controller.controlHolder ?? "The Mac") controls it now. What you typed was not sent.",
+        bundle: #bundle
+      )
+    }
     .safeAreaInset(edge: .bottom) {
       if controller.offersOrdinarySSH {
         FallbackBanner(

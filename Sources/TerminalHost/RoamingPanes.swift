@@ -70,6 +70,9 @@ package protocol RoamingMux: AnyObject {
   )
   /// Shows the history window starting at `top` (nil: live output).
   func present(pane: PaneID, top: Int?, generation: UInt64)
+  /// The connection's attachment changed role (docs/specs/roaming.md
+  /// §7.7): subscriptions and frames belonged to the previous one.
+  func attachmentChanged()
 }
 
 extension RoamingMux {

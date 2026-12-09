@@ -8,6 +8,11 @@ public enum DecodedInput: Equatable, Sendable {
   /// The outer terminal answering a query (kitty graphics, DA1). Never
   /// forwarded to the remote program (docs/specs/graphics.md §16.5).
   case reply(TerminalReply)
+  /// An SGR (1006) mouse report, decoded only by clients that enabled
+  /// mouse reporting on the outer terminal (guest hosts). Zero-based cells.
+  case mouse(MuxMouse)
+  /// Focus in (true) or out, reported after the client enabled mode 1004.
+  case focus(Bool)
 }
 
 /// Incrementally decodes bytes from the fixed Swiftty outer profile into
@@ -246,6 +251,13 @@ public struct InputDecoder {
   }
 
   static func csi(_ params: String, _ final: UInt8) -> DecodedInput? {
+    if params.hasPrefix("<"),
+      final == UInt8(ascii: "M") || final == UInt8(ascii: "m")
+    {
+      return sgrMouse(params.dropFirst(), release: final == UInt8(ascii: "m"))
+    }
+    if params.isEmpty, final == UInt8(ascii: "I") { return .focus(true) }
+    if params.isEmpty, final == UInt8(ascii: "O") { return .focus(false) }
     let parts = params.split(separator: ";", omittingEmptySubsequences: false)
     let first = parts.first.flatMap { Int($0) }
     let modifiers = parts.count > 1 ? Self.modifiers(Int(parts[1]) ?? 1) : []
@@ -289,6 +301,38 @@ public struct InputDecoder {
     guard let key else { return nil }
     if final == UInt8(ascii: "Z") { return .key(.tab, modifiers.union(.shift)) }
     return .key(key, modifiers)
+  }
+
+  /// `CSI < b ; x ; y M|m`: button bits 0–1 (0 left, 1 middle, 2 right,
+  /// 3 none), 4 shift, 8 alt, 16 control, 32 motion, 64 wheel.
+  static func sgrMouse(_ params: Substring, release: Bool) -> DecodedInput? {
+    let parts = params.split(separator: ";").compactMap { Int($0) }
+    guard parts.count == 3, parts[0] >= 0, parts[1] >= 1, parts[2] >= 1 else {
+      return nil
+    }
+    let code = parts[0]
+    var modifiers: MuxKeyModifiers = []
+    if code & 4 != 0 { modifiers.insert(.shift) }
+    if code & 8 != 0 { modifiers.insert(.alt) }
+    if code & 16 != 0 { modifiers.insert(.control) }
+    let low = code & 3
+    let button: MuxMouse.Button
+    if code & 64 != 0 {
+      button = [.wheelUp, .wheelDown, .wheelLeft, .wheelRight][low]
+    } else {
+      button = [.left, .middle, .right, .none][low]
+    }
+    let action: MuxMouse.Action =
+      code & 32 != 0 ? .motion : release ? .release : .press
+    return .mouse(
+      MuxMouse(
+        action,
+        button,
+        column: parts[1] - 1,
+        row: parts[2] - 1,
+        modifiers: modifiers
+      )
+    )
   }
 
   /// xterm modifier parameter: 1 + (shift 1 | alt 2 | ctrl 4).

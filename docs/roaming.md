@@ -27,8 +27,11 @@ section (`swiftty --configure-roaming`, through the typed editor; given options
 replace only their values) and installs the signed bootstrap helper at
 `/usr/local/libexec/swifttyd` (`swifttyd status` checks it). The host's keys and
 control socket stay in `~/Library/Application Support/SwiftMux/roaming`, never
-in config.jsonc. Enable Remote Login yourself. A workspace the Mac app controls
-is refused (`writerBusy`) unless the client resumes with `takeover`.
+in config.jsonc. Enable Remote Login yourself. A workspace the Mac app (or an
+editor terminal) controls opens on your device as an observer: you see it
+live, and typing asks to take control
+([specs/roaming.md §7.7](specs/roaming.md)). Older clients are refused
+(`writerBusy`) unless they resume with `takeover`.
 
 To allow incoming connections to the installed `swiftmux-gateway` through the
 macOS firewall, run `Scripts/install.sh --roaming --configure-firewall`.

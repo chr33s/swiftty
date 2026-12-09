@@ -5,9 +5,11 @@ SwiftMux is a persistent per-user terminal-session service for Swiftty on macOS
 shells, PTYs, terminal emulation, bounded history and workspace layouts; Swiftty
 is the only frontend. §1–§12 specify the service, its owned-frame contract, the
 `swmux` terminal client and the native pane adapter; §13 specifies the native
-workspace window.
+workspace window; §14 proposes `swmux` as a guest in other applications'
+terminals, such as VS Code and Zed.
 
-Status: implemented (version 0.2); evidence in [§11], latest 2026-11-21.
+Status: implemented (version 0.2); evidence in [§11], latest 2026-11-21. [§14]
+is proposed and not implemented.
 
 ## 1. Product decision and delivery sequence
 
@@ -149,7 +151,8 @@ writes. Closing the connection rejects later old-generation messages.
 observers (a fixed cap); a second controller or fifth observer is refused, and a
 connection requesting no role attaches as the controller. Observers are
 authenticated local same-user peers; remote clients are refused and roaming
-observers are not authorized. Each attachment has its own identity and
+observers are not authorized ([§14.6] proposes roaming observers and takeover on
+input). Each attachment has its own identity and
 capabilities. Observers may subscribe and unsubscribe, receive frames, scroll
 and search history, and read workspace metadata, including status and workspace
 lists. The server rejects observer shell input, paste, resize, focus or layout
@@ -556,6 +559,8 @@ Use one fixed, tested outer profile from the shipped Swiftty build, implementing
 only its verified cursor/erase/SGR, truecolor, alternate-screen and input
 sequences, with no capability discovery, fallback palette, compatibility
 override or outer terminfo lookup. The inner terminfo entry remains required.
+[§14.4] proposes a second pinned profile for guest hosts; it adds no capability
+discovery.
 
 Decode outer bytes incrementally into text, standard special keys, modifiers,
 prefix commands and bracketed paste. Keep a documented ESC inter-byte policy,
@@ -1099,8 +1104,408 @@ The tests of [§7.6], and:
 - Configuration reload and Quit reach every window; stale service instances and
   frames are rejected.
 
+## 14. Guest hosts
+
+Status: implemented 2026-12-09. This section amends [§3] (observers and
+takeover) and [§6] (a second outer profile). Its RST/1 side is [roaming.md
+§7.7](roaming.md), with service rules in [attention.md
+§1.4–§1.6](attention.md). In-process (roaming) clients may now observe.
+
+A guest host is another application's terminal that runs `swmux` as its
+process; VS Code's integrated terminal and Zed's terminal panel come first. The
+shell is then an ordinary SwiftMux pane: it survives the editor quitting, and
+the Swiftty app, `swmux` and roaming clients show it through Open Workspace… and
+the workspace chooser. The host keeps what it already does well (tabs, splits,
+scrollback, find, selection and link detection), so `swmux` shows one pane and
+adds no chrome. [§14.1]–[§14.6] need no code in the host; [§14.7] is an optional
+VS Code extension.
+
+### 14.1 Hosts and identity
+
+| Host | `TERM_PROGRAM` | Outer profile and view | Marks ([§14.5]) |
+|---|---|---|---|
+| Swiftty | `swiftty` | `swiftty-xterm-256color/1`, multiplexer view ([§6]) | — |
+| VS Code | `vscode` | `swiftty-guest-xterm/1`, guest view ([§14.4]) | OSC 633 only |
+| Zed | `zed` | `swiftty-guest-xterm/1`, guest view | OSC 133, OSC 7 |
+
+- `swmux` chooses the view from `TERM_PROGRAM` before the environment snapshot
+  drops it. An unlisted host still needs `--allow-host` and gets the guest
+  view, unqualified.
+- Hosts never speak SMX. The host launches the signed `swmux` in the app bundle,
+  and the gateway authenticates that executable as it does any client ([§4]);
+  the host's own identity grants nothing.
+- The nesting guard stays: inside a pane (`SWMUX` set), `open` and `attach`
+  refuse.
+- Qualified host versions are pinned together with the build ([§1]).
+
+Setup is a host setting that runs `swmux open` ([§14.2]):
+
+```jsonc
+// VS Code settings.json
+"terminal.integrated.profiles.osx": {
+  "Swiftty": {
+    "path": "/Applications/Swiftty.app/Contents/MacOS/swmux",
+    "args": ["open"]
+  }
+},
+"terminal.integrated.defaultProfile.osx": "Swiftty"
+
+// Zed settings.json
+"terminal": {
+  "shell": {
+    "with_arguments": {
+      "program": "/Applications/Swiftty.app/Contents/MacOS/swmux",
+      "args": ["open"]
+    }
+  }
+}
+```
+
+### 14.2 Origin and `swmux open`
+
+**Origin.** `NewWorkspaceRequest.origin` and `WorkspaceSummary.origin` carry an
+optional `WorkspaceOrigin`: the host (a bare `ProgramName`, at most 64 bytes),
+the project directory (an absolute, symlink-resolved path of at most 1,024
+bytes) and an optional client key of at most 256 bytes, none with control
+characters. The worker keeps the origin with the workspace and carries it
+through planned replacement. An origin is a selection label, not authority: any
+same-user client may still attach any workspace. Summaries also carry
+`observerCount`.
+
+**`swmux open [--key KEY] [-c DIR] [-s NAME] [-- COMMAND...]`** builds the
+origin from `TERM_PROGRAM`, `-c` (default: the current directory) and `--key`,
+lists the gateway's workspaces, and tries to attach, as controller and oldest
+first, each available one with an equal origin, no controller and at least one
+live pane. The worker's lease decides races: a workspace another `open`
+attached first refuses this one, which tries the next, and only an `open` that
+finds none left creates a workspace with the origin. So N restored terminals
+take N detached workspaces, and only an (N+1)th creates one. A creation the
+gateway refuses for capacity (`resourceLimit`, refused before anything is
+created) is retried with jitter for up to 60 s. Workspaces from an older
+service carry no origin and are never chosen.
+
+### 14.3 Ending
+
+- Closing the terminal or the editor window, quitting the editor and the editor
+  crashing all hang up `swmux`; each is a detach ([§8]). `exit` in the shell
+  ends the pane, and the workspace with its last pane, as everywhere else.
+- A host does not tell `swmux` which of these happened, so a closed terminal
+  stays detached and the next `open` from the same origin resumes it. This is
+  tmux's model: closing detaches and `exit` ends. [§14.7] ends a VS Code
+  terminal the user closed deliberately.
+- `multiplexer.guest_detached_ttl_hours` (default unset, 1–8,760) makes `open`
+  create workspaces with `NewWorkspaceRequest.detachedTimeout`: the worker ends
+  one that has had no controller or observer for that long, through the
+  ordinary End path. A later attachment restarts the wait; workspaces created
+  before the setting changed keep their own. Unset, no shell is ever ended
+  automatically.
+
+### 14.4 Guest view
+
+**Profile.** `swiftty-guest-xterm/1` is the subset of [§6]'s sequences that the
+pinned xterm.js (VS Code) and `alacritty_terminal` (Zed) implement identically,
+plus CSI 3 J; bracketed paste (2004); focus events (1004); mouse modes 1000,
+1002 and 1003 with SGR encoding (1006); OSC 2 titles; BEL; and the marks of
+[§14.5]. Synchronized output (2026) is used only where the pinned host
+qualifies it. VS Code's xterm.js supports it, but back-to-back synchronized
+updates paint only on its 1 s safety flush (xterm.js issue 6071), so the guest
+does not use it in VS Code until a pinned build has the fix. There is still no
+capability discovery. The kitty keyboard protocol stays off, and the guest does
+not request images ([graphics.md §14](graphics.md)).
+
+**One pane.** The guest shows the workspace's active pane at the full outer
+size, with no borders, status row or prefix. A split or tab made elsewhere
+changes only which pane is shown, as RST/1 does without `layoutControl`
+([roaming.md §7.6](roaming.md)). As controller, the guest's geometry batch
+sizes only the shown pane; other panes keep their last valid dimensions
+([§3]). Rows are painted with [§6]'s keyed row diff.
+
+**Native scrollback.** The guest always follows the tail; browsing history
+belongs to the host. A row can change after it was painted and before it
+scrolls off, because frames coalesce, so the rows leaving the screen are never
+taken from what was painted. When a frame on the normal screen advances the
+absolute top row by k within one history generation, the guest fetches rows
+`oldTop ..< newTop` with `historyRows`, writes them from the host screen's top
+row over the stale ones, and line-feeds them into the host's scrollback from
+the bottom row. Fewer than a screen of rows leaves the rest of the painted
+screen, moved up, as the diff baseline; more leaves the screen blank. Drawing
+waits for the fetch and then repeats it for frames that moved further, so the
+host's scrollback holds every row once and in order.
+
+- At most `multiplexer.guest_scrollback_rows` rows (default 1,000, VS Code's
+  default scrollback, 0–100,000) are written per catch-up; skipped rows are
+  replaced by one dim line giving their count.
+- Against a worker without `historyRows`, the guest line-feeds the painted
+  rows instead and counts the rows it never saw.
+- Each changed row is rewritten whole and erased to its end; the guest never
+  writes ED 2 outside reattachment, because some hosts push it into their
+  scrollback.
+- The guest draws on the outer normal screen and enters the outer alternate
+  screen only while the pane's frame is on its alternate screen. The alternate
+  screen never adds scrollback; leaving it repaints the normal screen. Hosts
+  read the outer screen as the program's: VS Code's agent terminal tools return
+  no output once the outer alternate screen is active.
+- A history generation change in a frame that also changes geometry is a
+  reflow: the host has reflowed its own copy, so the guest rebaselines without
+  writing. Any other generation change (clear scrollback, reset, an eviction
+  that renumbers rows) writes CSI 3 J and prefills again.
+
+**`historyRows`.** A new bounded request (`ServiceFeatures.historyRows`): pane,
+history generation, first absolute row and a count of at most 256, answered
+with owned rows in the frame row encoding (cells, styles, graphemes, wraps and
+marks) under the frame budget ([budgets]). It moves no viewport. A stale
+generation fails with `historyUnavailable` ([shared-history]).
+
+**Attach.** When `open` attached an existing workspace, and on `attach`, the
+guest writes CUP, ED 2 and CSI 3 J, then up to `guest_scrollback_rows` of the
+newest history rows, then the screen. This replaces any buffer the host
+restored from its own saved session, so the service's history is the only copy
+and no row appears twice. A newly created workspace needs no prefill.
+
+**Input.** Outer bytes are decoded as in [§6], with its ESC policy and no
+prefix. An outer bracketed paste becomes one paste ([paste]), and the decoder
+accepts one even when the guest has not enabled mode 2004: VS Code on macOS
+brackets all input its agent tools send. Focus events are
+forwarded while the pane's `focusEvents` mode is set. While the frame's
+`mouseTracking` modes are set, the guest enables the matching outer modes with
+SGR encoding and forwards reports as `MuxInput.mouse` at the same cell
+coordinates, since one pane needs no translation; it disables them when the
+program does. Selection with the host's modifier stays the host's.
+
+**Title and links.** The pane title goes to the host as OSC 2. OSC 8 hyperlinks
+are resolved by request (`link`, [§4]) rather than carried in frames, so the
+guest does not re-emit them; the host's own URL detection applies.
+
+### 14.5 Shell-integration marks
+
+Hosts drive command decorations, sticky scroll, command navigation and agent
+terminal tools from shell-integration marks. The pane's engine consumes them
+([§5]), so the guest re-emits them from owned state.
+
+- **Engine.** OSC 633 A, B, C, D[;status] and P;Cwd= are parsed as OSC 133
+  A/B/C/D and OSC 7. The command line of OSC 633 E (sanitized, at most 4 KiB)
+  is kept on the command it belongs to; other 633 properties are ignored. The
+  input-start mark (B) records its column.
+- **Engine records.** Each command is one record of absolute rows in its
+  history generation: prompt (A), input start row and column (B), output (C),
+  the command line, and D with its exit status. The 128 newest are kept.
+- **Transport** (`ServiceFeatures.semanticMarks` with
+  `ClientCapabilities.semanticMarks`). Marks travel beside frames, not in them,
+  so `SMXB/1` is unchanged: a `semantics(PaneSemantics)` event carries the
+  pane's current-generation records as `CommandMarks`, its working directory
+  and `richCommands`. The pane sends it whenever any of them change, and the
+  service sends the latest to each attachment that subscribes to the pane.
+- **Emission.** The guest writes a command's marks in A, B, E, C, D order,
+  each once, with the outer cursor at the row's start (A, C) or at the input
+  column (B): during each paint, before the row's text (hosts take the command
+  line from where the cursor last was at C, and `execution.read()` returns
+  only bytes after C), and on each history row as catch-up writes it. The pane
+  sends marks before the frames that show them, so a mark waits until the
+  painted frame's cursor has reached its row, and D until it has passed the
+  output. A C written over rows already painted repaints them after it. A command whose next mark lies on a row already in the
+  host's scrollback unmarked is skipped whole, so no command arrives out of
+  order. D;status is written before the next command's A, or at the cursor
+  once the newest command finished. CSI 3 J and a pane switch reset what was
+  written. Pane output never reaches the host as bytes, so a program in the
+  pane cannot inject marks of its own.
+- **Families.** Zed gets OSC 133 A/B/C/D and OSC 7. VS Code gets only the OSC
+  633 family, because VS Code discards the command line of any command whose
+  input start arrived as OSC 133 B, even when a 633 E follows:
+  - 633 A, B, E;commandline, C and D;status, with E immediately before C. The
+    command line escapes `\` as `\\`, and `;` and bytes up to 0x20 as `\xNN`.
+  - 633 P;Cwd= for the directory, in place of OSC 7.
+  - 633 P;HasRichCommandDetection=True, written once the pane's `richCommands`
+    becomes set, ahead of later marks. The engine sets it once the pane's shell
+    has reported a command line (633 E), which makes the A, B, E, C, D order
+    dependable. Rich detection lets VS Code's agent tools run a command
+    and read its exit status and output between the C and D rows; without it
+    they fall back to basic detection and idle polling.
+- **No nonce.** VS Code gives each terminal process a secret in `VSCODE_NONCE`
+  and treats 633 E and P;Cwd as trusted only when signed with it. The guest
+  signs nothing: command lines and directories come from pane output that any
+  program can print, and signing them would let a spoofed command skip VS
+  Code's confirmation before rerunning it. Unsigned marks cost only that
+  confirmation, the extension API's `isTrusted` and the `${shellCommand}`
+  title. Signing nothing also keeps VS Code's agent tools using the reported
+  directory, which they ignore once a signed one has been seen. `swmux` removes
+  `VSCODE_NONCE` from the environment snapshot, so the secret never reaches a
+  pane, which outlives the terminal it belonged to.
+- **Shells.** A shell is Rich in VS Code when it reports its command line with
+  633 E, as VS Code's own integration script does inside the pane; `swsh`
+  writes 633 E (escaped, at most 4 KiB) before its 133 C. Without E, the guest
+  sends the command line the engine read back at C.
+- A worker without `semanticMarks` sends none and the guest emits none, as
+  other emulator-side features degrade ([§13.8]).
+
+The same marks could later serve the native app and RST/1; that is outside this
+section.
+
+**Agent terminals.** VS Code's agent tools start their own hidden terminals
+from the default profile, so they would run `swmux open` too. When the
+environment has `COPILOT_AGENT`, or an `AI_AGENT` that starts with
+`github_copilot`, `open` always creates a
+workspace, never resumes one, gives it the origin key `agent` so no other
+`open` chooses it, and sets `NewWorkspaceRequest.endWhenDetached`, so the
+worker ends it once nothing is attached to it. An agent's commands therefore
+never type into a person's resumed shell, and agent terminals do not
+accumulate.
+
+### 14.6 Shared viewing and input-driven control
+
+This replaces "roaming observers are not authorized" in [§3] and, for local
+guests, the confirmation before takeover.
+
+- **Role.** A guest attaches as controller when the lease is free, and as an
+  observer otherwise. An observing guest appends " (viewing)" to the outer
+  title.
+- **Takeover on input.** The first key, paste or mouse report of an observing
+  guest sends `takeover(selector, expectedLease:)` with the lease generation
+  from its latest summary. That input is held, at most 64 KiB for at most 1 s,
+  and sent only after the takeover reply. On failure it is discarded, and the
+  guest rings BEL and stays an observer. Held input is never replayed after
+  connection loss ([§4]). The keystroke is the user's explicit intent, so a
+  local guest does not ask for confirmation.
+- **Displacement.** A guest whose lease is taken (`detached`) reattaches as an
+  observer instead of exiting. The native window keeps the behavior of
+  [§13.10].
+- **Geometry.** The pane takes the controller's size. An observing guest crops
+  or pads ([shared-history]) and keeps writing scrollback; the host wraps wider
+  rows. After taking control, the guest's first message is its geometry batch,
+  so full-screen programs redraw at its size.
+- **Roaming.** RST/1 has an observer attach under the same four-observer cap,
+  authorized by an ordinary SSH resume. A roaming observer receives frames,
+  `Layout` and `LeaseState` and never sends input. A roaming screen takes over
+  on input after one confirmation per screen, and a displaced roaming
+  controller becomes an observer instead of failing `writerBusy`
+  ([roaming.md §7.7](roaming.md)).
+
+### 14.7 Optional VS Code extension
+
+`Integrations/vscode`, plain JavaScript with no build step; `npm test` runs
+its helper and activation tests. VS Code can report why a terminal closed and
+can host views; Zed's extension API has no terminal surface, so Zed stops at
+[§14.6].
+
+- The extension never speaks SMX. It runs the signed `swmux` as each terminal's
+  process through a terminal profile provider, and runs `swmux list --json`
+  and `swmux inbox --json` for listings.
+- Each terminal gets a key, kept in the editor's workspace state and passed as
+  `open --key`, so restored terminals resume exactly their own workspaces
+  rather than the oldest free one.
+- `open -s vscode-<key prefix>` names each workspace, so a terminal the user
+  closed (exit reason `User`) runs `swmux end -t NAME` (`swiftty.endOnClose`);
+  one closed by shutdown is left detached. On startup, remembered keys no
+  revived terminal shows reopen (`swiftty.restoreTerminals`).
+- A view lists every workspace with its origin, including ones started in the
+  Swiftty app or on another device, and opens any of them as a terminal
+  (`swmux attach -t ID`).
+- Attention items, polled every 30 s from `swmux inbox --json`, appear as
+  notifications whose Open attaches the item's workspace in a terminal.
+
+### 14.8 Required coverage
+
+Implemented in `GuestHostTests` and `GuestClientTests` (the guest against an
+outer PTY that the Swiftty engine parses as the host, standing in for xterm.js
+and `alacritty_terminal`): origins, `historyRows`, agent and timed endings,
+SGR mouse and focus decoding, the renderer, slow and coalesced output into the
+host scrollback, reattach prefill, the alternate screen, and both mark families
+reaching the host once per command with their command lines and exit statuses.
+Roaming observers are covered by `RoamingObserverTests` and
+`ObserverWireTests`, and command records by `ShellCommandRecordTests`.
+
+Verified 2026-12-09 beyond the unit suites:
+
+- **Host engines.** `GuestClientTests` transcripts replayed into
+  `@xterm/headless` 6.1.0-beta.337 and `alacritty_terminal` 0.26.0
+  (`Integrations/hosts`) match the Swiftty host line for line; VS Code
+  receives only OSC 633 marks and Zed only OSC 133. The replay found the
+  pending-wrap EL difference that [§14.4]'s renderer now avoids.
+- **Signed `swmux`.** Against a Developer ID–signed private gateway
+  (`Scripts/durable-fixture.py`), `open` as VS Code starts a shell without
+  `VSCODE_NONCE`, lists its origin, survives the client's hangup, resumes
+  the same shell with prefill, and gives VS Code's agent terminals a fresh
+  workspace that ends on detach.
+- **Zed.** In Zed itself, with a project `.zed/settings.json` running the
+  signed `swmux open`: the guest view drew styled and wide output in Zed's
+  theme, the workspace listed origin `zed`, and after the terminal closed a
+  new one resumed the same shell and its output.
+- **iOS simulator.** `RoamingRuntimeTests` (the client in the simulator
+  runtime against a signed roaming host) and the XCUITest
+  `testHeldWorkspaceOpensAsObserverAndTakesControl` (the app against a real
+  OpenSSH server and signed host, with a terminal on the Mac holding the
+  workspace: `RST_UI_HOLD_LEASE=1 Scripts/test-app-ui.sh`) pass.
+
+- **VS Code.** `npm run e2e` (`Integrations/vscode/test/e2e`) in VS Code
+  1.149.1 with the signed `swmux` and `swsh`: the terminal gets shell
+  integration, `executeCommand` returns the command line, output and exit
+  status through VS Code's API, the workspace lists origin `vscode`, and a
+  closed terminal's shell resumes by key with its earlier commands decorated.
+  The run found that marks must precede their rows' text and wait for frames,
+  and an exclusivity crash in the repaint; both are fixed.
+
+`SWIFTTY_GUEST_TRACE=FILE` records every byte a guest writes, for such
+diagnosis.
+
+- **Open races.** `GuestOpenTests` (the selection `swmux open` uses, with a
+  worker-style lease and gateway-style creation capacity) runs N+1
+  concurrent opens over N free workspaces, N = 1, 4, 8 and 32, twenty times
+  each. `Scripts/guest-open-race.py` against a signed gateway does the same
+  for real (N = 4, 8, 12, 16): each free workspace is resumed once and one is
+  created. The run found that the gateway admits four creations at a
+  time and refuses the rest before creating anything; `open` now retries
+  those for up to 60 s.
+- **Physical device.** The observer XCUITest passes on an iPad Pro (5th
+  generation) over Wi-Fi (`RST_PUBLIC_HOST`), with a terminal on the Mac
+  holding the workspace.
+
+- **Host fidelity.** Guest output fed to the pinned `@xterm/headless` and
+  `alacritty_terminal` yields a screen and scrollback equal to the service's
+  screen and history rows: wide cells, wraps, SGR, alternate screen entry and
+  exit, catch-up with k ≤ rows and k > rows, the scrollback cap, reflow and
+  clear.
+- **Open.** N concurrent opens over N free workspaces of one origin attach N
+  distinct workspaces and create none; the next creates exactly one; exited,
+  ending and other-origin workspaces are never chosen; an older gateway fails
+  with no client-side fallback.
+- **Reattach.** After the host quits and reopens, each terminal shows the same
+  shell PID, the host's restored buffer is cleared before prefill, and no
+  history row appears twice.
+- **Marks.** Each command yields its marks exactly once, in order, at the right
+  rows and columns, across deltas, repaints and prefill: OSC 133 A, B, C and D
+  in Zed; OSC 633 A, B, E, C and D in VS Code, with no OSC 133. The pinned VS
+  Code reports Rich detection for a `richCommands` pane, and its agent
+  terminal tool reads a command's exit status and output. No mark carries a
+  nonce, no pane environment contains `VSCODE_NONCE`, and an older worker
+  emits no marks.
+- **Agent terminals.** With `COPILOT_AGENT` set, or `AI_AGENT` naming VS
+  Code's agent (other tools export `AI_AGENT` to everything they run), `open`
+  creates a
+  fresh workspace even when free ones of the same origin exist, and that
+  workspace ends when its `swmux` disconnects.
+- **Control.** Observer input never reaches the PTY before a granted takeover;
+  a stale lease generation writes nothing; a displaced guest becomes an
+  observer; a roaming observer cannot write; alternating typists exchange the
+  lease without interleaving inside a paste ([paste]).
+- **Lifetime.** Closing a tab or window, quitting and a host crash detach;
+  `exit` ends; the TTL ends only idle workspaces with an origin, through the End
+  path.
+
+### 14.9 Open questions
+
+Settled 2026-12-09 from VS Code and xterm.js sources: the nonce question
+([§14.5]) and synchronized output ([§14.4]). Still open:
+
+- Which pinned xterm.js build first fixes back-to-back synchronized updates
+  (issue 6071), so the guest can use mode 2026 in VS Code.
+- A default for `guest_detached_ttl_hours`.
+- Whether a displaced native window should also become an observer, as guests
+  do.
+
+[§1]: #1-product-decision-and-delivery-sequence
 [§2]: #2-shared-architecture-and-ownership
 [§3]: #3-shared-state-geometry-and-attachment
+[§4]: #4-owned-frames-and-local-messages
+[§5]: #5-terminal-engine-processes-and-bounded-execution
 [§6]: #6-initial-frontend-swmux-inside-swiftty
 [§7]: #7-later-frontend-native-swiftty-with-metal
 [§7.2]: #72-existing-renderer-versus-required-adapter
@@ -1113,7 +1518,15 @@ The tests of [§7.6], and:
 [§11]: #11-acceptance-and-measurement-record
 [§13]: #13-native-workspace
 [§13.8]: #138-interaction
+[§13.10]: #1310-lifetime
 [§13.11]: #1311-required-coverage
+[§14]: #14-guest-hosts
+[§14.1]: #141-hosts-and-identity
+[§14.2]: #142-origin-and-swmux-open
+[§14.4]: #144-guest-view
+[§14.5]: #145-shell-integration-marks
+[§14.6]: #146-shared-viewing-and-input-driven-control
+[§14.7]: #147-optional-vs-code-extension
 [row-identity]: #row-identity-and-versions
 [live-selection]: #live-selection-across-pages
 [shared-history]: #shared-history-and-selection

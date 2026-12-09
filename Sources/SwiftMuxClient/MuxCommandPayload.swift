@@ -73,6 +73,9 @@ private struct MuxCommandPayload {
       try launch(request.launch)
       try launch(request.baseLaunch)
       try text(request.configPath)
+      try text(request.origin?.host)
+      try text(request.origin?.project)
+      try text(request.origin?.key)
     case let .newWorkspaceFromTemplate(template):
       try text(template.name)
       try launch(template.launch)
@@ -147,6 +150,7 @@ private struct MuxCommandPayload {
       .resumeAttachment, .detach, .observeWorkspaces, .observeWorkspaceGraph,
       .savedLayoutState, .exportSavedOutput, .setOutputOptOut, .subscribeInbox,
       .selectTab, .endTab, .focusPane, .toggleZoom, .endPane, .scroll,
+      .historyRows,
       .searchStep, .endSearch, .clearScreen, .resetTerminal, .link,
       .commandOutput:
       break

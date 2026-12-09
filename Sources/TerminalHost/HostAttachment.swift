@@ -60,6 +60,12 @@ final class HostAttachment: @unchecked Sendable {
   var liveReturns = 0
   /// What the client listed in `Attach`; set before the session sees it.
   let clientFeatures = Mutex(RSTFeatures())
+  /// The role the client asked for in `Attach` (docs/specs/roaming.md §7.7).
+  let requestedRole = Mutex<ControlMessage.Role?>(nil)
+  /// The role the service granted; on the session queue.
+  var role: AttachmentRole = .controller
+  /// The lease as last reported to an observing client.
+  var reportedLease: ControlMessage.LeaseState?
   /// Image digests the client holds and the variant it wants (`Attach`).
   let clientImages = Mutex(
     (inventory: Set<String>(), variant: ImageVariant.full)
@@ -164,6 +170,7 @@ final class HostAttachment: @unchecked Sendable {
           return
         }
         clientFeatures.withLock { $0 = request.features }
+        requestedRole.withLock { $0 = request.role }
         clientImages.withLock {
           $0 = (Set(request.imageInventory), request.imageVariant)
         }

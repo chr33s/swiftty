@@ -183,6 +183,16 @@ extension MuxService {
     if let name = request.name, !validName(name) {
       return reply(.failure(invalidName))
     }
+    if let origin = request.origin, !origin.isValid {
+      return reply(.failure(MuxError(.invalidRequest, "invalid origin")))
+    }
+    if let timeout = request.detachedTimeout,
+      !timeout.isFinite || timeout < 1 || timeout > 366 * 86_400
+    {
+      return reply(
+        .failure(MuxError(.invalidRequest, "invalid detached timeout"))
+      )
+    }
     if let name = request.name, workspaces.contains(where: { $0.name == name })
     {
       return reply(
@@ -229,9 +239,13 @@ extension MuxService {
           activeTab: tab.id,
           remainOnExit: request.remainOnExit,
           launch: request.baseLaunch ?? request.launch,
-          configPath: request.configPath
+          configPath: request.configPath,
+          origin: request.origin,
+          endWhenDetached: request.endWhenDetached ?? false,
+          detachedTimeout: request.detachedTimeout
         )
         service.workspaces.append(ws)
+        service.scheduleDetachedExpiry(ws.id)
         service.savedLayoutCauses.insert(.command)
         service.publishWorkspaces()
         reply(.success(.created(service.snapshot(ws))))

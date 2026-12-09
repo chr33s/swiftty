@@ -232,6 +232,14 @@ struct Workspace {
   var launch: LaunchSpec
   /// The settings file `terminal.preferred_shell` is read from.
   var configPath: String? = nil
+  /// Where the workspace was opened from (docs/specs/swiftmux.md §14.2).
+  var origin: WorkspaceOrigin? = nil
+  /// End when the last attachment detaches (agent terminals, §14.5).
+  var endWhenDetached = false
+  /// End after this long with nothing attached (§14.3).
+  var detachedTimeout: Double?
+  /// When the last attachment left; the expiry it scheduled checks it.
+  var detachedSince: Date?
   var layoutRevision: UInt64 = 1
   /// Workspace › Don't Save Output (docs/specs/durability.md §12.2.2).
   var outputOptOut = false
@@ -257,6 +265,8 @@ struct PaneRecord {
   /// The foreground program (`PaneEvent.program`); empty when unknown.
   var program = ""
   var workingDirectory: String?
+  /// The latest shell-integration marks (docs/specs/swiftmux.md §14.5).
+  var semantics: PaneSemantics?
   /// How the pane started, for saved layouts.
   var launch: SavedPaneLaunch = .loginShell
   /// The OSC 7577 command chosen for this pane, when one was accepted.

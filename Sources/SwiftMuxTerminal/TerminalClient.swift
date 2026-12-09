@@ -422,7 +422,7 @@ public final class TerminalClient {
     case .frameDelta: break
     // This frontend never asks for clipboard requests.
     case .automation, .workspaces, .workspaceGraph, .inbox, .clipboardRead,
-      .clipboardWrite:
+      .clipboardWrite, .semantics:
       break
     }
   }
@@ -911,8 +911,9 @@ public final class TerminalClient {
     case let .paste(s, truncated):
       if truncated { show("paste truncated to \(limits.maxPasteBytes) bytes") }
       paste(s, to: pane)
-    case .reply:
+    case .reply, .mouse, .focus:
       // The outer terminal answering a query; never the program's input.
+      // This profile enables neither mouse nor focus reporting.
       break
     }
   }
@@ -1284,7 +1285,7 @@ public final class TerminalClient {
     switch input {
     case let .key(k, m): key = (k, m)
     case let .text(s): text = s
-    case .paste, .reply: return
+    case .paste, .reply, .mouse, .focus: return
     }
     switch (key?.0, key?.1, text) {
     case (.escape, _, _), (_, _, "q"):

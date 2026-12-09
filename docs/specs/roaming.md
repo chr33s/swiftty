@@ -9,7 +9,7 @@ specifies the Swiftty integration, which supersedes terminal- and
 frontend-specific choices in the main sections.
 
 Status: design specification, revised 2026-11-28. Implementation status is in
-[README.md](../../README.md). [attention.md](attention.md) supersedes the
+[README.md](../../README.md). §7.7 (observers) was added 2026-12-09. [attention.md](attention.md) supersedes the
 service ownership, lease, retention and input-acknowledgment rules here for the
 unified service.
 
@@ -326,8 +326,8 @@ bytes; certificate DER is capped at 64 KiB, before and during reading.
 Use ALPN `rst/1`. After the authenticated TLS handshake, the client sends
 `Attach(sessionID, serverInstanceID, writerID, applicationToken, features)` on
 the control stream. `features` lists the additive behaviours the client supports
-(§7.2). Every other application message is rejected before a successful
-attachment.
+(§7.2). With `observe`, `Attach` may also carry a `role` (§7.7). Every other
+application message is rejected before a successful attachment.
 
 - The server validates capability, expiry, instance and session, then assigns a
   monotonically increasing `attachmentEpoch`. Attachment atomically fences the
@@ -439,6 +439,7 @@ Byte[]      encoded screen
 | `SessionExited` | Report shell exit status and final screen revision |
 | `Viewport` | With `historyViewport`: move this attachment's own history window |
 | `Layout` / `LayoutAction` / `LayoutResult` | With `layoutControl`: report and change tabs and panes (§7.6) |
+| `LeaseState` / `TakeControl` | With `observe`: report who controls the workspace, and ask to become its controller (§7.7) |
 | `Error` | Bounded typed failure; never a stack trace or secret-bearing diagnostic |
 
 `Attached` carries `attachmentEpoch`, `writerID`,
@@ -457,6 +458,7 @@ unknown names, and an absent list means none.
 | `copySelection` | §7.5; requires `paneFrames` and `historyViewport`. |
 | `layoutControl` | §7.6. |
 | `kittyGraphics` | [graphics.md §16](graphics.md). |
+| `observe` | §7.7. Requires `paneFrames`. |
 
 A host refuses an `Attach` that lacks a required feature (`unsupported`,
 `RSTFeatures.required`), and a client refuses such an `Attached`.
@@ -626,6 +628,78 @@ rename the workspace. Names are nonempty and at most 256 bytes.
   them. A client keeps at most eight unanswered.
 - `LayoutAction` from a client that did not list the feature is malformed.
   Ending the last pane or tab is `Terminate`.
+
+### 7.7 Observers
+
+Implemented 2026-12-09. This is the RST/1 side of [swiftmux.md
+§14.6](swiftmux.md); [attention.md §1.4–§1.6](attention.md) has the matching
+service rules. With `observe` listed by both sides, a client can show a
+workspace that another frontend controls without taking its lease, and take
+control later.
+
+**Grant.** An ordinary resume ([attention.md §1.6](attention.md)) authorizes
+either role; the role is chosen at `Attach`. A workspace still has one roaming
+attachment at a time: a second device's attach fences the first, whatever
+either's role. The host's in-process service client becomes a SwiftMux
+observer, counted with local observers against the workspace's cap of four
+([swiftmux.md §3](swiftmux.md)); a fifth fails `limitExceeded`.
+
+**Attach.** `role` is `controller` (the default) or `observer`; the host honours
+`observer` only from a client that lists `observe`, and `Attached` echoes the
+granted role. A host without `observe` ignores `role`, so the client gets
+today's behaviour: a held workspace fails `writerBusy`, and the chooser falls
+back to confirming a takeover (§15.1.3).
+
+**Observer messages.** An observer may send `ScreenAck`, `RequestFullScreen`,
+`Viewport`, `CopySelection`, `Ping`, `Detach` and `TakeControl`. `Input`,
+`LayoutAction` and `Terminate` fail `writerBusy` and change nothing. The client
+sends no resize: its screen crops or pads the controller's grid, and wheel
+notches move its own `Viewport` instead of reaching the program. The host sends
+it snapshots and deltas of the shown pane at the controller's geometry,
+`Layout` (with `layoutControl`), `SessionExited`, `Detached`, `Terminated`, and
+`LeaseState`. Observer screen exports run only while no controller export is
+waiting ([swiftmux.md §4](swiftmux.md), bounded frame delivery), so an observer
+never delays the controller.
+
+**`LeaseState`** (host to client): `attachmentEpoch`, `leaseGeneration`, and
+the holder's `transport` and `frontend` ([attention.md §2.1](attention.md)), or
+no holder. The host sends it after `Attached` and on every lease change.
+
+**`TakeControl`** (client to host): `attachmentEpoch` and `expectedLease`. The
+host calls `takeover(selector, expectedLease:)`.
+
+- The observer's SwiftMux attachment leaves, then takes over: SwiftMux never
+  promotes an observer in place.
+- Success fences the previous controller and is reported as a new `Attached` on
+  the same connection: a new epoch, role `controller`, the grant's `writerID`
+  (an observer never applied input) and the current resize revision. A full
+  snapshot follows.
+- Failure (for example a moved generation) reattaches it as an observer: a
+  new `Attached` with role `observer` and a new epoch, followed by the current
+  `LeaseState`. The host never retries.
+- §8 still holds: while the displaced writer has an admitted operation that
+  cannot finish, `TakeControl` fails `writerBusy`.
+- Input typed while observing is never queued for after the takeover.
+
+**Demotion.** A controller displaced by another frontend's takeover, with
+`observe` negotiated and an observer slot free, receives a new `Attached` with
+role `observer` and a new epoch instead of failing `writerBusy`; its host
+reconnects to the service for the new attachment. Its unacknowledged input is
+retired under §8 and never replayed. Otherwise it ends with `writerBusy`, as
+today.
+
+**Presentation.** The screen says it is viewing and names the controller from
+`LeaseState`, with a Take Control button. Typing asks to take control
+(`InputRefusal.observing` from the client); confirming sends `TakeControl`
+with the generation last shown, and the keystroke that prompted the question
+is discarded. After one confirmation, later takeovers on the same screen need
+none until the screen closes. `swroam` asks by message: the next keystroke
+takes control. The workspace chooser opens a workspace held elsewhere as an
+observer (`WorkspaceIntent.observe`).
+
+Tests: `RoamingObserverTests` (observer view, refused input, stale and granted
+takeover, demotion, a real `RoamingClient`, and a client without `observe`),
+`ObserverWireTests`.
 
 ## 8. Reliable input across reattachment
 
@@ -937,6 +1011,7 @@ matrix.
 | A20 | With `screenDeltas` under the A3 profile, every displayed screen equals the host's full snapshot at that revision; a missing base or checksum mismatch recovers through one full snapshot |
 | A21 | `SMXB/1` frames display the worker's cells; out-of-limit, wrong-envelope and retired-encoding payloads are rejected; a peer without the required features is refused |
 | A22 | With `copySelection` under the A3 profile, copied text equals the host's grid text; a failed or interrupted copy writes nothing; typing waits behind at most one chunk |
+| A23 | With `observe` (§7.7): an observer never writes, resizes, changes layout or ends the workspace; `TakeControl` with a stale generation changes nothing; a displaced controller becomes an observer without replaying input; observer exports never delay the controller's; a fifth observer fails `limitExceeded`; a host without `observe` keeps the `writerBusy` flow |
 
 **Recovery target, not a measured claim:** after a path becomes usable, warm
 reattachment plus an 80×24 current screen completes within 3 seconds at p95
@@ -1052,7 +1127,7 @@ username. Reused UUIDs under another owner never suppress takeover confirmation.
 | Action | Result |
 |---|---|
 | Choose a free workspace | Resume that session ID |
-| Choose one held elsewhere | Confirm, then re-read metadata. If the service epoch and lease generation are unchanged, resume with the displayed generation as the expected lease; otherwise refresh the list without retrying. |
+| Choose one held elsewhere | Confirm, then re-read metadata. If the service epoch and lease generation are unchanged, resume with the displayed generation as the expected lease; otherwise refresh the list without retrying. With `observe` (§7.7): open it as an observer with no confirmation; taking control later is confirmed for the generation then shown. |
 | New Workspace | The only create request. An empty list offers it but never runs it automatically. |
 | Cancel, refresh or dismiss | Closes the metadata connection and nothing else |
 

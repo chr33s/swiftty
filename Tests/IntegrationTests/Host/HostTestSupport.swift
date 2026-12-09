@@ -249,7 +249,8 @@ final class TestClient: @unchecked Sendable {
     _ grant: BootstrapGrant,
     token: ApplicationToken? = nil,
     instance: SessionCore.ServerInstanceID? = nil,
-    features: RSTFeatures = .required
+    features: RSTFeatures = .required,
+    role: ControlMessage.Role? = nil
   ) async throws {
     try await send(
       .attach(
@@ -258,7 +259,8 @@ final class TestClient: @unchecked Sendable {
           serverInstanceID: instance ?? grant.serverInstanceID,
           writerID: grant.writerID,
           applicationToken: token ?? grant.applicationToken,
-          features: features
+          features: features,
+          role: role
         )
       )
     )
@@ -266,9 +268,10 @@ final class TestClient: @unchecked Sendable {
 
   func attached(
     _ grant: BootstrapGrant,
-    features: RSTFeatures = .required
+    features: RSTFeatures = .required,
+    role: ControlMessage.Role? = nil
   ) async throws -> ControlMessage.Attached {
-    try await attach(grant, features: features)
+    try await attach(grant, features: features, role: role)
     let reply = try await message("Attached or Error") {
       if case .attached = $0 { return true }
       if case .error = $0 { return true }

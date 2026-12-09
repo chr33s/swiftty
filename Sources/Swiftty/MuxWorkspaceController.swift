@@ -550,6 +550,7 @@ final class MuxWorkspaceController: NSWindowController, NSWindowDelegate {
     case let .clipboardWrite(request): handleClipboardWrite(request)
     case let .workspaces(list): controlHolderChanged(list)
     case .paste, .frameUnavailable, .frame, .frameDelta, .workspaceGraph,
+      .semantics,
       .ready:
       break
     }

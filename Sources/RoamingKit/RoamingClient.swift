@@ -86,6 +86,13 @@ public actor RoamingClient {
   private var epoch: UInt64?
   /// What the attached host accepts beyond plain RST/1.
   private var hostFeatures: RSTFeatures = []
+  /// Attach as an observer (docs/specs/roaming.md §7.7) when the host
+  /// offers `observe`; set before `start`.
+  private var wantsObserver = false
+  /// The role the host granted this attachment.
+  private var role: ControlMessage.Role = .controller
+  private var leaseState: ControlMessage.LeaseState?
+  private var takeControlPending = false
   /// What both sides listed for this attachment.
   private var agreedFeatures: RSTFeatures {
     hostFeatures.agreed(with: RSTFeatures.supported)
@@ -324,6 +331,28 @@ public actor RoamingClient {
     ensureConnecting(delayFirst: false)
   }
 
+  /// Attach as an observer next time (docs/specs/roaming.md §7.7): the
+  /// screen follows the workspace without taking its lease. Hosts
+  /// without `observe` attach a controller as before.
+  public func setObserver(_ observe: Bool) { wantsObserver = observe }
+
+  /// An observer asks to become the controller, displacing the lease
+  /// generation it last saw. False when this client is not observing.
+  @discardableResult
+  public func takeControl() -> Bool {
+    guard role == .observer, !takeControlPending, let epoch,
+      lifecycle.state == .active, agreedFeatures.contains(.observe)
+    else { return false }
+    takeControlPending = true
+    send(
+      .takeControl(
+        epoch: epoch,
+        expectedLease: leaseState?.leaseGeneration ?? 0
+      )
+    )
+    return true
+  }
+
   /// Submits semantic input. Accepted only while `active`.
   @discardableResult
   public func submit(_ input: SurfaceInput) -> SurfaceInputResult {
@@ -332,6 +361,12 @@ public actor RoamingClient {
       refusedInputCount += 1
       publish()
       return .refused(state.isTerminal ? .closed : .notActive(state))
+    }
+    // Observers never send input; nothing is queued for after a takeover.
+    guard role == .controller else {
+      refusedInputCount += 1
+      publish()
+      return .refused(.observing)
     }
     // The record must fit RST/1's control record limit once encoded
     // (escaped control characters grow a paste): an operation that could
@@ -668,7 +703,8 @@ public actor RoamingClient {
           imageInventory: images.inventory,
           imageVariant: imageVariant,
           cellWidth: cellPixelSize?.width,
-          cellHeight: cellPixelSize?.height
+          cellHeight: cellPixelSize?.height,
+          role: wantsObserver ? .observer : nil
         )
       )
     )
@@ -1011,7 +1047,24 @@ public actor RoamingClient {
 
   private func handle(_ message: ControlMessage) {
     switch message {
-    case let .attached(attached): handleAttached(attached)
+    case let .attached(attached):
+      if epoch != nil, attachWaiter == nil {
+        handleRoleChange(attached)
+      } else {
+        handleAttached(attached)
+      }
+    case let .leaseState(e, state):
+      guard e == epoch else { return }
+      heard()
+      guard agreedFeatures.contains(.observe) else {
+        connectionFailed(.protocolViolation)
+        return
+      }
+      leaseState = state
+      publish()
+    case .takeControl:
+      // Client to host only.
+      connectionFailed(.protocolViolation)
     case let .inputAck(e, sequence):
       guard e == epoch, var queue else { return }
       guard sequence < queue.nextSequence else {
@@ -1145,6 +1198,9 @@ public actor RoamingClient {
     attachProgressTask?.cancel()
     attachProgressTask = nil
     hostFeatures = attached.features
+    role = attached.features.contains(.observe) ? attached.role ?? .controller : .controller
+    takeControlPending = false
+    leaseState = nil
     frameBases = []
     failCopy(CopyError(.staleEpoch))
     failLayoutActions(LayoutError(.staleEpoch))
@@ -1191,6 +1247,35 @@ public actor RoamingClient {
       earlySnapshot = nil
       install(early)
     }
+  }
+
+  /// The host changed this attachment's role on the same connection
+  /// (docs/specs/roaming.md §7.7): a granted `TakeControl` or a takeover
+  /// by another frontend. A new epoch fences everything before it.
+  private func handleRoleChange(_ attached: ControlMessage.Attached) {
+    guard agreedFeatures.contains(.observe), let role = attached.role,
+      let current = epoch, attached.attachmentEpoch > current, var store,
+      var queue, attached.writerID == queue.writerID
+    else {
+      connectionFailed(.protocolViolation)
+      return
+    }
+    heard()
+    epoch = attached.attachmentEpoch
+    self.role = role
+    takeControlPending = false
+    frameBases = []
+    failCopy(CopyError(.staleEpoch))
+    failLayoutActions(LayoutError(.staleEpoch))
+    store.fence(epoch: attached.attachmentEpoch)
+    self.store = store
+    resizeRevision = max(resizeRevision, attached.resizeRevision)
+    // Input is never carried across a role change.
+    _ = queue.reconcile(serverApplied: attached.lastFullyAppliedInputSequence)
+    self.queue = queue
+    requestedGrid = nil
+    if role == .controller { maybeSendGrid() }
+    publish()
   }
 
   private func handleError(_ error: ControlMessage.RSTError) {
@@ -1619,7 +1704,8 @@ public actor RoamingClient {
   }
 
   private func maybeSendGrid() {
-    guard lifecycle.state == .active, let desired = desiredGrid, let epoch,
+    guard role == .controller, lifecycle.state == .active,
+      let desired = desiredGrid, let epoch,
       var queue, let current = store?.current, current.attachmentEpoch == epoch,
       let screen = shown
     else { return }
@@ -1794,7 +1880,7 @@ public actor RoamingClient {
   }
 
   private func publish() {
-    let next = RoamingStatus(
+    let base = RoamingStatus(
       state: lifecycle.state,
       sessionID: grant?.sessionID,
       lastScreenAt: lastScreenAt,
@@ -1809,6 +1895,10 @@ public actor RoamingClient {
       roamingEndpoint: grant?.endpoint,
       layout: layout
     )
+    var observed = base
+    observed.observing = role == .observer
+    observed.lease = leaseState
+    let next = observed
     guard next != currentStatus else { return }
     currentStatus = next
     statusHandler?(next)

@@ -28,6 +28,8 @@ enum PaneEvent: Sendable {
   case clipboardWrite(MuxClipboardWrite)
   /// The resume command chosen for a saved layout. Nil clears it.
   case resume(SavedProgramResume?)
+  /// Shell-integration marks changed (docs/specs/swiftmux.md §14.5).
+  case semantics(PaneSemantics)
 }
 
 /// The shell's running command's program, set from the emulator's hooks.
@@ -510,6 +512,51 @@ final class PaneRuntime: @unchecked Sendable {
     return local
   }
 
+  private var semanticsKey: (UInt64, UInt64, String?, Bool)?
+
+  /// The current generation's command marks, when they, the directory or
+  /// the shell's reporting changed.
+  private func publishSemantics() {
+    guard state.hasSemanticPrompts || state.reportsCommandLines else { return }
+    let generation = state.addressingGeneration
+    let directory = state.workingDirectory
+    let key = (
+      state.commandRecordsRevision, generation, directory,
+      state.reportsCommandLines
+    )
+    if let old = semanticsKey, old == key { return }
+    semanticsKey = key
+    let commands = state.commandRecords.suffix(PaneSemantics.maxCommands)
+      .filter { $0.generation == generation }
+      .map {
+        CommandMarks(
+          promptRow: $0.promptRow,
+          inputRow: $0.inputRow,
+          inputColumn: $0.inputColumn,
+          outputRow: $0.outputRow,
+          commandLine: $0.commandLine.map {
+            String(
+              decoding: Array($0.utf8.prefix(CommandMarks.maxCommandLineBytes)),
+              as: UTF8.self
+            )
+          },
+          finished: $0.finished,
+          exitCode: $0.exitCode
+        )
+      }
+    onEvent?(
+      .semantics(
+        PaneSemantics(
+          pane: id,
+          generation: generation,
+          commands: Array(commands),
+          workingDirectory: directory,
+          richCommands: state.reportsCommandLines
+        )
+      )
+    )
+  }
+
   /// Flushes replies and events, then notifies the service once.
   private func publish() {
     scheduleProgramCheck()
@@ -521,6 +568,7 @@ final class PaneRuntime: @unchecked Sendable {
     state.refreshSearchIfNeeded()
     _ = enqueueReplies()
     publishStatus()
+    publishSemantics()
     // This service does not expose tmux control-mode streams. Drain their
     // bytes with each batch instead of retaining the entire stream.
     state.controlModeData.removeAll(keepingCapacity: true)
@@ -2083,6 +2131,93 @@ final class PaneRuntime: @unchecked Sendable {
         next = top + rows
       }
       completion(.success((current, builder.build())))
+    }
+  }
+
+  /// Main-screen rows by absolute address (`MuxCommand.historyRows`). The
+  /// viewport and search are restored before returning; nothing reaches the
+  /// PTY.
+  func historyRows(
+    generation: UInt64,
+    first: Int,
+    count: Int,
+    completion: @escaping @Sendable (Result<HistoryRows, MuxError>) -> Void
+  ) {
+    queue.async { [self] in
+      guard generation == state.addressingGeneration else {
+        return completion(
+          .failure(MuxError(.historyUnavailable, "history generation changed"))
+        )
+      }
+      guard !state.isAlternateScreen else {
+        return completion(
+          .failure(MuxError(.quiescing, "the alternate screen is shown"))
+        )
+      }
+      let rows = state.rows
+      let history = state.scrollbackCount
+      let base = state.firstAbsoluteRow
+      // Local lines: 0 is the oldest retained, `history` the live top.
+      let lo = max(0, first - base)
+      let hi = min(history + rows, first - base + min(count, HistoryRows.maxRows))
+      guard lo < hi else {
+        return completion(
+          .success(
+            HistoryRows(
+              generation: generation,
+              first: base + lo,
+              output: (try? SavedOutputBuilder().build().encoded()) ?? Data()
+            )
+          )
+        )
+      }
+      let saved = (state.viewportOffset, state.snapshotSearch())
+      defer { restore(offset: saved.0, search: saved.1) }
+      var builder = SavedOutputBuilder()
+      var next = lo
+      let identity = FrameIdentity(
+        server: ServerInstanceID(),
+        attachment: AttachmentID(),
+        pane: id,
+        revision: 0,
+        layoutRevision: 0,
+        geometryGeneration: 0,
+        viewportRevision: 0
+      )
+      while next < hi {
+        let offset = max(0, history - next)
+        let delta = offset - state.viewportOffset
+        if delta != 0 { state.scrollViewport(by: delta) }
+        let top = history - state.viewportOffset
+        do {
+          let frame = try FrameExporter.frame(
+            from: state.captureOwnedScreen(),
+            identity: identity,
+            limits: limits
+          )
+          builder.append(frame, rows: (next - top) ..< min(rows, hi - top))
+          next = min(hi, top + rows)
+        } catch let error as MuxError {
+          return completion(.failure(error))
+        } catch {
+          return completion(.failure(MuxError(.resourceLimit, "\(error)")))
+        }
+      }
+      do {
+        completion(
+          .success(
+            HistoryRows(
+              generation: generation,
+              first: base + lo,
+              output: try builder.build().encoded()
+            )
+          )
+        )
+      } catch let error as MuxError {
+        completion(.failure(error))
+      } catch {
+        completion(.failure(MuxError(.resourceLimit, "\(error)")))
+      }
     }
   }
 

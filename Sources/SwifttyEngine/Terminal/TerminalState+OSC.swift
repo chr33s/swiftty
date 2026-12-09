@@ -70,6 +70,7 @@ extension TerminalState {
     case 21: kittyColors(rest, terminator: st)
     case 22: setPointerShape(rest)
     case 133: semanticPrompt(rest)
+    case 633: vscodeShellIntegration(rest)
     case 5522: kittyClipboard(rest, terminator: st)
     case 72: kittyDragAndDrop(rest, terminator: st)
     case 7501: programStatusCommand(rest, terminator: st)

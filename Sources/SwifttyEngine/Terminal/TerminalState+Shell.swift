@@ -35,6 +35,27 @@ public enum PromptClickAction: Sendable, Equatable {
 /// Light or dark appearance, reported to applications (DEC mode 2031).
 public enum ColorScheme: Sendable, Equatable { case dark, light }
 
+/// One shell command's semantic marks (OSC 133 / OSC 633) as absolute rows
+/// of the addressing generation it was recorded in.
+public struct ShellCommandRecord: Sendable, Equatable {
+  public static let limit = 128
+  public static let maxCommandLineBytes = 4096
+
+  public var generation: UInt64
+  /// A: where the prompt starts.
+  public var promptRow: Int
+  /// B: where the command line starts.
+  public var inputRow: Int?
+  public var inputColumn: Int?
+  /// C: where the command's output starts.
+  public var outputRow: Int?
+  /// The command line, reported (633 ; E) or read back at C.
+  public var commandLine: String?
+  /// D: the command finished (`exitCode` nil when the shell gave none).
+  public var finished = false
+  public var exitCode: Int?
+}
+
 /// Shell integration (OSC 133 semantic prompts) and the smaller
 /// host-facing protocols: title and SGR stacks, color-scheme and in-band
 /// size reports, pointer shapes, the kitty color protocol, underline colors.
@@ -77,6 +98,14 @@ extension TerminalState {
       // of the prompt already showing.
       if !continuation, semanticState != .prompt, semanticState != .input {
         programStatusPromptStarted()
+        if !isAlternateScreen {
+          recordCommand(
+            ShellCommandRecord(
+              generation: addressingGeneration,
+              promptRow: screenAbsoluteRow(cursor.y)
+            )
+          )
+        }
       }
       if let redraw = option("redraw") {
         if redraw.count == 1, redraw[0] == 0x30 || redraw[0] == 0x31 {
@@ -103,10 +132,28 @@ extension TerminalState {
     case 0x42:  // B
       semanticState = .input
       markInputLine()
+      reportedCommandLine = nil
+      let inputRow = screenAbsoluteRow(cursor.y)
+      let inputColumn = cursor.x
+      updateLastCommand { record in
+        record.inputRow = inputRow
+        record.inputColumn = inputColumn
+      }
     case 0x43:  // C
-      if onShellCommandFinished != nil || onShellCommandStarted != nil {
-        shellCommand = captureShellCommand()
+      let reported = reportedCommandLine
+      reportedCommandLine = nil
+      if onShellCommandFinished != nil || onShellCommandStarted != nil
+        || reported != nil
+      {
+        shellCommand = reported ?? captureShellCommand()
         onShellCommandStarted?(shellCommand)
+      }
+      let line = shellCommand
+      let outputRow = screenAbsoluteRow(cursor.y)
+      updateLastCommand { record in
+        guard record.outputRow == nil else { return }
+        record.outputRow = outputRow
+        record.commandLine = line
       }
       semanticState = .output
       clearInputLine()
@@ -120,10 +167,108 @@ extension TerminalState {
       clearInputLine()
       lastExitCode = Self.semanticExitCode(rest)
       commandFinished = true
+      let code = lastExitCode
+      updateLastCommand { record in
+        guard !record.finished else { return }
+        record.finished = true
+        record.exitCode = code
+      }
       onShellCommandFinished?(shellCommand, lastExitCode)
       shellCommand = ""
     default: break
     }
+  }
+
+  private mutating func recordCommand(_ record: ShellCommandRecord) {
+    if commandRecords.count >= ShellCommandRecord.limit {
+      commandRecords.removeFirst()
+    }
+    commandRecords.append(record)
+    commandRecordsRevision &+= 1
+  }
+
+  /// Updates the newest command of the current generation, on the main
+  /// screen.
+  private mutating func updateLastCommand(
+    _ body: (inout ShellCommandRecord) -> Void
+  ) {
+    guard !isAlternateScreen, var last = commandRecords.last,
+      last.generation == addressingGeneration
+    else { return }
+    let before = last
+    body(&last)
+    guard last != before else { return }
+    commandRecords[commandRecords.count - 1] = last
+    commandRecordsRevision &+= 1
+  }
+
+  /// VS Code's shell integration (OSC 633): A–D as OSC 133; E reports the
+  /// command line; `P;Cwd=` the working directory. Other properties, and
+  /// the nonce a signed sequence carries, are ignored.
+  mutating func vscodeShellIntegration(_ rest: UnsafeBufferPointer<UInt8>) {
+    guard let kind = rest.first, rest.count == 1 || rest[1] == 0x3B else {
+      return
+    }
+    switch kind {
+    case 0x41, 0x42, 0x43, 0x44: semanticPrompt(rest)
+    case 0x45:  // E ; commandline [; nonce]
+      guard rest.count > 2 else { return }
+      var end = 2
+      while end < rest.count, rest[end] != 0x3B { end += 1 }
+      let escaped = UnsafeBufferPointer(rebasing: rest[2 ..< end])
+      reportedCommandLine = Self.unescapeVSCode(escaped)
+      reportsCommandLines = true
+    case 0x50:  // P ; Key=Value
+      let text = String(decoding: rest.dropFirst(2), as: UTF8.self)
+      guard text.hasPrefix("Cwd=") else { return }
+      var value = String(text.dropFirst(4))
+      if let semi = value.firstIndex(of: ";") { value = String(value[..<semi]) }
+      let path = Self.unescapeVSCode(Array(value.utf8))
+      guard path.hasPrefix("/") else { return }
+      var url = URLComponents()
+      url.scheme = "file"
+      url.host = ""
+      url.path = path
+      guard let bytes = url.string.map({ Array($0.utf8) }) else { return }
+      bytes.withUnsafeBufferPointer {
+        if Self.replace(&directoryBytes, with: $0) { directoryChanged = true }
+      }
+    default: break
+    }
+  }
+
+  /// `\\` is a backslash and `\xNN` a byte; bounded.
+  static func unescapeVSCode(_ bytes: some Collection<UInt8>) -> String {
+    let input = Array(bytes)
+    var out: [UInt8] = []
+    var i = 0
+    func hex(_ b: UInt8) -> UInt8? {
+      switch b {
+      case 0x30 ... 0x39: b - 0x30
+      case 0x41 ... 0x46: b - 0x41 + 10
+      case 0x61 ... 0x66: b - 0x61 + 10
+      default: nil
+      }
+    }
+    while i < input.count, out.count < ShellCommandRecord.maxCommandLineBytes {
+      if input[i] == 0x5C, i + 1 < input.count {
+        if input[i + 1] == 0x5C {
+          out.append(0x5C)
+          i += 2
+          continue
+        }
+        if input[i + 1] == 0x78, i + 3 < input.count,
+          let hi = hex(input[i + 2]), let lo = hex(input[i + 3])
+        {
+          out.append(hi << 4 | lo)
+          i += 4
+          continue
+        }
+      }
+      out.append(input[i])
+      i += 1
+    }
+    return String(decoding: out, as: UTF8.self)
   }
 
   private func captureShellCommand() -> String {

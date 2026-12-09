@@ -166,8 +166,21 @@ public final class RoamingTerminalClient {
     }
   }
 
+  /// The first keystroke while observing asks; the next takes control
+  /// (docs/specs/roaming.md §7.7: one confirmation per screen).
+  private var takeoverConfirmed = false
+
   private func refused(_ refusal: InputRefusal) {
     switch refusal {
+    case .observing:
+      if takeoverConfirmed {
+        let client = client
+        Task { await client.takeControl() }
+        show("taking control; type again once it is granted")
+      } else {
+        takeoverConfirmed = true
+        show("another client controls this session; type again to take control")
+      }
     case .notActive: show("not connected; input was not sent")
     case .backpressure: show("input queue full; input was not sent")
     case .invalid: show("input too large; it was not sent")

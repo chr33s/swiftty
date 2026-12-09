@@ -495,6 +495,36 @@ public final class RoamingSession: @unchecked Sendable {
     mux = session
     session.connect()
     let target = WorkspaceSelector.id(workspace)
+    // An observer (docs/specs/roaming.md §7.7) never takes the lease.
+    let observing =
+      a.requestedRole.withLock { $0 } == .observer
+      && a.clientFeatures.withLock { $0 }.contains(.observe)
+    if observing {
+      session.request(
+        .attach(AttachRequest(target, role: .observer)),
+        expiresAt: expiresAt,
+        isAdmitted: { admission.isAllowed },
+        { [self] result in
+          if let code = refusal() { return failAttach(code) }
+          switch result {
+          case let .success(.attached(attachment, ws)):
+            if let code = refusal() { return failAttach(code) }
+            self.leaseGranted(
+              a,
+              writer: writer,
+              attachment: attachment,
+              ws,
+              role: .observer,
+              completion
+            )
+          case let .failure(error):
+            failAttach(error.code == .resourceLimit ? .limitExceeded : Self.code(error))
+          case .success: failAttach(.internalError)
+          }
+        }
+      )
+      return
+    }
     session.request(
       .attach(AttachRequest(target)),
       expiresAt: expiresAt,
@@ -555,12 +585,16 @@ public final class RoamingSession: @unchecked Sendable {
     writer: WriterID,
     attachment smx: AttachmentID,
     _ ws: WorkspaceSnapshot,
+    role: AttachmentRole = .controller,
     _ completion: (AttachOutcome<UInt64>) -> Void
   ) {
     muxAttachment = smx
+    a.role = role
+    a.reportedLease = nil
+    mux?.attachmentChanged()
     mux?.resetInput()
     apply(ws)
-    if let pane = target?.pane, pane != activePane,
+    if role == .controller, let pane = target?.pane, pane != activePane,
       ws.panes.contains(where: { $0.id == pane })
     {
       // Show the pane an attention link named; layout events follow.
@@ -600,16 +634,86 @@ public final class RoamingSession: @unchecked Sendable {
           lastFullyAppliedInputSequence: ledger.lastApplied,
           partialInputSequence: nil,
           resizeRevision: resizeRevision,
-          features: .supported
+          features: .supported,
+          role: a.features.contains(.observe)
+            ? (role == .observer ? .observer : .controller) : nil
         )
       )
     )
     completion(.success(epoch))
     sendLayout()
-    applyCellPixels(a)
-    pumpInput()
+    if role == .controller {
+      applyCellPixels(a)
+      pumpInput()
+    }
+    if a.features.contains(.observe) {
+      // Lease changes arrive as `workspaces` events from here on.
+      mux?.request(.observeWorkspaces(true)) { [self] result in
+        if case let .success(.workspaces(list)) = result { leaseChanged(list) }
+      }
+    }
     a.scheduler.markDirty()
     pumpSnapshots(a)
+  }
+
+  /// Tells an observing-capable client who holds the lease (§7.7).
+  private func leaseChanged(_ list: [WorkspaceSummary]) {
+    guard let a = attachment, a.features.contains(.observe),
+      let summary = list.first(where: { $0.id == workspace })
+    else { return }
+    let state = ControlMessage.LeaseState(
+      leaseGeneration: summary.leaseGeneration,
+      holderTransport: summary.leaseHolder?.transport.rawValue,
+      holderFrontend: summary.leaseHolder?.frontend.rawValue
+    )
+    guard state != a.reportedLease else { return }
+    a.reportedLease = state
+    a.send(.leaseState(epoch: a.epoch, state))
+  }
+
+  /// Reattaches the current client with `role` through a fresh request on
+  /// the same in-process connection; a new `Attached` fences the old epoch.
+  /// `failed` runs when the service refuses.
+  private func changeRole(
+    _ a: HostAttachment,
+    to role: AttachmentRole,
+    expectedLease: UInt64?,
+    failed: @escaping () -> Void
+  ) {
+    guard let session = mux, let writer = ledger.writerID else {
+      return failed()
+    }
+    let target = WorkspaceSelector.id(workspace)
+    let command: MuxCommand =
+      role == .controller
+      ? .takeover(target, expectedLease: expectedLease ?? 0)
+      : .attach(AttachRequest(target, role: .observer))
+    session.request(command) { [self, weak session] result in
+      guard let session, mux === session, attachment === a, a.isCurrent,
+        !terminated
+      else { return }
+      guard case let .success(.attached(smx, ws)) = result else {
+        return failed()
+      }
+      leaseGranted(a, writer: writer, attachment: smx, ws, role: role) { _ in }
+    }
+  }
+
+  /// An observer asks for the lease it last saw (§7.7). Refused, it stays
+  /// an observer under a new epoch; nothing it typed is queued.
+  private func takeControl(_ expected: UInt64, from a: HostAttachment) {
+    guard a.role == .observer, let session = mux else {
+      return a.send(.error(.init(.writerBusy)))
+    }
+    // An observer is never promoted in place: it leaves, then takes over.
+    session.request(.detach) { [self, weak session] _ in
+      guard let session, mux === session, attachment === a else { return }
+      changeRole(a, to: .controller, expectedLease: expected) { [self] in
+        changeRole(a, to: .observer, expectedLease: nil) { [self] in
+          leaseLost(reason: .writerBusy)
+        }
+      }
+    }
   }
 
   /// The client's cell size reaches the pane: pixel-size reports and
@@ -736,9 +840,59 @@ public final class RoamingSession: @unchecked Sendable {
     case let .paneExited(pane, status, _):
       guard pane == activePane else { return }
       exited(status)
+    case let .workspaces(list): leaseChanged(list)
     case .detached:
       // Ask whether the workspace still exists rather than parse text.
       guard let session = mux else { return }
+      // Displaced by another frontend: keep showing the workspace as an
+      // observer when the client can (docs/specs/roaming.md §7.7).
+      if let a = attachment, a.role == .controller,
+        a.features.contains(.observe), let writer = ledger.writerID
+      {
+        mux = nil
+        muxAttachment = nil
+        session.close()
+        inputInFlight = false
+        let fresh = panes.makeMux(workspace: workspace, queue: queue)
+        fresh.onEvent = { [weak self, weak fresh] event in
+          guard let self, let fresh, self.mux === fresh else { return }
+          self.muxEvent(event)
+        }
+        fresh.onPaneChanged = { [weak self, weak fresh] pane in
+          guard let self, let fresh, self.mux === fresh else { return }
+          if pane == self.activePane { self.contentChanged() }
+        }
+        fresh.onClosed = { [weak self, weak fresh] _ in
+          guard let self, let fresh, self.mux === fresh else { return }
+          self.leaseLost(reason: .internalError)
+        }
+        mux = fresh
+        fresh.connect()
+        fresh.request(
+          .attach(AttachRequest(.id(workspace), role: .observer))
+        ) { [self, weak fresh] result in
+          guard let fresh, mux === fresh, attachment === a, !terminated else {
+            return
+          }
+          if case let .success(.attached(smx, ws)) = result {
+            leaseGranted(a, writer: writer, attachment: smx, ws, role: .observer) {
+              _ in
+            }
+          } else {
+            fresh.request(.listWorkspaces) { [self] result in
+              guard mux === fresh else { return }
+              if case let .success(.workspaces(list)) = result,
+                !list.contains(where: { $0.id == workspace })
+              {
+                markTerminatedOnQueue()
+              } else {
+                leaseLost(reason: .writerBusy)
+              }
+            }
+          }
+        }
+        return
+      }
       session.request(.listWorkspaces) { [self, weak session] result in
         guard let session, mux === session else { return }
         if case let .success(.workspaces(list)) = result,
@@ -914,7 +1068,30 @@ public final class RoamingSession: @unchecked Sendable {
       return
     }
     touch()
+    if a.role == .observer {
+      // Observers read; they never write, resize, change layout or end
+      // the workspace (docs/specs/roaming.md §7.7).
+      switch message {
+      case let .input(input):
+        return a.send(.error(.init(.writerBusy, sequence: input.sequence)))
+      case let .layoutAction(_, id, _):
+        return a.send(.layoutResult(epoch: a.epoch, requestID: id, error: .writerBusy))
+      case .terminate:
+        return a.send(.error(.init(.writerBusy)))
+      case let .cellSize(_, width, height):
+        a.cellPixels.withLock { $0 = (width, height) }
+        return
+      default: break
+      }
+    }
     switch message {
+    case let .takeControl(_, expected):
+      guard a.features.contains(.observe) else {
+        a.fail(.malformed)
+        detachOnQueue(a)
+        return
+      }
+      takeControl(expected, from: a)
     case let .input(input):
       // Input returns a history window to live output, as typing does
       // in a local terminal.

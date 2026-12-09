@@ -57,6 +57,9 @@ Each RST/1 attachment is an in-process SMX client under the same lease, fencing
 and input-ledger rules as XPC clients; its lease records
 `LeaseHolder{transport: .remote}`. It cannot subscribe to frames. Its screen
 exports include every byte parsed before them, even final output after exit.
+With `observe` ([roaming.md §7.7](roaming.md)), an attachment that
+names `role: observer` is instead an observer ([swiftmux.md §3](swiftmux.md)):
+it holds no lease, records no `LeaseHolder` and admits no input.
 
 ### 1.5 Roaming session (`RoamingSession`)
 
@@ -72,9 +75,11 @@ exports include every byte parsed before them, even final output after exit.
 - **Focus:** a `target.pane` in the workspace is focused once the lease is held.
   Takeover and focus apply to the first successful attachment only, not to
   reconnects with the same token.
-- **Endings:** another frontend's takeover fails the attachment `writerBusy`; an
-  ended workspace sends `terminated`; an active-pane exit sends `sessionExited`,
-  then the final screen.
+- **Endings:** another frontend's takeover fails the attachment `writerBusy`
+  (with `observe`, it is demoted to an observer when a slot is free;
+  [roaming.md §7.7](roaming.md)); an ended workspace sends
+  `terminated`; an active-pane exit sends `sessionExited`, then the final
+  screen.
 - **Input:** operations reach the pane one at a time in ledger order, whole or
   not at all, never twice. Admitted operations count against the 64 KiB limit;
   an empty ledger always admits one. A new writer never replays the old writer's
@@ -87,7 +92,9 @@ exports include every byte parsed before them, even final output after exit.
 - **Create:** one pane with `remainOnExit`, running a login shell.
 - **Resume:** any existing workspace. It issues a fresh token, revokes the old
   one and keeps the writer only if the client names the current writer.
-  `takeover` and `target` apply to that credential's attachment only.
+  `takeover` and `target` apply to that credential's attachment only. The
+  same grant may attach as an observer ([roaming.md §7.7](roaming.md)), which
+  takes no lease.
 - **Attention** (§3.6) creates no grant and needs no session. **Terminate** ends
   the workspace.
 

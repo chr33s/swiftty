@@ -1095,9 +1095,19 @@ public actor MuxService {
         fail(error)
       } else {
         ok()
+        sendStoredSemantics(list, to: client)
       }
     case let .setViewport(request):
       setControllerViewport(request, workspace: leased, reply: reply)
+    case let .historyRows(pane, generation, first, count):
+      historyRows(
+        pane,
+        in: leased,
+        generation: generation,
+        first: first,
+        count: count,
+        reply: reply
+      )
     case let .scroll(pane, request):
       if let error = scrollError(request) { return fail(error) }
       guard let runtime = attachedRuntime(pane, in: leased) else {
@@ -1368,6 +1378,8 @@ public actor MuxService {
         leaseGeneration: leaseGenerations[ws.id, default: 0],
         leaseHolder: leases[ws.id]?.holder,
         livePaneCount: ws.allPanes.filter { panes[$0]?.exitStatus == nil }.count,
+        origin: ws.origin,
+        observerCount: viewers[ws.id]?.count ?? 0
       )
     }
   }
@@ -1456,6 +1468,32 @@ public actor MuxService {
     locate(pane: pane).flatMap { workspaces[$0.0].id == workspace ? $0 : nil }
   }
 
+  /// `MuxCommand.historyRows`, for the lease or an observer.
+  func historyRows(
+    _ pane: PaneID,
+    in workspace: WorkspaceID,
+    generation: UInt64,
+    first: Int,
+    count: Int,
+    reply: @escaping Reply
+  ) {
+    guard let runtime = attachedRuntime(pane, in: workspace) else {
+      return reply(.failure(MuxError(.notFound, "pane")))
+    }
+    guard count > 0 else {
+      return reply(
+        .failure(MuxError(.invalidRequest, "count must be positive"))
+      )
+    }
+    runtime.historyRows(generation: generation, first: first, count: count) {
+      result in
+      switch result {
+      case let .success(rows): reply(.success(.historyRows(rows)))
+      case let .failure(error): reply(.failure(error))
+      }
+    }
+  }
+
   func attachedRuntime(
     _ pane: PaneID,
     in workspace: WorkspaceID,
@@ -1504,6 +1542,11 @@ public actor MuxService {
     guard let record = panes[id] else { return }
     record.runtime.changePosted.store(false, ordering: .releasing)
     let wsID = record.workspace
+    // In-process observers (roaming, docs/specs/roaming.md §7.7) export
+    // their own screens too.
+    for viewer in viewers[wsID] ?? [] {
+      clients[viewer.client]?.local?.onPaneChanged(id)
+    }
     if let holder = leases[wsID], let sink = clients[holder.client]?.local {
       // The roaming bridge exports its own screens on demand. Observers
       // still need a pump: a dirty slot is not delivered on its own.
@@ -1534,6 +1577,34 @@ public actor MuxService {
     pump()
   }
 
+  /// To the controller and observers that asked for marks and show the pane.
+  func sendSemantics(_ semantics: PaneSemantics, in wsID: WorkspaceID) {
+    var targets: [UUID] = []
+    if let lease = leases[wsID], lease.subscriptions.contains(semantics.pane) {
+      targets.append(lease.client)
+    }
+    for viewer in viewers[wsID] ?? []
+    where viewer.subscriptions.contains(semantics.pane) {
+      targets.append(viewer.client)
+    }
+    for client in targets
+    where clients[client]?.hello?.capabilities.contains(.semanticMarks) == true
+    {
+      send(.event(.semantics(semantics)), to: client)
+    }
+  }
+
+  /// A newly subscribed pane's current marks.
+  func sendStoredSemantics(_ list: [PaneID], to client: UUID) {
+    guard clients[client]?.hello?.capabilities.contains(.semanticMarks) == true
+    else { return }
+    for pane in list {
+      if let semantics = panes[pane]?.semantics {
+        send(.event(.semantics(semantics)), to: client)
+      }
+    }
+  }
+
   func paneEvent(_ id: PaneID, _ event: PaneEvent) {
     guard let wsID = panes[id]?.workspace else { return }
     let client = leases[wsID]?.client
@@ -1553,6 +1624,9 @@ public actor MuxService {
         send(.event(.program(id, program)), to: client)
       }
     case .bell: if let client { send(.event(.bell(id)), to: client) }
+    case let .semantics(semantics):
+      panes[id]?.semantics = semantics
+      sendSemantics(semantics, in: wsID)
     case let .workingDirectory(dir, local):
       panes[id]?.workingDirectory = dir
       if local { panes[id]?.localDirectory = dir }
@@ -1651,6 +1725,52 @@ public actor MuxService {
     if notify { send(.event(.detached(reason: reason)), to: current.client) }
     publishWorkspaces()
     checkIdle()
+    scheduleEndIfDetached(wsID)
+  }
+
+  /// A workspace with a detached timeout (§14.3) ends once nothing has
+  /// been attached for that long; any attachment in between keeps it.
+  func scheduleDetachedExpiry(_ wsID: WorkspaceID) {
+    guard let index = workspaces.firstIndex(where: { $0.id == wsID }),
+      let timeout = workspaces[index].detachedTimeout,
+      leases[wsID] == nil, viewers[wsID] == nil
+    else { return }
+    let stamp = Date()
+    workspaces[index].detachedSince = stamp
+    queue.asyncAfter(deadline: .now() + timeout) { [weak self] in
+      self?
+        .assumeIsolated { service in
+          guard
+            service.workspaces.contains(where: {
+              $0.id == wsID && $0.detachedSince == stamp
+            }),
+            service.leases[wsID] == nil, service.viewers[wsID] == nil
+          else { return }
+          service.endWorkspace(wsID)
+        }
+    }
+  }
+
+  /// A workspace created with `endWhenDetached` (agent terminals,
+  /// docs/specs/swiftmux.md §14.5) ends once nothing is attached. Checked
+  /// after the current turn, so a takeover that releases one lease and grants
+  /// the next in the same turn keeps it.
+  func scheduleEndIfDetached(_ wsID: WorkspaceID) {
+    scheduleDetachedExpiry(wsID)
+    guard workspaces.contains(where: { $0.id == wsID && $0.endWhenDetached })
+    else { return }
+    queue.async { [weak self] in
+      self?
+        .assumeIsolated { service in
+          guard
+            service.workspaces.contains(where: {
+              $0.id == wsID && $0.endWhenDetached
+            }),
+            service.leases[wsID] == nil, service.viewers[wsID] == nil
+          else { return }
+          service.endWorkspace(wsID)
+        }
+    }
   }
 
   /// A detached attachment's row versions are no longer needed.

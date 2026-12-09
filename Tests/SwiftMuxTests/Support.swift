@@ -24,11 +24,15 @@ struct Harness {
     endpoint = service.listenAnonymously()
   }
 
-  func connect(_ kind: FrontendKind = .native) async throws -> MuxConnection {
+  func connect(
+    _ kind: FrontendKind = .native,
+    capabilities: ClientCapabilities = .supported
+  ) async throws -> MuxConnection {
     try await MuxConnection.connect(
       endpoint: endpoint,
       frontend: kind,
-      terminalProfile: kind == .terminal ? SMX.terminalProfile : nil
+      terminalProfile: kind == .terminal ? SMX.terminalProfile : nil,
+      capabilities: capabilities
     )
   }
 }

@@ -1,0 +1,113 @@
+{
+  "name": "swiftty-swiftmux",
+  "displayName": "Swiftty SwiftMux",
+  "description": "Durable terminals: VS Code terminals that are SwiftMux workspaces, shown in Swiftty on every device.",
+  "version": "0.1.0",
+  "publisher": "chr33s",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onTerminalProfile:swiftty.swiftmux"
+  ],
+  "contributes": {
+    "terminal": {
+      "profiles": [
+        {
+          "id": "swiftty.swiftmux",
+          "title": "Swiftty"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "swiftty.workspaces",
+          "name": "SwiftMux Workspaces"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "swiftty.refresh",
+        "title": "Refresh",
+        "category": "Swiftty",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "swiftty.attach",
+        "title": "Open Workspace in Terminal",
+        "category": "Swiftty"
+      },
+      {
+        "command": "swiftty.end",
+        "title": "End Workspace",
+        "category": "Swiftty"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "swiftty.refresh",
+          "when": "view == swiftty.workspaces",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "swiftty.end",
+          "when": "view == swiftty.workspaces && viewItem == workspace"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "swiftty.attach",
+          "when": "false"
+        },
+        {
+          "command": "swiftty.end",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Swiftty",
+      "properties": {
+        "swiftty.swmuxPath": {
+          "type": "string",
+          "default": "/Applications/Swiftty.app/Contents/MacOS/swmux",
+          "description": "The signed swmux in the installed Swiftty app."
+        },
+        "swiftty.endOnClose": {
+          "type": "boolean",
+          "default": true,
+          "description": "End a terminal's workspace when you close the terminal. Quitting VS Code always keeps it."
+        },
+        "swiftty.restoreTerminals": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reopen this window's terminals, attached to the same workspaces, when VS Code starts."
+        },
+        "swiftty.inboxNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show this Mac's attention inbox items as notifications."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/lib.test.js test/activate.test.js",
+    "e2e": "node test/e2e/run.js"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "2.5.2"
+  }
+}

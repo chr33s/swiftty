@@ -161,11 +161,13 @@ final class WorkspaceChooserModel {
   // MARK: Choosing
 
   /// Opens an existing workspace by identity. One held by another client
-  /// asks for confirmation first.
+  /// opens as an observer with no confirmation (docs/specs/roaming.md
+  /// §7.7); taking control later asks then.
   func choose(_ row: Row) {
     guard !closed, !finished, checkSelection() else { return }
     if row.heldElsewhere {
-      pendingTakeover = row
+      finish()
+      model.openWorkspace(host, intent: .observe(SessionID(row.id)))
       return
     }
     open(row, confirmedTakeover: false)

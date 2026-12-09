@@ -58,6 +58,9 @@ public enum WorkspaceIntent: Hashable, Sendable {
   /// An existing workspace by identity. With a target, focus its pane
   /// and take over only the lease generation the user confirmed.
   case resume(SessionID, ResumeTarget?)
+  /// A workspace another frontend controls, shown without taking its
+  /// lease (docs/specs/roaming.md §7.7). Typing asks to take control.
+  case observe(SessionID)
 }
 
 public enum TrustDecision: Hashable, Sendable {
@@ -1006,6 +1009,7 @@ public final class RoamingAppModel {
     }
     if activeSession != nil { close() }
     if case let .resume(id, _) = intent { rememberSession(id, for: selection) }
+    if case let .observe(id) = intent { rememberSession(id, for: selection) }
     open(selection, kind: .roaming, intent: intent)
   }
 

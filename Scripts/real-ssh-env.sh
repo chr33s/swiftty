@@ -40,7 +40,7 @@ stop() {
   dir=$1
   [ -d "$dir" ] || return 0
   cleanup_status=0
-  for f in xcodebuild advertiser relay bridge host; do
+  for f in xcodebuild holder advertiser relay bridge host; do
     if [ -e "$dir/$f.pid" ] || [ -L "$dir/$f.pid" ] ||
        [ -e "$dir/$f.owner" ] || [ -L "$dir/$f.owner" ]; then
       if [ ! -e "$dir/$f.owner" ] && [ ! -L "$dir/$f.owner" ]; then

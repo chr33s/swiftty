@@ -149,6 +149,17 @@ final class RoamingTerminalController: TerminalSurfaceController {
   private(set) var layout: RemoteLayout?
   /// Why the last layout action failed, until dismissed.
   var layoutFailure: String?
+  /// This device only shows the workspace; another frontend controls it
+  /// (docs/specs/roaming.md §7.7).
+  private(set) var observing = false
+  /// Who controls it while observing, for the banner and the prompt.
+  private(set) var controlHolder: String?
+  /// Typing while observing asks once to take control.
+  var takeControlPrompt = false
+  /// After one confirmation, typing on this screen takes control again
+  /// without asking.
+  @ObservationIgnored
+  private var takeoverConfirmed = false
   /// Frames on their way to `display`, so a pane's screen can be kept
   /// when it is left.
   @ObservationIgnored
@@ -354,7 +365,15 @@ final class RoamingTerminalController: TerminalSurfaceController {
       case .create: .create(grid)
       case let .resume(id, reveal?): .reveal(id, reveal)
       case let .resume(id, nil): .resume(id)
+      case let .observe(id): .resume(id)
       }
+    if case .observe = intent { await client.setObserver(true) }
+    backend.onInputRefusal = { [weak self] refusal in
+      guard refusal == .observing else { return }
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated { self?.inputWhileObserving() }
+      }
+    }
     let resuming = intent != .create
     // A reveal's pane focus and takeover apply to this attempt only.
     if case let .resume(id, _?) = intent { self.intent = .resume(id, nil) }
@@ -379,6 +398,9 @@ final class RoamingTerminalController: TerminalSurfaceController {
   private func apply(_ status: RoamingStatus, from token: ObjectIdentifier) {
     guard !closed, let client, ObjectIdentifier(client) == token else { return }
     model.observe(status)
+    observing = status.observing
+    controlHolder = status.lease.map(Self.describe)
+    if !observing { takeControlPrompt = false }
     if status.layout != layout {
       layout = status.layout
       // Forget closed panes' screens.
@@ -402,6 +424,36 @@ final class RoamingTerminalController: TerminalSurfaceController {
       }
       if status.state == .active, phase != .running { phase = .running }
     }
+  }
+
+  private static func describe(_ lease: ControlMessage.LeaseState) -> String {
+    switch (lease.holderTransport, lease.holderFrontend) {
+    case (nil, _): String(localized: "nobody", bundle: #bundle)
+    case ("remote", _): String(localized: "another device", bundle: #bundle)
+    case (_, "terminal"):
+      String(localized: "a terminal on the Mac", bundle: #bundle)
+    default: String(localized: "the Mac", bundle: #bundle)
+    }
+  }
+
+  /// The person typed while observing: ask the first time, then take
+  /// control directly.
+  private func inputWhileObserving() {
+    guard !closed, observing else { return }
+    if takeoverConfirmed {
+      takeControl()
+    } else {
+      takeControlPrompt = true
+    }
+  }
+
+  /// Takes control of the lease this device last saw; the keystroke that
+  /// asked is not sent.
+  func takeControl() {
+    takeoverConfirmed = true
+    takeControlPrompt = false
+    guard let client else { return }
+    Task { await client.takeControl() }
   }
 
   /// A workspace action (menu or key binding) as the layout action RST/1
@@ -907,7 +959,7 @@ final class SSHShellController: TerminalSurfaceController {
         inputNotice = .localized(
           "Input was not sent because it exceeds the supported input limits."
         )
-      case .closed, .notActive:
+      case .closed, .notActive, .observing:
         inputNotice = .localized(
           "Input was not sent because the SSH shell is not ready."
         )

@@ -95,6 +95,10 @@ public enum InputRefusal: Hashable, Sendable {
   /// Empty or over the size limits.
   case invalid
   case closed
+  /// This device is an observer (docs/specs/roaming.md §7.7): another
+  /// frontend controls the workspace. `RoamingClient.takeControl()` asks
+  /// for it.
+  case observing
 }
 
 public enum SurfaceInputResult: Hashable, Sendable {

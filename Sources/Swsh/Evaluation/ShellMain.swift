@@ -148,9 +148,10 @@ public enum ShellMain {
       case .complete(let parsed): program = parsed
       }
       history.append(source)
+      let line = source
       source = []
       try terminal.commandMode()
-      try presentation.command()
+      try presentation.command(line)
       var completed = true
       do {
         switch try driver.submit(program) {

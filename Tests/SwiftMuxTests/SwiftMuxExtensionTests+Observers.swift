@@ -272,15 +272,16 @@ extension SwiftMuxExtensionTests {
         )
       } == .invalidRequest
     )
+    // An in-process client that negotiated observers may observe: the
+    // roaming bridge reads screens itself (docs/specs/roaming.md §7.7).
     let supported = LocalController()
     _ = try await supported.connect(h.service)
-    #expect(
-      await rejection {
-        _ = try await supported.execute(
-          .attach(AttachRequest(.id(ws), role: .observer))
-        )
-      } == .invalidRequest
-    )
+    guard
+      case let .attached(_, shown) = try await supported.execute(
+        .attach(AttachRequest(.id(ws), role: .observer))
+      )
+    else { throw MuxError(.invalidRequest, "observer attach") }
+    #expect(shown.attachmentRole == .observer)
     await supported.close()
     _ = try await local.execute(.attach(AttachRequest(.id(ws))))
     #expect(

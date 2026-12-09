@@ -331,6 +331,13 @@ package final class SMXRoamingMux: RoamingMux, @unchecked Sendable {
     )
   }
 
+  package func attachmentChanged() {
+    dispatchPrecondition(condition: .onQueue(queue))
+    subscribed = nil
+    presented = nil
+    frames = [:]
+  }
+
   package func present(pane: PaneID, top: Int?, generation: UInt64) {
     dispatchPrecondition(condition: .onQueue(queue))
     follow(pane)

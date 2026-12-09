@@ -302,13 +302,21 @@ struct GatewaySupervisorTests {
     #expect(await remote.welcome?.forwardedTransport == .remote)
     for command in [
       MuxCommand.subscribeAutomation(true), .observeWorkspaceGraph(true),
-      .attach(AttachRequest(.id(workspace), role: .observer)),
     ] {
       do {
         _ = try await remote.execute(command)
         Issue.record("forwarded remote client acquired local-only access")
       } catch let error as MuxError { #expect(error.code == .unauthorized) }
     }
+    // Roaming observers (docs/specs/roaming.md §7.7) may watch; they take
+    // no lease, and leaving lets the same client attach as controller.
+    guard
+      case let .attached(_, watched) = try await remote.execute(
+        .attach(AttachRequest(.id(workspace), role: .observer))
+      )
+    else { throw MuxError(.invalidRequest, "observer attach") }
+    #expect(watched.attachmentRole == .observer)
+    _ = try await remote.execute(.detach)
     _ = try await remote.execute(.attach(AttachRequest(.id(workspace))))
     guard
       case let .workspaces(summaries) = try await reattached.execute(

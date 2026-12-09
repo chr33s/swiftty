@@ -11,13 +11,9 @@ extension MuxService {
     to client: Client,
     hello: Hello,
   ) throws(MuxError) -> MuxReply {
-    guard !client.remote else {
-      throw MuxError(.unauthorized, "roaming observers are not enabled")
-    }
-    // Observer frames are only delivered over XPC.
-    guard client.local == nil else {
-      throw MuxError(.invalidRequest, "in-process clients cannot observe")
-    }
+    // Roaming observers (docs/specs/roaming.md §7.7) are authorized by the
+    // roaming grant before they get here. In process, the roaming bridge
+    // reads the pane's screens itself and is told when they change.
     var list = viewers[ws.id] ?? []
     guard list.count < SMX.maxObservers else {
       throw MuxError(
@@ -25,7 +21,7 @@ extension MuxService {
         "this workspace already has \(SMX.maxObservers) observers",
       )
     }
-    recordLocalUse(ws.id, by: client)
+    if !client.remote { recordLocalUse(ws.id, by: client) }
     var viewer = Viewer(client: client.id, workspace: ws.id)
     viewer.readiness.enabled = hello.capabilities.contains(.attachReadiness)
     list.append(viewer)
@@ -33,6 +29,7 @@ extension MuxService {
     clientViewers[client.id] = ws.id
     idleWork?.cancel()
     scheduleAutomationTopology()
+    publishWorkspaces()
     var snap = snapshot(ws)
     snap.attachmentRole = .observer
     return .attached(attachment: viewer.attachment, workspace: snap)
@@ -53,6 +50,8 @@ extension MuxService {
     tearDown(viewer)
     if notify { send(.event(.detached(reason: reason)), to: client) }
     scheduleAutomationTopology()
+    publishWorkspaces()
+    scheduleEndIfDetached(wsID)
   }
 
   func releaseViewers(in wsID: WorkspaceID, reason: String) {
@@ -299,6 +298,7 @@ extension MuxService {
         fail(error)
       } else {
         reply(.success(.ok))
+        sendStoredSemantics(list, to: client)
       }
     // Validation runs in the queue too, so replies keep the order sent
     // (a command refused on arrival, as unattached, unsubscribed or over
@@ -375,6 +375,15 @@ extension MuxService {
         request,
         attachment: viewers[wsID]?.first { $0.client == client }?.attachment,
         workspace: wsID,
+        reply: reply
+      )
+    case let .historyRows(pane, generation, first, count):
+      historyRows(
+        pane,
+        in: wsID,
+        generation: generation,
+        first: first,
+        count: count,
         reply: reply
       )
     default: reply(.success(.ok))

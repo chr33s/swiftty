@@ -192,6 +192,17 @@ public struct TerminalState: ~Copyable {
   /// `onShellCommandFinished` later reports it.
   public var onShellCommandStarted: (@Sendable (String) -> Void)?
   var shellCommand = ""
+  /// Recent shell commands by absolute row, oldest first, at most
+  /// `ShellCommandRecord.limit` (docs/specs/swiftmux.md §14.5).
+  public internal(set) var commandRecords: [ShellCommandRecord] = []
+  /// Advances with every change to `commandRecords`.
+  public internal(set) var commandRecordsRevision: UInt64 = 0
+  /// The command line the shell reported (OSC 633 ; E) for the command
+  /// being typed; used at C instead of the cells read back.
+  var reportedCommandLine: String?
+  /// The shell reports its command lines (OSC 633 ; E), so each command's
+  /// marks arrive in A, B, E, C, D order.
+  public internal(set) var reportsCommandLines = false
   var titleStack: [[UInt8]] = []
   var penStack: [CellAttributes] = []
   /// Appearance the host reports for color-scheme queries (mode 2031).
@@ -290,6 +301,14 @@ public struct TerminalState: ~Copyable {
 
   /// Host of the latest OSC 7 URL: nil or empty for none. A remote host
   /// names a directory on another machine.
+  /// Path of the latest OSC 7 (or OSC 633 Cwd) file URL; nil for none.
+  public var workingDirectory: String? {
+    guard let url = URL(string: String(decoding: directoryBytes, as: UTF8.self)),
+      url.isFileURL, !url.path.isEmpty
+    else { return nil }
+    return url.path
+  }
+
   public var workingDirectoryHost: String? {
     URL(string: String(decoding: directoryBytes, as: UTF8.self))?.host
   }

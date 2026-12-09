@@ -97,6 +97,10 @@ public enum ControlMessage: Hashable, Sendable {
   /// changed after `Attach` (layout, rotation, font size). The host gives
   /// the pane's PTY the new pixel size (docs/specs/graphics.md §16.2).
   case cellSize(epoch: UInt64, width: Int, height: Int)
+  /// With `observe`: who controls the workspace (§7.7).
+  case leaseState(epoch: UInt64, LeaseState)
+  /// With `observe`: an observer asks to become the controller (§7.7).
+  case takeControl(epoch: UInt64, expectedLease: UInt64)
   case error(RSTError)
 
   /// Bytes of text in one `CopyChunk`, under the control-record limit.
@@ -151,6 +155,30 @@ public enum ControlMessage: Hashable, Sendable {
   /// Largest `viewport` movement one message may request.
   public static let maxViewportLines: Int64 = 1_000_000
 
+  /// Controller (the default) or observer (`observe`, §7.7).
+  public enum Role: String, Codable, Hashable, Sendable {
+    case controller, observer
+  }
+
+  /// The workspace's lease as an observer sees it (§7.7).
+  public struct LeaseState: Hashable, Sendable {
+    public var leaseGeneration: UInt64
+    /// `local` or `remote`; nil when nothing holds the lease.
+    public var holderTransport: String?
+    /// The holder's frontend kind (`native`, `terminal`, …).
+    public var holderFrontend: String?
+
+    public init(
+      leaseGeneration: UInt64,
+      holderTransport: String? = nil,
+      holderFrontend: String? = nil
+    ) {
+      self.leaseGeneration = leaseGeneration
+      self.holderTransport = holderTransport
+      self.holderFrontend = holderFrontend
+    }
+  }
+
   public struct Attach: Hashable, Sendable {
     public var sessionID: SessionID
     public var serverInstanceID: SessionCore.ServerInstanceID
@@ -167,6 +195,8 @@ public enum ControlMessage: Hashable, Sendable {
     /// size reports and kitty graphics sizing; nil from older clients.
     public var cellWidth: Int?
     public var cellHeight: Int?
+    /// With `observe`; nil is the controller.
+    public var role: Role?
 
     public static let maxImageInventory = 256
 
@@ -179,8 +209,10 @@ public enum ControlMessage: Hashable, Sendable {
       imageInventory: [String] = [],
       imageVariant: ImageVariant = .full,
       cellWidth: Int? = nil,
-      cellHeight: Int? = nil
+      cellHeight: Int? = nil,
+      role: Role? = nil
     ) {
+      self.role = role
       self.cellWidth = cellWidth.map { min(max($0, 0), 4096) }
       self.cellHeight = cellHeight.map { min(max($0, 0), 4096) }
       self.sessionID = sessionID
@@ -202,6 +234,8 @@ public enum ControlMessage: Hashable, Sendable {
     public var resizeRevision: UInt64
     /// Additions the host accepts; omitted (empty) from older hosts.
     public var features: RSTFeatures
+    /// The role granted, with `observe`; nil is the controller.
+    public var role: Role?
 
     public init(
       attachmentEpoch: UInt64,
@@ -209,8 +243,10 @@ public enum ControlMessage: Hashable, Sendable {
       lastFullyAppliedInputSequence: UInt64,
       partialInputSequence: UInt64? = nil,
       resizeRevision: UInt64,
-      features: RSTFeatures = []
+      features: RSTFeatures = [],
+      role: Role? = nil
     ) {
+      self.role = role
       self.attachmentEpoch = attachmentEpoch
       self.writerID = writerID
       self.lastFullyAppliedInputSequence = lastFullyAppliedInputSequence
@@ -280,6 +316,8 @@ public enum ControlMessage: Hashable, Sendable {
     case .imageAlias: "ImageAlias"
     case .imageLoad: "ImageLoad"
     case .cellSize: "CellSize"
+    case .leaseState: "LeaseState"
+    case .takeControl: "TakeControl"
     case .error: "Error"
     }
   }
@@ -297,7 +335,8 @@ public enum ControlMessage: Hashable, Sendable {
       let .copyResult(e, _, _, _), let .layout(e, _),
       let .layoutAction(e, _, _), let .layoutResult(e, _, _),
       let .imageRequest(e, _, _), let .imageAlias(e, _, _),
-      let .imageLoad(e, _, _), let .cellSize(e, _, _):
+      let .imageLoad(e, _, _), let .cellSize(e, _, _), let .leaseState(e, _),
+      let .takeControl(e, _):
       e
     case let .copySelection(c): c.attachmentEpoch
     }
@@ -313,7 +352,8 @@ extension ControlMessage: Codable {
       generation, alternateScreen, startRow, startColumn, endRow, endColumn,
       unit, screenRowVersions, index, text, totalBytes, error, layout, action,
       imageInventory, imageVariant, keys, key, digest, variant, cellWidth,
-      cellHeight
+      cellHeight, role, leaseGeneration, holderTransport, holderFrontend,
+      expectedLease
   }
 
   public init(from decoder: any Decoder) throws {
@@ -359,7 +399,8 @@ extension ControlMessage: Codable {
             forKey: .imageVariant
           ) ?? .full,
           cellWidth: try c.decodeIfPresent(Int.self, forKey: .cellWidth),
-          cellHeight: try c.decodeIfPresent(Int.self, forKey: .cellHeight)
+          cellHeight: try c.decodeIfPresent(Int.self, forKey: .cellHeight),
+          role: try c.decodeIfPresent(Role.self, forKey: .role)
         )
       )
     case "Attached":
@@ -378,8 +419,34 @@ extension ControlMessage: Codable {
           resizeRevision: try u64(.resizeRevision),
           features: RSTFeatures(
             names: try c.decodeIfPresent([String].self, forKey: .features) ?? []
-          )
+          ),
+          role: try c.decodeIfPresent(Role.self, forKey: .role)
         )
+      )
+    case "LeaseState":
+      func label(_ key: Keys) throws -> String? {
+        let value = try c.decodeIfPresent(String.self, forKey: key)
+        guard (value?.utf8.count ?? 0) <= 32 else {
+          throw DecodingError.dataCorruptedError(
+            forKey: key,
+            in: c,
+            debugDescription: "lease holder"
+          )
+        }
+        return value
+      }
+      self = .leaseState(
+        epoch: try u64(.attachmentEpoch),
+        LeaseState(
+          leaseGeneration: try u64(.leaseGeneration),
+          holderTransport: try label(.holderTransport),
+          holderFrontend: try label(.holderFrontend)
+        )
+      )
+    case "TakeControl":
+      self = .takeControl(
+        epoch: try u64(.attachmentEpoch),
+        expectedLease: try u64(.expectedLease)
       )
     case "Input":
       self = .input(
@@ -600,6 +667,7 @@ extension ControlMessage: Codable {
       }
       try c.encodeIfPresent(a.cellWidth, forKey: .cellWidth)
       try c.encodeIfPresent(a.cellHeight, forKey: .cellHeight)
+      try c.encodeIfPresent(a.role, forKey: .role)
     case let .attached(a):
       try u64(a.attachmentEpoch, .attachmentEpoch)
       try c.encode(a.writerID, forKey: .writerID)
@@ -609,6 +677,15 @@ extension ControlMessage: Codable {
       if !a.features.isEmpty {
         try c.encode(a.features.names, forKey: .features)
       }
+      try c.encodeIfPresent(a.role, forKey: .role)
+    case let .leaseState(e, state):
+      try u64(e, .attachmentEpoch)
+      try u64(state.leaseGeneration, .leaseGeneration)
+      try c.encodeIfPresent(state.holderTransport, forKey: .holderTransport)
+      try c.encodeIfPresent(state.holderFrontend, forKey: .holderFrontend)
+    case let .takeControl(e, expected):
+      try u64(e, .attachmentEpoch)
+      try u64(expected, .expectedLease)
     case let .input(i):
       try u64(i.attachmentEpoch, .attachmentEpoch)
       try u64(i.sequence, .sequence)
@@ -716,6 +793,8 @@ public struct RSTFeatures: OptionSet, Hashable, Sendable {
   /// Kitty graphics: frames carry `images` sections and pixels arrive on
   /// `KGIB/1` streams; needs `paneFrames` (docs/specs/graphics.md §16).
   public static let kittyGraphics = RSTFeatures(rawValue: 1 << 7)
+  /// Observer attachments, `LeaseState` and `TakeControl` (§7.7).
+  public static let observe = RSTFeatures(rawValue: 1 << 8)
 
   /// What every host and client must list: screens are shared frames,
   /// and scrolling reaches a mouse-tracking program as wheel input.
@@ -723,7 +802,7 @@ public struct RSTFeatures: OptionSet, Hashable, Sendable {
 
   public static let supported: RSTFeatures = [
     .keypadKeys, .historyViewport, .paneFrames, .screenDeltas, .copySelection,
-    .layoutControl, .mouseWheel, .kittyGraphics,
+    .layoutControl, .mouseWheel, .kittyGraphics, .observe,
   ]
 
   private static let wireNames: [(String, RSTFeatures)] = [
@@ -731,6 +810,7 @@ public struct RSTFeatures: OptionSet, Hashable, Sendable {
     ("paneFrames", .paneFrames), ("screenDeltas", .screenDeltas),
     ("copySelection", .copySelection), ("layoutControl", .layoutControl),
     ("mouseWheel", .mouseWheel), ("kittyGraphics", .kittyGraphics),
+    ("observe", .observe),
   ]
 
   /// What both peers listed, with dependent features dropped when the

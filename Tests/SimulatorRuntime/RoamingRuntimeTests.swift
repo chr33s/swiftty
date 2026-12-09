@@ -111,6 +111,70 @@ final class RoamingRuntimeTests: XCTestCase {
     }
   }
 
+  /// RST/1 observers (docs/specs/roaming.md §7.7) in the simulator runtime:
+  /// a second client opens the workspace as an observer, sees it, has its
+  /// typing refused, then takes control and types into the same shell.
+  func testObserverSeesTheWorkspaceAndTakesControl() async throws {
+    let path = try XCTUnwrap(
+      ProcessInfo.processInfo.environment["RST_CONTROL_SOCKET"],
+      "run through Scripts/test-roaming-simulator.sh",
+    )
+    let first = TerminalSession(presentationColumns: 60, rows: 12)
+    let owner = RoamingClient(
+      bootstrapper: SocketBootstrapper(path: path),
+      connector: QUICGrantConnector(),
+      sink: RecordingSink(first),
+    )
+    let display = TerminalSession(presentationColumns: 60, rows: 12)
+    let observer = RoamingClient(
+      bootstrapper: SocketBootstrapper(path: path),
+      connector: QUICGrantConnector(),
+      sink: RecordingSink(display),
+    )
+    let screen: @Sendable () -> String = {
+      display.snapshot().text.joined(separator: "\n")
+    }
+    var session: SessionID?
+    try await RuntimeFixture.withCleanup {
+      try await owner.start(.create(GridSize(columns: 60, rows: 12)))
+      try await waitFor("owner active") { await owner.state == .active }
+      try await settle(first)
+      _ = await owner.submit(.text("echo owner-$((6*7))"))
+      _ = await owner.submit(.key(SemanticKey(.enter)))
+      try await waitFor("owner output") {
+        first.snapshot().text.contains("owner-42")
+      }
+      session = await owner.status.sessionID
+      await owner.close(.detach)
+      let id = try XCTUnwrap(session)
+
+      await observer.setObserver(true)
+      try await observer.start(.resume(id))
+      try await waitFor("observer active") { await observer.state == .active }
+      let observing = await observer.status.observing
+      XCTAssertTrue(observing)
+      try await waitFor("observed screen") { screen().contains("owner-42") }
+      let refused = await observer.submit(.text("x"))
+      XCTAssertEqual(refused, .refused(.observing))
+      try await waitFor("lease state") { await observer.status.lease != nil }
+
+      let asked = await observer.takeControl()
+      XCTAssertTrue(asked)
+      try await waitFor("control") { await !observer.status.observing }
+      _ = await observer.submit(.text("echo phone-$((6*8))"))
+      _ = await observer.submit(.key(SemanticKey(.enter)))
+      do {
+        try await waitFor("phone input") { screen().contains("phone-48") }
+      } catch {
+        XCTFail("status: \(await observer.status)\nscreen:\n\(screen())")
+        throw error
+      }
+    } cleanup: {
+      await owner.close(.detach)
+      await observer.close(.terminate)
+    }
+  }
+
   /// Shared frames (`paneFrames`/`screenDeltas`) and live selection on a
   /// presentation session: the selection follows the host window and is
   /// copied from the host once it reaches beyond the shown rows.

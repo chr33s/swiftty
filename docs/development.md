@@ -74,6 +74,11 @@ xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/pl
 xcodebuild -scheme SwifttyMobile -configuration Release -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
+`RST_UI_HOLD_LEASE=1 Scripts/test-app-ui.sh <destination>` adds a terminal on
+the Mac (`Scripts/ui-lease-holder.py`) that takes the first workspace the app
+detaches, for the roaming observer UI test. Guest-view transcripts replay into
+the editors' terminal engines with `Integrations/hosts` (see its README).
+
 Hosted mobile tests need XcodeGen and Python 3:
 
 ```sh

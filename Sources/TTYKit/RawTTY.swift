@@ -9,6 +9,7 @@ public final class RawTTY {
   private var saved: termios?
   private var savedFlags: Int32?
   private var modesEnabled = false
+  private var alternateScreen = true
 
   public init(input: Int32 = STDIN_FILENO, output: Int32 = STDOUT_FILENO) {
     self.input = input
@@ -36,8 +37,10 @@ public final class RawTTY {
   }
 
   /// Saves termios before entering raw mode, then enables the alternate
-  /// screen and bracketed paste.
-  public func enter() throws {
+  /// screen (unless a guest host keeps its own screen and scrollback,
+  /// docs/specs/swiftmux.md §14.4) and bracketed paste.
+  public func enter(alternateScreen: Bool = true) throws {
+    self.alternateScreen = alternateScreen
     if saved == nil {
       var t = termios()
       guard tcgetattr(input, &t) == 0 else { throw POSIXFailure("tcgetattr") }
@@ -56,7 +59,9 @@ public final class RawTTY {
       restore()
       throw error
     }
-    write("\u{1B}[?1049h\u{1B}[?2004h\u{1B}[?25l")
+    write(
+      (alternateScreen ? "\u{1B}[?1049h" : "") + "\u{1B}[?2004h\u{1B}[?25l"
+    )
     modesEnabled = true
   }
 
@@ -64,7 +69,10 @@ public final class RawTTY {
   public func restore() {
     if modesEnabled {
       write(
-        "\u{1B}[?2026l\u{1B}[0m\u{1B}[?2004l\u{1B}[0 q\u{1B}[?25h\u{1B}[?1049l"
+        "\u{1B}[?2026l\u{1B}[0m\u{1B}[?2004l\u{1B}[0 q\u{1B}[?25h"
+          + (alternateScreen
+            ? "\u{1B}[?1049l"
+            : "\u{1B}[?1000l\u{1B}[?1002l\u{1B}[?1003l\u{1B}[?1006l\u{1B}[?1004l")
       )
       modesEnabled = false
     }
@@ -79,8 +87,12 @@ public final class RawTTY {
   @discardableResult
   public func write(_ string: String) -> Bool { write(Array(string.utf8)) }
 
+  /// Every byte written is also appended here (diagnostics).
+  public var trace: FileHandle?
+
   @discardableResult
   public func write(_ bytes: [UInt8]) -> Bool {
+    trace?.write(Data(bytes))
     var offset = 0
     while offset < bytes.count {
       let n = bytes.withUnsafeBytes {

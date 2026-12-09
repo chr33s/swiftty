@@ -385,6 +385,10 @@ export interface Settings {
     escape_delay_ms?: number;
     /** Keep a pane's final screen after its process exits. */
     remain_on_exit?: boolean;
+    /** History rows swmux writes into a guest host's own scrollback (VS Code, Zed) when output outruns the screen or a terminal reattaches. */
+    guest_scrollback_rows?: number;
+    /** End a workspace swmux open created once nothing has been attached to it for this many hours. Unset never ends one. */
+    guest_detached_ttl_hours?: number;
   };
   /** Ordinary SSH recovery and transport options of the direct (Remote Hosts) client. */
   connection?: {
