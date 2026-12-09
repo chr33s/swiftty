@@ -1074,9 +1074,13 @@ struct MigrationTests {
     )
     let flooder = try #require(Int32(line.split(separator: "-")[1]))
     defer { kill(flooder, SIGKILL) }
-    // Let the reply backlog build.
+    // Let the reply backlog build until the writer is close to its reserve,
+    // so the parser is stalled when the transaction starts. Any backlog at
+    // all is not enough on a loaded machine: the flood can still be slower
+    // than the parser, a cut forms, and the replacement rightly succeeds.
+    let stalled = MuxLimits.standard.replyReserveBytes / 2
     try await Self.waitUntil("reply pressure") {
-      rig.guardian.pendingReplyBytesForTesting(rig.workspace) > 0
+      rig.guardian.pendingReplyBytesForTesting(rig.workspace) >= stalled
     }
     let begun = ContinuousClock.now
     let status = try await started.runtime.migrateWorkspace(

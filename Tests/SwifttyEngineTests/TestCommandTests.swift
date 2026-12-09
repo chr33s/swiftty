@@ -46,17 +46,15 @@ struct TestCommandTests {
     let directory = try directory()
     defer { try? FileManager.default.removeItem(at: directory) }
     let pidFile = directory.appendingPathComponent("pids")
-    let program = #"""
-      import os,sys,subprocess,time
-      child=subprocess.Popen(['/bin/sleep','5'])
-      with open(sys.argv[1],'w') as f: f.write(str(os.getpid())+' '+str(child.pid))
-      time.sleep(5)
-      """#
+    // A shell records its PID and its child's at once; Python could take
+    // longer than the timeout just to start on a loaded machine.
+    let program =
+      #"/bin/sleep 5 & printf '%s %s' "$$" "$!" > "$1"; /bin/sleep 5"#
     let start = ContinuousClock.now
     do {
       _ = try TestCommand.run(
-        "/usr/bin/python3",
-        arguments: ["-c", program, pidFile.path],
+        "/bin/sh",
+        arguments: ["-c", program, "sh", pidFile.path],
         timeout: .seconds(1),
       )
       Issue.record("Stalled command completed")

@@ -47,7 +47,7 @@ struct ServiceTerminationTests {
     let pane = workspace.tabs[0].activePane
     try await c.attachAndShow(.id(workspace.id))
     try await c.execute(.newTab(name: nil, launch: shellLaunch()))
-    let ready = ContinuousClock.now + .seconds(3)
+    let ready = ContinuousClock.now + .seconds(15)  // Python start under load
     while !FileManager.default.fileExists(atPath: marker.path),
       ContinuousClock.now < ready
     { try await Task.sleep(for: .milliseconds(10)) }

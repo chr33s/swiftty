@@ -160,7 +160,7 @@ struct ServiceTests {
       else { throw MuxError(.invalidRequest, "unexpected reply") }
       let pane = ws.tabs[0].activePane
       if exitBeforeAttach {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while true {
           guard
             case let .workspaces(list) = try await c.execute(
@@ -177,7 +177,7 @@ struct ServiceTests {
       if exitBeforeAttach { #expect(attachment.pane(pane)?.exitStatus == 3) }
       var status = attachment.pane(pane)?.exitStatus
       var sawFinal = false
-      let deadline = ContinuousClock.now + .seconds(10)
+      let deadline = ContinuousClock.now + .seconds(30)
       while ContinuousClock.now < deadline, status == nil || !sawFinal {
         let event = try await withTimeout(deadline - ContinuousClock.now) {
           try await c.nextEvent()

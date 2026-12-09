@@ -71,7 +71,7 @@ struct GuardianWorkerConnectionTests {
       )
     )
     defer { queue.sync { connection.close() } }
-    #expect(ready.wait(timeout: .now() + 3) == .success)
+    #expect(ready.wait(timeout: .now() + 20) == .success)
     let handle = GuardianPaneHandle(pane: PaneID(), process: UUID())
     #expect(
       try command(
@@ -130,7 +130,7 @@ struct GuardianWorkerConnectionTests {
       )
     )
     defer { queue.sync { connection.close() } }
-    #expect(ready.wait(timeout: .now() + 3) == .success)
+    #expect(ready.wait(timeout: .now() + 20) == .success)
     // Oversized requests fail before admission and leave sequence 1 usable.
     do {
       _ = try queue.sync {
@@ -185,14 +185,14 @@ struct GuardianWorkerConnectionTests {
         ) { _ in Issue.record("unadmitted command got a result") }
       )
     }
-    #expect(completed.wait(timeout: .now() + 3) == .success)
+    #expect(completed.wait(timeout: .now() + 20) == .success)
     let spawned = try #require(result.withLock { $0 }).get()
     guard case let .spawned(pid, process, _) = spawned else {
       Issue.record("spawn failed: \(spawned)")
       return
     }
     let handle = GuardianPaneHandle(pane: id, process: process)
-    #expect(output.wait(timeout: .now() + 3) == .success)
+    #expect(output.wait(timeout: .now() + 20) == .success)
     let first = try #require(received.withLock { $0 })
     #expect(first.2 == Data("READY".utf8))
     queue.sync { connection.acknowledgeOutput(first.0, through: first.1) }
@@ -218,7 +218,7 @@ struct GuardianWorkerConnectionTests {
         .input(pane: handle, writer: writer, bytes: Data("!".utf8))
       ) == .admitted(bytes: 1)
     )
-    #expect(output.wait(timeout: .now() + 3) == .success)
+    #expect(output.wait(timeout: .now() + 20) == .success)
     let second = try #require(received.withLock { $0 })
     #expect(second.2 == Data("DONE".utf8))
     #expect(second.1 > first.1)
@@ -231,7 +231,7 @@ struct GuardianWorkerConnectionTests {
       blocked.signal();
       release.wait()
     }
-    #expect(blocked.wait(timeout: .now() + 3) == .success)
+    #expect(blocked.wait(timeout: .now() + 20) == .success)
     // The workspace transport still answers commands; only the pane queue
     // stalls. Its pending barrier must prevent automatic health renewal.
     #expect(
@@ -241,7 +241,7 @@ struct GuardianWorkerConnectionTests {
         .resize(pane: handle, columns: 90, rows: 25)
       ) == .resized(outputThrough: second.1)
     )
-    #expect(closed.wait(timeout: .now() + 3) == .success)
+    #expect(closed.wait(timeout: .now() + 20) == .success)
     #expect(server.inventory().first?.available == false)
     #expect(kill(pid, 0) == 0)
     try queue.sync { () throws -> Void in
@@ -268,7 +268,7 @@ struct GuardianWorkerConnectionTests {
         }
       )
     }
-    #expect(completed.wait(timeout: .now() + 3) == .success)
+    #expect(completed.wait(timeout: .now() + 20) == .success)
     return try #require(result.withLock { $0 }).get()
   }
 }

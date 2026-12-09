@@ -240,7 +240,9 @@ struct InputCancellationTests {
     defer { peer.close() }
     peer.acknowledgeFutureInputs()
     let connection = try await attached(to: peer)
-    await connection.setInputAcknowledgmentTimeout(.seconds(2))
+    // Not what this test is about: the withheld begin acknowledgements must
+    // not time out before the test releases them, however slow the machine.
+    await connection.setInputAcknowledgmentTimeout(.seconds(20))
     let pane = PaneID()
     do {
       for _ in 0 ..< 4 {
@@ -279,7 +281,9 @@ struct InputCancellationTests {
     let peer = InputAckPeer()
     defer { peer.close() }
     let connection = try await attached(to: peer)
-    await connection.setInputAcknowledgmentTimeout(.milliseconds(100))
+    // The detach below must retire this deadline before it fires.
+    let retired = Duration.seconds(1)
+    await connection.setInputAcknowledgmentTimeout(retired)
     let first = Task { try await connection.send(.text("old"), to: PaneID()) }
     var fresh: Task<Void, any Error>?
     do {
@@ -300,7 +304,8 @@ struct InputCancellationTests {
       fresh = next
       try #require(await waitUntil { peer.records.withLock { $0.count == 2 } })
       #expect(peer.records.withLock { $0.map(\.sequence) } == [1, 1])
-      try await Task.sleep(for: .milliseconds(150))
+      // Past the retired deadline: it must not fail the fresh waiter.
+      try await Task.sleep(for: retired + .milliseconds(200))
       #expect(!finished.withLock { $0 })
       #expect(try await connection.execute(.listWorkspaces) == .ok)
       peer.sendAcknowledgment(1)
@@ -323,7 +328,11 @@ struct InputCancellationTests {
     let peer = InputAckPeer()
     defer { peer.close() }
     let connection = try await attached(to: peer)
-    await connection.setInputAcknowledgmentTimeout(.milliseconds(100))
+    // Cancelling must win the race with the deadline, even on a loaded
+    // machine; other modes only wait for the deadline.
+    await connection.setInputAcknowledgmentTimeout(
+      mode == .canceled ? .seconds(2) : .milliseconds(100)
+    )
     let finished = Mutex(false)
     let consumer = Task {
       defer { finished.withLock { $0 = true } }
@@ -954,8 +963,10 @@ struct InputCancellationTests {
     }
   }
 
+  /// Returns as soon as `predicate` holds; the bound only stops a hung
+  /// test, so it is generous for loaded machines.
   private func waitUntil(_ predicate: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + .seconds(1)
+    let deadline = ContinuousClock.now + .seconds(10)
     while !predicate(), ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(1))
     }

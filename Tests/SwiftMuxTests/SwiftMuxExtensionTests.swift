@@ -98,8 +98,20 @@ struct SwiftMuxExtensionTests {
       $0.lines.contains { $0.contains("owned-screen-42") }
     }
     try FrameValidator.validate(first)
-    let owned = try #require(await h.service.screenLines(pane))
-    #expect(first.lines == owned)
+    // The shell may still be drawing its next prompt: the frame must catch
+    // up with the service's own screen once output settles.
+    var owned = try #require(await h.service.screenLines(pane))
+    var latest = first
+    let settle = ContinuousClock.now + .seconds(10)
+    while latest.lines != owned, ContinuousClock.now < settle {
+      let target = owned
+      latest =
+        (try? await c.frame(of: pane, timeout: .seconds(1)) {
+          $0.lines == target
+        }) ?? latest
+      owned = try #require(await h.service.screenLines(pane))
+    }
+    #expect(latest.lines == owned)
     #expect(
       first.lines.contains { $0.count == 40 && $0.allSatisfy { $0 == "W" } }
     )

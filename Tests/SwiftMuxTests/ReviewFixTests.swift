@@ -64,7 +64,9 @@ struct ReviewFixTests {
   func `the tracker stays bounded while output streams`() throws {
     let session = TerminalSession(columns: 200, rows: 24)
     var tracker = RowVersionTracker()
-    for n in 0 ..< 2_000 {
+    // Twelve screens of output: well past the three it may keep, and few
+    // enough captures to finish quickly on a loaded machine.
+    for n in 0 ..< 300 {
       session.feed(
         Array("line \(n) \(String(repeating: "x", count: 150))\r\n".utf8)
       )

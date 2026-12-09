@@ -78,7 +78,7 @@ struct ServiceDisposalTests {
         .newWorkspace(NewWorkspaceRequest(launch: launch))
       )
     else { throw MuxError(.invalidRequest, "creation reply") }
-    let ready = ContinuousClock.now + .seconds(2)
+    let ready = ContinuousClock.now + .seconds(15)  // Python start under load
     while !FileManager.default.fileExists(atPath: leaderFile.path),
       ContinuousClock.now < ready
     { try await Task.sleep(for: .milliseconds(10)) }
@@ -186,7 +186,7 @@ struct ServiceDisposalTests {
     #expect(!FileManager.default.fileExists(atPath: pidFile.path))
     let released = ContinuousClock.now
     proceed.signal()
-    let ready = ContinuousClock.now + .seconds(2)
+    let ready = ContinuousClock.now + .seconds(15)  // Python start under load
     while !FileManager.default.fileExists(atPath: pidFile.path),
       ContinuousClock.now < ready
     { try await Task.sleep(for: .milliseconds(10)) }

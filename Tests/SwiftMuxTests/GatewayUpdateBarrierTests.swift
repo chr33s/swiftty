@@ -21,9 +21,11 @@ struct GatewayUpdateBarrierTests {
     )
     let start = ContinuousClock.now
     do {
+      // Long enough for the request to reach the guardian on a loaded
+      // machine; the guardian never answers it.
       _ = try await supervisor.settledUpdateInventory(
         expectedRevision: 1,
-        timeout: .milliseconds(50)
+        timeout: .milliseconds(500)
       )
       Issue.record("stalled guardian passed update barrier")
     } catch let error as MuxError { #expect(error.code == .quiescing) }

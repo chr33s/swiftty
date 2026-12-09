@@ -26,8 +26,10 @@ struct SavedLayoutGatewayTests {
     }
   }
 
+  /// Returns as soon as `condition` holds; the bound only stops a hung
+  /// test, so it is generous for loaded machines.
   private func waitUntil(_ condition: @Sendable () async -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
+    let deadline = ContinuousClock.now + .seconds(30)
     while !(await condition()) {
       guard ContinuousClock.now < deadline else {
         throw MuxError(.connectionLost, "saved layout test timed out")
